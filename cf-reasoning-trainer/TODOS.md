@@ -55,7 +55,7 @@ Built as planned, with one change: the index landed as migration `0011_official_
 
 - **Paid pilot.** About 10 problems through `npm run lookahead` and an approved backfill. It needs the provider decision (OpenAI only, or an Anthropic adapter: code in `validateApproval`, `configHash`, pricing keys and an adapter) and a dollar cap.
 - **Stale versions (M13).** A display-only `stale_versions` query for analyses whose statement is no longer the latest. Not built; `current_versions` already drops them from every tier.
-- **Debrief UI check.** The screen has passed only its API tests. Check it in a browser once a real machine-verified analysis exists.
+- **Debrief UI check: done 2026-11-30** against a throwaway database seeded by the scripted model. The no-editorial, no-solution, accept, reject, private-decision and refetch paths, and the 375 px layout, all work. One bug found and fixed the same day: the concept weight box clamped on every keystroke (clearing snapped to 1, typing 50 gave 100). It now keeps the typed text and clamps to 1-100 on blur (`client/src/lib/debrief-weight.ts`, `tests/debrief-weight.test.ts`), rechecked in the browser.
 
 ## Phase 5A: Reasoning-aware recommender (CEO-3)
 

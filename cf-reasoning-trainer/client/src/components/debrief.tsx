@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/queryClient";
+import { commitWeight, typedWeight } from "@/lib/debrief-weight";
 
 type Section<T> = { status: "present"; content: T } | { status: string; content: null; reason?: string };
 type Candidate = {
@@ -40,6 +41,8 @@ export function DebriefPanel({ assignmentId }: { assignmentId: number }) {
   const [choices, setChoices] = useState<Choice[]>([]);
   const [rationale, setRationale] = useState("");
   const [picked, setPicked] = useState("");
+  // Raw weight text per concept while it is being edited; committed to `choices` on blur.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   // Seed once per analysis version, so a refetch never wipes edits in progress. Start from this
   // account's own last choices, else the operator's shared mapping.
   const seededFor = debrief.data ? `${debrief.data.analysis.id}:${debrief.data.analysis.candidateHash}` : null;
@@ -87,8 +90,13 @@ export function DebriefPanel({ assignmentId }: { assignmentId: number }) {
       {choices.map(choice => { const concept = conceptById.get(choice.conceptId); return <div key={choice.conceptId} className="flex flex-wrap items-center gap-2">
         <span className="min-w-48 font-medium">{concept ? `${FACETS[concept.facet] ?? concept.facet}: ${concept.label}` : choice.conceptId}</span>
         <Label className="sr-only" htmlFor={`w-${choice.conceptId}`}>Weight</Label>
-        <input id={`w-${choice.conceptId}`} type="number" min={1} max={100} value={choice.weight} className="w-20 rounded-md border bg-background px-2 py-1"
-          onChange={e => setChoices(choices.map(c => c.conceptId === choice.conceptId ? { ...c, weight: Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 1))) } : c))} />
+        <input id={`w-${choice.conceptId}`} type="number" min={1} max={100} value={drafts[choice.conceptId] ?? String(choice.weight)} className="w-20 rounded-md border bg-background px-2 py-1"
+          onChange={e => { const next = typedWeight(e.target.value, choice.weight);
+            setDrafts({ ...drafts, [choice.conceptId]: next.draft });
+            setChoices(choices.map(c => c.conceptId === choice.conceptId ? { ...c, weight: next.weight } : c)); }}
+          onBlur={e => { const weight = commitWeight(e.target.value, choice.weight);
+            const { [choice.conceptId]: _done, ...rest } = drafts; setDrafts(rest);
+            setChoices(choices.map(c => c.conceptId === choice.conceptId ? { ...c, weight } : c)); }} />
         <Label className="sr-only" htmlFor={`e-${choice.conceptId}`}>Evidence</Label>
         <select id={`e-${choice.conceptId}`} value={choice.evidenceLocalId} className="max-w-64 rounded-md border bg-background px-2 py-1"
           onChange={e => setChoices(choices.map(c => c.conceptId === choice.conceptId ? { ...c, evidenceLocalId: e.target.value } : c))}>
