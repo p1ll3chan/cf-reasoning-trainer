@@ -6,6 +6,7 @@ import { applyTimerEvent, projectTimer } from "./timer";
 import type { Database } from "../db";
 import { cfContests, cfProblems, cfProfiles, cfSubmissions, trainingAssignments, trainingDayOverrides, trainingDays, trainingGoals } from "../db/schema";
 import { HttpError } from "../http";
+import { knowledgeCtes } from "../reasoning/knowledge-sql";
 
 type Assignment = typeof trainingAssignments.$inferSelect;
 function goalDto(row: typeof trainingGoals.$inferSelect): GoalInput {
@@ -15,6 +16,12 @@ function goalDto(row: typeof trainingGoals.$inferSelect): GoalInput {
 }
 function past(row: Assignment): PastAssignment { return row; }
 export function createTrainingService(db: Database, pool: Pool, now: () => Date = () => new Date()) {
+  // Keys with a machine-verified analysis. Only the fact is used: no analysis field leaves the server here.
+  async function verifiedKeys(keys?: string[]) {
+    const { rows } = await pool.query(`with ${knowledgeCtes()} select distinct problem_key from current_versions where test_verified
+      ${keys ? "and problem_key=any($1::text[])" : ""}`, keys ? [keys] : []);
+    return new Set<string>(rows.map(r => r.problem_key));
+  }
   async function goalFor(userId: number) {
     const [row] = await db.select().from(trainingGoals).where(eq(trainingGoals.userId, userId));
     return row ?? null;
@@ -53,7 +60,9 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
       .where(and(eq(trainingAssignments.userId, userId), eq(trainingAssignments.day, day)))
       .orderBy(asc(trainingAssignments.priority), asc(trainingAssignments.id));
     const at = now();
-    return rows.map(({ assignment, name, url }) => ({ ...assignment, name, url, ...projectTimer(assignment, at) }));
+    const verified = rows.length ? await verifiedKeys(rows.map(r => r.assignment.problemKey)) : new Set<string>();
+    return rows.map(({ assignment, name, url }) => ({ ...assignment, name, url, hasVerifiedAnalysis: verified.has(assignment.problemKey),
+      debriefAvailable: assignment.status === "completed" && verified.has(assignment.problemKey), ...projectTimer(assignment, at) }));
   }
   async function overview(userId: number) {
     const [goalRow, profile] = await Promise.all([goalFor(userId), profileFor(userId)]);
@@ -123,7 +132,8 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
         url: cfProblems.url, solvedCount: cfProblems.solvedCount, contestStartAt: cfContests.startAt })
         .from(cfProblems).leftJoin(cfContests, eq(cfProblems.contestId, cfContests.id))
         .where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, 1200), lte(cfProblems.rating, 2000), isNotNull(cfProblems.url)));
-      const candidates: Candidate[] = candidateRows.map(item => ({ ...item, rating: item.rating!, url: item.url! }));
+      const verified = await verifiedKeys();
+      const candidates: Candidate[] = candidateRows.map(item => ({ ...item, rating: item.rating!, url: item.url!, verifiedAnalysis: verified.has(item.key) }));
       const submissions = await db.select({ key: cfSubmissions.problemKey, verdict: cfSubmissions.verdict })
         .from(cfSubmissions).where(eq(cfSubmissions.profileId, profile.id));
       const cfSolved = new Set(submissions.filter(item => item.verdict === "OK" && item.key).map(item => item.key!));
@@ -211,5 +221,5 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
       .from(trainingAssignments).innerJoin(cfProblems, eq(trainingAssignments.problemKey, cfProblems.key))
       .where(filter).orderBy(desc(trainingAssignments.id)).limit(limit);
   }
-  return { overview, setGoal, setDayOverride, planToday, event, history };
+  return { overview, setGoal, setDayOverride, planToday, event, history, pool };
 }

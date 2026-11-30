@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { analysisCandidateSchema } from "../../docs/design/reasoning-contracts";
 import { executeProgram, VM_VERSION } from "./evaluation/vm";
@@ -11,6 +11,61 @@ import { knowledgeCtes } from "./knowledge-sql";
 export type VerificationHarness = { id: string; version: string; statementHash: string; domain: string;
   parseSample: (input: string) => number[]; parseOutput: (output: string) => number;
   cases: number[][]; oracle: (input: number[]) => number };
+// Phase 5A-0 training review for licensed-dataset analyses (CEO-1/11, H4). It runs
+// inside the caller's transaction: the post-attempt debrief and reviewTraining
+// share it. Official tests replace the bounded-VM evidence and the proof review;
+// concepts are written here together with the review row. A reject is its own
+// method and leaves the machine-verified tier intact.
+export const debriefDecision = z.discriminatedUnion("decision", [
+  z.object({ decision: z.literal("accept"), reviewerRef: z.string().min(1).max(128), rationale: z.string().trim().min(20).max(10000),
+    concepts: z.array(z.object({ conceptId: z.string().min(1).max(128), weight: z.number().int().min(1).max(100), evidenceLocalId: z.string().min(1).max(128) }).strict()).min(1).max(12) }).strict(),
+  z.object({ decision: z.literal("reject"), reviewerRef: z.string().min(1).max(128), rationale: z.string().trim().min(20).max(10000) }).strict(),
+]);
+export type DebriefDecision = z.infer<typeof debriefDecision>;
+/** A decision the reviewer can fix (bad concepts, wrong evidence): reported as 400, never a server fault. */
+export class DebriefInvalid extends Error {}
+type ConceptChoice = { conceptId: string; weight: number; evidenceLocalId: string };
+/** One rule for the operator review and the private debrief: active concepts, matching evidence, 1-2 primary discoveries. */
+export async function checkDebriefConcepts(client: PoolClient, analysisId: string, candidate: unknown, choices: ConceptChoice[]) {
+  const parsed = analysisCandidateSchema.parse(candidate);
+  if ([parsed.discoveryDifficulty, parsed.proofDifficulty, parsed.implementationDifficulty, parsed.trainingPurposes].some(x => x.status !== "present")) throw new DebriefInvalid("Training classification incomplete");
+  const ids = choices.map(c => c.conceptId);
+  if (new Set(ids).size !== ids.length) throw new DebriefInvalid("Each concept can be chosen once");
+  const { rows: concepts } = await client.query("select id,facet,status from reasoning_concepts where id=any($1::text[])", [ids]);
+  const { rows: discoveries } = await client.query("select local_id,kind from mathematical_discoveries where analysis_id=$1", [analysisId]);
+  for (const choice of choices) {
+    const concept = concepts.find(c => c.id === choice.conceptId);
+    const evidence = discoveries.find(d => d.local_id === choice.evidenceLocalId);
+    if (!concept || concept.status !== "active") throw new DebriefInvalid("Choose active concepts only");
+    if (!evidence) throw new DebriefInvalid("Discovery reference missing");
+    if ((concept.facet === "discovery-obstacle" && evidence.kind !== "bottleneck") || (concept.facet === "primary-discovery" && !["core", "observation"].includes(evidence.kind))) throw new DebriefInvalid("Concept must reference the appropriate discovery evidence");
+  }
+  const primary = concepts.filter(c => c.facet === "primary-discovery").length;
+  if (primary < 1 || primary > 2) throw new DebriefInvalid("Choose one or two primary discoveries");
+}
+// Operator-only (script/reasoning.ts training-review): moves the shared tier. The trainee's
+// post-attempt debrief records a private decision instead (server/training/debrief.ts).
+export async function recordDatasetTrainingReview(client: PoolClient, analysisId: string, raw: unknown) {
+  const review = debriefDecision.parse(raw);
+  await client.query("select id from reasoning_analysis_versions where id=$1 for update", [analysisId]);
+  const { rows: [v] } = await client.query(`with ${knowledgeCtes()} select * from current_versions where id=$1 and test_verified`, [analysisId]);
+  if (!v || v.source_kind !== "licensed-dataset") throw new Error("Current machine-verified dataset analysis required");
+  if (review.decision === "reject") {
+    await client.query(`insert into reasoning_verification_results(analysis_id,method,outcome,scope,evidence,actor_ref) values($1,'human-training-reject','fail',$2,$3,$4)`,
+      [analysisId, "Operator training review rejected the analysis for training", { analysisHash: v.candidate_hash, reason: review.rationale }, review.reviewerRef]);
+    return { analysisId, status: "test-verified" as const };
+  }
+  await checkDebriefConcepts(client, analysisId, v.candidate, review.concepts);
+  await client.query("delete from problem_concept_relationships where analysis_id=$1", [analysisId]);
+  for (const choice of review.concepts) await client.query(`insert into problem_concept_relationships(problem_key,concept_id,analysis_id,evidence_local_id,reviewer_ref,weight) values($1,$2,$3,$4,$5,$6)`,
+    [v.problem_key, choice.conceptId, analysisId, choice.evidenceLocalId, review.reviewerRef, choice.weight]);
+  const { rows: [{ snapshot }] } = await client.query(`select jsonb_agg(jsonb_build_object('concept_id',pc.concept_id,'weight',pc.weight,'facet',rc.facet,'status',rc.status) order by pc.concept_id) as snapshot
+    from problem_concept_relationships pc join reasoning_concepts rc on rc.id=pc.concept_id where pc.analysis_id=$1`, [analysisId]);
+  await client.query(`insert into reasoning_verification_results(analysis_id,method,outcome,scope,evidence,actor_ref) values($1,'human-training-review','pass',$2,$3,$4)`,
+    [analysisId, "Operator training review: concepts and training use accepted; official tests replace execution evidence", { rationale: review.rationale, analysisHash: v.candidate_hash, concepts: snapshot }, review.reviewerRef]);
+  return { analysisId, status: "training-ready" as const };
+}
+
 export function createVerificationService(pool: Pool) {
   async function execute(analysisId: string, raw: Program, harness: VerificationHarness, reviewerRef: string) {
     const program = programSchema.parse(raw);
@@ -44,6 +99,12 @@ export function createVerificationService(pool: Pool) {
     } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }
   }
   async function reviewTraining(analysisId: string, raw: unknown) {
+    const { rows: [kind] } = await pool.query("select s.source_kind from reasoning_analysis_versions v join problem_statements s on s.id=v.statement_id where v.id=$1", [analysisId]);
+    if (kind?.source_kind === "licensed-dataset") {
+      const client = await pool.connect();
+      try { await client.query("begin"); const result = await recordDatasetTrainingReview(client, analysisId, raw); await client.query("commit"); return result; }
+      catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }
+    }
     const review = z.object({ reviewerRef: z.string().min(1).max(200), rationale: z.string().min(20).max(10000),
       programMatchesProof: z.literal(true), conceptsAccepted: z.literal(true), trainingAccepted: z.literal(true) }).strict().parse(raw);
     const client = await pool.connect();

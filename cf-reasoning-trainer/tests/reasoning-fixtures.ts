@@ -25,11 +25,13 @@ export function candidate(): AnalysisCandidate {
     transferableConcepts: unknown(), trainingPurposes: { status: "present", reason: null, content: [{ purpose: "discovery", rationale: "Read the output condition before seeking a transformation.", observationIds: ["o1"] }] }, hints: unknown(), uncertainties: [] };
 }
 
-export function scriptedModel(options: { wrongSample?: boolean; contradict?: boolean; invalid?: boolean } = {}) {
+export const SUM_SOLUTION = "#include <cstdio>\nint main(){long long a,b;if(std::scanf(\"%lld %lld\",&a,&b)!=2)return 1;std::printf(\"%lld\\n\",a+b);}\n";
+export function scriptedModel(options: { wrongSample?: boolean; contradict?: boolean; invalid?: boolean; solution?: unknown } = {}) {
   let calls = 0;
   const model = mockAdapter((call: ModelCall) => {
     calls++;
     if (options.invalid) return { invalid: true };
+    if (call.role === "solution") return options.solution ?? { outcome: "solution", language: "cpp17", source: SUM_SOLUTION, reason: "" };
     if (call.role === "classification") return Object.fromEntries(Object.entries(candidate()).filter(([k]) => k in trainingKeys));
     if (call.role === "analysis" || call.role === "blind") return { ...(call.role === "analysis" ? { mathematics: Object.fromEntries(Object.entries(candidate()).filter(([k]) => !(k in trainingKeys))) } : { candidate: candidate() }),
       samplePredictions: [{ sampleIndex: 0, output: options.wrongSample ? "8\n" : "7\n" }] };

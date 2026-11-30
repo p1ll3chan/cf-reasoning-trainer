@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Config } from "../config";
 import { analysisOutputJsonSchema, critiqueOutputJsonSchema } from "./structured-output";
 
-export type ModelRole = "analysis" | "classification" | "blind" | "critique";
+export type ModelRole = "analysis" | "classification" | "blind" | "critique" | "solution";
 export type ModelCall = { role: ModelRole; modelId: string; system: string; input: string;
   outputFormat?: { name: string; schema: Record<string, unknown> } };
 export type ModelAnswer = { value: unknown; responseId: string | null; inputTokens: number | null; outputTokens: number | null; modelId: string };

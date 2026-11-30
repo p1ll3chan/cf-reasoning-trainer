@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "reasoning_verification_official_tests_idx" ON "reasoning_verification_results" USING btree ("analysis_id",("evidence"->>'analysisHash'),coalesce("evidence"->>'testsHash','')) WHERE "reasoning_verification_results"."method" = 'official-tests';

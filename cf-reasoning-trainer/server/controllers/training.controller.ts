@@ -4,8 +4,9 @@ import { dayOverrideInput, goalInput, trainingEvent } from "../../shared/trainin
 import { asyncHandler } from "../http";
 import { requireAuth } from "../middlewares/security";
 import type { createTrainingService } from "../training/service";
+import type { createDebriefService } from "../training/debrief";
 
-export function trainingRouter(service: ReturnType<typeof createTrainingService>) {
+export function trainingRouter(service: ReturnType<typeof createTrainingService>, debrief: ReturnType<typeof createDebriefService>) {
   const router = Router();
   router.use(requireAuth);
   router.get("/overview", asyncHandler(async (req, res) => { res.json(await service.overview(req.user!.id)); }));
@@ -15,6 +16,13 @@ export function trainingRouter(service: ReturnType<typeof createTrainingService>
   router.post("/assignments/:id/event", asyncHandler(async (req, res) => {
     const id = z.coerce.number().int().positive().parse(req.params.id);
     res.json(await service.event(req.user!.id, id, trainingEvent.parse(req.body)));
+  }));
+  // Post-attempt only, owner only (enforced in the debrief service).
+  router.get("/assignments/:id/debrief", asyncHandler(async (req, res) => {
+    res.json(await debrief.get(req.user!.id, z.coerce.number().int().positive().parse(req.params.id)));
+  }));
+  router.post("/assignments/:id/debrief", asyncHandler(async (req, res) => {
+    res.json(await debrief.decide(req.user!.id, z.coerce.number().int().positive().parse(req.params.id), req.body));
   }));
   router.get("/history", asyncHandler(async (req, res) => {
     const query = z.object({ beforeId: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query);

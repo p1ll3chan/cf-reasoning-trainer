@@ -344,7 +344,40 @@ export const verificationResults = pgTable("reasoning_verification_results", {
   actorRef: varchar("actor_ref", { length: 128 }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [index("reasoning_verification_analysis_idx").on(table.analysisId, table.createdAt),
+  // P1-c: at most one official-tests row per analysis hash and test set, even if two workers race.
+  uniqueIndex("reasoning_verification_official_tests_idx").on(table.analysisId, sql`(${table.evidence}->>'analysisHash')`, sql`coalesce(${table.evidence}->>'testsHash','')`)
+    .where(sql`${table.method} = 'official-tests'`),
   check("reasoning_verification_outcome_check", sql`${table.outcome} in ('pass','fail','inconclusive','unsupported')`)]);
+
+// Phase 5A-0 (CEO-13): the model's reference solution, one per frozen analysis
+// hash. Kept apart from the candidate so its hash and the critique stay bound.
+export const reasoningSolutions = pgTable("reasoning_solutions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  analysisId: uuid("analysis_id").notNull().references(() => analysisVersions.id, { onDelete: "cascade" }),
+  candidateHash: varchar("candidate_hash", { length: 64 }).notNull(),
+  language: varchar("language", { length: 16 }).notNull(), source: text("source").notNull(),
+  solutionHash: varchar("solution_hash", { length: 64 }).notNull(),
+  promptVersion: varchar("prompt_version", { length: 64 }).notNull(), promptHash: varchar("prompt_hash", { length: 64 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  uniqueIndex("reasoning_solutions_analysis_idx").on(table.analysisId, table.candidateHash),
+  check("reasoning_solutions_language_check", sql`${table.language} = 'cpp17'`),
+]);
+
+// Post-attempt debrief decisions, private to each account (review 2026-11-30, D3). They
+// never change the shared concept mapping or tier; only the operator's reviewTraining does.
+export const trainingDebriefDecisions = pgTable("training_debrief_decisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  analysisId: uuid("analysis_id").notNull().references(() => analysisVersions.id, { onDelete: "cascade" }),
+  analysisHash: varchar("analysis_hash", { length: 64 }).notNull(),
+  decision: varchar("decision", { length: 8 }).notNull(), rationale: text("rationale").notNull(),
+  concepts: jsonb("concepts").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("training_debrief_decisions_user_idx").on(table.userId, table.analysisId, table.createdAt),
+  check("training_debrief_decisions_decision_check", sql`${table.decision} in ('accept','reject')`),
+]);
 
 export const modelUsage = pgTable("reasoning_model_usage", {
   id: uuid("id").primaryKey().defaultRandom(), jobId: uuid("job_id").notNull().references(() => analysisJobs.id),

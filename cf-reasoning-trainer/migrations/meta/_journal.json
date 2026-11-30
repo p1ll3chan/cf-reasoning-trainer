@@ -64,6 +64,27 @@
       "when": 1795844992075,
       "tag": "0008_dataset_current_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795865422803,
+      "tag": "0009_reference_solutions",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796044735720,
+      "tag": "0010_debrief_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796045946120,
+      "tag": "0011_official_tests_once",
+      "breakpoints": true
     }
   ]
 }

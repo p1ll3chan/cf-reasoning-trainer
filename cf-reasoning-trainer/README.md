@@ -64,6 +64,20 @@ The import runs in one transaction and prints a report with a count and the firs
 
 A problem that already has an operator-approved or fixture statement is skipped (`other_source_present`), so the import never replaces one. `licensed-dataset` statements can only come from this import; `npm run reasoning register` refuses them. On failure the CLI prints only the Postgres error code and constraint name, never row content.
 
+## Machine-verified analyses and the lookahead (Phases 5A-R and 5A-0)
+
+Dataset statements can be analyzed but are never displayed. For a dataset problem with complete official tests and no checker, the pipeline adds a fifth model call. That call writes a C++17 program from the frozen analysis (never from the editorial or tags), and the official-test runner judges it. If every test passes, the analysis becomes **machine-verified** (`test-verified`). After you finish or give up on an assigned problem, Today's Training offers a **debrief**: the analysis, the passing evidence, the reference program and the editorial. Accept it with concepts from the seeded taxonomy to make it **training-ready**, or reject it to drop it back to machine-verified. Before the attempt you only see the label "Has a verified analysis", and the planner gives such problems a +15 score.
+
+The runner is Linux-only and needs `bwrap` (bubblewrap), `g++` and `prlimit` in `/usr/bin`. Without them, jobs that need judging stop as `blocked` (`runner_unavailable`) before any paid call. Each compile and run happens in a sandbox with no network, no `/home` or `/etc`, a read-only toolchain and capped time, memory and output.
+
+```bash
+# Choose the next problems to analyze for account 1 (spends nothing):
+npm run lookahead -- --user 1 --out .local/lookahead.json
+# Then the usual manual, approved backfill (paid only with AI enabled and an approval for this exact plan):
+npm run reasoning:backfill -- plan .local/lookahead.json
+npm run reasoning:backfill -- create .local/lookahead.json approval.json
+```
+
 ## Mathematical quality evaluation (operator-only)
 
 Apply migration `0005_mathematical_evaluation`, then use `npm run reasoning:evaluate -- manifest`, `plan`, `create-mock`, and bounded `run-mock <run-id> 50` commands. `export <run-id> .local/report.json` produces metrics; adding `blind` exports review packets. `review <case-id> .local/review.json` records an immutable named assessment. The benchmark contains original fixtures with uncalibrated difficulty, not rated Codeforces problems. Mock completion is not mathematical acceptance.
