@@ -31,6 +31,21 @@ export function strictJsonSchema(schema: z.ZodTypeAny): Record<string, unknown> 
 export const analysisOutputJsonSchema = strictJsonSchema(analysisRunOutputSchema);
 export const critiqueOutputJsonSchema = strictJsonSchema(critiqueReportSchema);
 
+// Reference-solution stage (5A-0). Every field is required so the strict JSON
+// schema stays valid; refusal is an explicit outcome, never an empty success.
+export const solutionOutputSchema = strictObject({ outcome: z.enum(["solution", "refused"]), language: z.string().max(32),
+  source: z.string().max(256 * 1024), reason: z.string().max(2000) });
+export const solutionOutputJsonSchema = strictJsonSchema(solutionOutputSchema);
+export type SolutionFailure = "solution_malformed" | "solution_refused" | "solution_wrong_language" | "solution_empty";
+export function parseSolutionOutput(value: unknown): { ok: true; source: string } | { ok: false; code: SolutionFailure } {
+  const parsed = solutionOutputSchema.safeParse(value);
+  if (!parsed.success) return { ok: false, code: "solution_malformed" };
+  if (parsed.data.outcome === "refused") return { ok: false, code: "solution_refused" };
+  if (parsed.data.language.trim().toLowerCase() !== "cpp17") return { ok: false, code: "solution_wrong_language" };
+  if (!parsed.data.source.trim()) return { ok: false, code: "solution_empty" };
+  return { ok: true, source: parsed.data.source };
+}
+
 export function parseAnalysisOutput(value: unknown): AnalysisRunOutput { return analysisRunOutputSchema.parse(value); }
 export function parseCritiqueOutput(value: unknown): CritiqueReport { return critiqueReportSchema.parse(value); }
 export type { AnalysisCandidate, CritiqueReport };

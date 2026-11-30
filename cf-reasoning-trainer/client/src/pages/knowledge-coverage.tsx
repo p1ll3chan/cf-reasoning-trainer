@@ -23,7 +23,11 @@ export default function KnowledgeCoverage() {
         <Metric label="Cataloged in problemset" value={data.cataloged} />
         <Metric label="Eligible rated 1200–2000" value={data.eligible} />
         <Metric label="Unrated, excluded" value={data.unrated} />
-        <Metric label="Registered shared statements" value={data.authorizedStatements} />
+        <Metric label="Statements usable for analysis" value={data.authorizedStatements} />
+        <Metric label="Matched in open-r1/codeforces" value={data.datasetMatched ?? 0} />
+        <Metric label="From the dataset (text never shown)" value={data.datasetStatements ?? 0} />
+        <Metric label="Complete official tests" value={data.testsComplete ?? 0} />
+        <Metric label="Need a checker, not judgeable" value={data.checkerRequired ?? 0} />
         <Metric label="Awaiting statements" value={data.stages.awaitingStatement} />
         <div><span className="text-muted-foreground">Last successful sync</span><p className="font-medium">{data.lastCatalogSync ? new Date(data.lastCatalogSync).toLocaleString() : "Never"}</p></div>
       </CardContent></Card>
@@ -37,10 +41,10 @@ export default function KnowledgeCoverage() {
         <Metric label="Blocked" value={data.stages.blocked} />
         <Metric label="Awaiting statements" value={data.stages.awaitingStatement} />
       </CardContent></Card>
-      <p className="text-sm text-muted-foreground">Complete candidate stored: {data.completedAnalysis}. This overlaps the stages above and is not a claim of mathematical correctness. Synthetic fixtures are excluded from these real-problem counts. A registered grant is an operator declaration; its legal basis still requires review.</p>
+      <p className="text-sm text-muted-foreground">Complete candidate stored: {data.completedAnalysis}. This overlaps the stages above and is not a claim of mathematical correctness. Synthetic fixtures are excluded from these real-problem counts. A registered grant is an operator declaration; its legal basis still requires review. Dataset statements come from open-r1/codeforces (license as published by the dataset); their text is used for analysis only and is never displayed, so open the problem on Codeforces.</p>
       <Card><CardHeader><CardTitle>Coverage by official rating</CardTitle><CardDescription>Each eligible catalog count is that row's denominator. Proof review and training readiness are separate.</CardDescription></CardHeader><CardContent className="overflow-x-auto">
-        <table className="w-full text-left text-sm"><thead><tr>{["Rating", "Catalog", "Statements", "Analyzed", "Proof reviewed", "Training ready"].map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead>
-          <tbody>{data.byRating?.map(b => <tr key={b.rating}>{[b.rating, b.eligible, b.authorizedStatements, b.completedAnalysis, b.documentedVerification, b.trainingReady].map((n, i) => <td key={i} className="border-t p-2 tabular-nums">{n}</td>)}</tr>)}</tbody></table>
+        <table className="w-full text-left text-sm"><thead><tr>{["Rating", "Catalog", "Statements", "Tests", "Analyzed", "Proof reviewed", "Training ready"].map(h => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+          <tbody>{data.byRating?.map(b => <tr key={b.rating}>{[b.rating, b.eligible, b.authorizedStatements, b.testsComplete ?? 0, b.completedAnalysis, b.documentedVerification, b.trainingReady].map((n, i) => <td key={i} className="border-t p-2 tabular-nums">{n}</td>)}</tr>)}</tbody></table>
         <p className="mt-4 text-sm">Training ready: {data.trainingReady ?? 0}. Rejected or disputed problems: {data.rejectedProblems ?? 0}. Failed jobs: {data.failedJobs ?? 0}. Historical versions: {data.historicalVersions ?? 0}.</p>
         {!!data.otherRatedEligible && <p>Other published ratings in range: {data.otherRatedEligible}; not rounded into a band.</p>}
         <p className="mt-2 text-xs text-muted-foreground">Snapshot: {data.snapshotAt ? new Date(data.snapshotAt).toLocaleString() : "Unavailable"}.</p>

@@ -5,6 +5,7 @@ import { createDatabase } from "../server/db";
 import { assertDatabaseIdentity } from "../server/db/identity";
 import { createConfiguredReasoningModel } from "../server/reasoning/default-model";
 import { createReasoningService } from "../server/reasoning/service";
+import { createVerificationService } from "../server/reasoning/verification";
 
 const config = readConfig();
 const database = createDatabase(config);
@@ -25,8 +26,15 @@ try {
     if ((await stat(file)).size > 32_000) throw new Error("Review file exceeds limit");
     const review = JSON.parse(await readFile(file, "utf8"));
     console.log(JSON.stringify(await service.reviewProof(argument, review)));
+  } else if (command === "training-review" && argument && process.argv[4]) {
+    // Operator only: the one path that moves a dataset analysis's shared training-ready tier.
+    // review.json: {"decision":"accept"|"reject","reviewerRef":"...","rationale":"...","concepts":[...]} (concepts for accept).
+    const file = process.argv[4];
+    if ((await stat(file)).size > 32_000) throw new Error("Review file exceeds limit");
+    const review = JSON.parse(await readFile(file, "utf8"));
+    console.log(JSON.stringify(await createVerificationService(database.pool).reviewTraining(argument, review)));
   } else {
-    throw new Error("Usage: reasoning register <approved-statement.json> | enqueue <problem-key> | run | review <analysis-id> <review.json>");
+    throw new Error("Usage: reasoning register <approved-statement.json> | enqueue <problem-key> | run | review <analysis-id> <review.json> | training-review <analysis-id> <review.json>");
   }
 } catch (error) {
   // Statement content, grants, keys and provider responses must not enter logs.

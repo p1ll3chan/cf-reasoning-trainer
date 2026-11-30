@@ -3,10 +3,10 @@ import { apiRequest } from "./queryClient";
 
 export type Coverage = {
   cataloged: number; eligible: number; unrated: number; lastCatalogSync: string | null; catalogError: string | null;
-  authorizedStatements: number; completedAnalysis: number;
+  authorizedStatements: number; datasetMatched: number; datasetStatements: number; testsComplete: number; checkerRequired: number; completedAnalysis: number;
   documentedVerification: number; trainingReady: number; generatedAnalyses: number; rejectedProblems: number; failedJobs: number; historicalVersions: number;
   snapshotAt: string; otherRatedEligible: number;
-  byRating: Array<{ rating: number; eligible: number; authorizedStatements: number; completedAnalysis: number; documentedVerification: number; trainingReady: number }>;
+  byRating: Array<{ rating: number; eligible: number; authorizedStatements: number; testsComplete: number; completedAnalysis: number; documentedVerification: number; trainingReady: number }>;
   stages: { awaitingStatement: number; ready: number; queued: number; analyzing: number;
     needsReview: number; verified: number; failed: number; blocked: number };
 };

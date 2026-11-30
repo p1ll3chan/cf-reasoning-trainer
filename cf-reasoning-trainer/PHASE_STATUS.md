@@ -1,8 +1,57 @@
 # Phase Status
 
+## Review fixes (2026-11-30)
+
+`/review` of PR #2 found the live solution stage and the sandbox check failing in ways the mock-mode tests missed. Fixed with regression tests (`tests/review-fixes.test.ts`, each failed first):
+- A refused, wrong-language, empty or malformed solution no longer blocks a live job. Malformed output is retried inside the attempt up to `AI_MAX_ATTEMPTS`; then the job completes with an `official-tests` `inconclusive` row carrying `noProgram: <code>`, and the analysis stays below test-verified.
+- The sandbox is proven by starting bwrap and running a binary from `/work`, not by checking that files exist. For judgeable dataset problems this runs before the first paid call. bwrap setup failures at compile or run time are `unavailable`, never a verdict.
+- `test_verified` requires the pass to match the current, complete, checker-free test set (`testsHash`); a re-import with new tests re-judges instead of keeping the old pass.
+- Debrief decisions are private per account (P1-a, user decision D3). Migration `0010_debrief_decisions` adds `training_debrief_decisions`. The debrief POST must name the analysis id and hash the GET showed (409 when it changed), records only the caller's decision, and never touches the shared concept mapping or tier. Only validation failures are 400. The shared training-ready tier moves only through `npm run reasoning -- training-review <analysis-id> <review.json>`, which calls `reviewTraining`. The UI seeds the form once per analysis version from the user's own choices.
+- Each judging run is one systemd user scope (P1-b, user decision D4): `TasksMax=64`, `MemoryMax` = the memory limit + 64 MB tmpfs + 64 MB headroom (compile: 1 GB + 64 MB + 256 MB), no swap. Verified here: a 300-fork program stops at 63, and 8 children × 40 MB are stopped under a 64 MB limit. The probe runs inside the scope, so a machine without a user systemd session is `unavailable` before any paid call.
+- The job lease covers the solution and judge stages (P1-c). The claim (job id + attempts) owns the job: the lease is extended before the solution call, before judging and before each official-tests write. A worker that lost its claim stops with `lease_lost` and writes nothing. Completion and failure updates only apply to the current claim. Migration `0011_official_tests_once` adds a partial unique index: one official-tests row per analysis, analysis hash and test set.
+- All three P1 items from the review are done. The paid pilot still waits on the provider and budget decisions.
+- Checks: `npm run check`, `npm test` 124/124, `npm run verify:files` (204 files). Not committed. Migrations 0010 and 0011 applied to the local database.
+
+## Phase 5A-0: Lookahead, machine-verified tier and debrief (2026-11-28)
+
+Status: **built and tested with mocks; the paid pilot is not run.** It waits on two decisions: the AI provider and the budget cap.
+
+- Solution stage (CEO-2/7/13/15). After a non-fail critique on a `licensed-dataset` analysis, a standard-tier `solution` call (`reference-solution/0.1`) receives only the statement allowlist, the frozen candidate and the time and memory limits, and returns C++17. The program is stored in `reasoning_solutions` (migration 0009), one per analysis hash, and judged by the runner.
+  - The result is an `official-tests` row recording the dataset revision, test count, tests hash, analysis hash, solution hash, runner version and per-test verdicts.
+  - Typed failures: `solution_malformed` (retryable), `solution_refused`, `solution_wrong_language`, `solution_empty`; a missing sandbox gives `runner_unavailable` (blocked, checked before any paid call).
+  - Checker-required problems, problems with incomplete tests and problems whose limits fall outside the runner's range make no solution call.
+  - The stored critique is now reused, so a retry never pays for it twice.
+- Tiers (CEO-1/8/10). `knowledgeCtes` adds `test_verified`: a licensed-dataset analysis with a complete disposition, not disputed, a non-fail critique and an `official-tests` pass (and no fail) for its exact hash, on the latest analyzable statement. For dataset rows, `training_ready` = `test_verified` plus a passing debrief that is the latest review decision, with active concepts and a primary discovery. Every other kind keeps its Phase 4 formula; the E2 table now covers 108 combinations × 2 modes.
+  - `knowledge.search` takes `trust: "test-verified"`, and each tier is labeled explicitly.
+  - Backfill treats test-verified problems as done. Its config hash now includes the solution prompt, and estimates count up to five calls.
+- Debrief (CEO-5/11, H4). `GET`/`POST /api/training/assignments/:id/debrief`, owner only, after the assignment is completed (solved or given up). It shows the analysis, test evidence, reference program, editorial and tags.
+  - Accept writes the concept mapping and `human-training-review` in one transaction. Reject writes `human-training-reject` and drops the analysis back to machine-verified; a later accept restores it.
+  - `reviewTraining` delegates dataset analyses to the same rule, and `mapProblemConcept` accepts machine-verified versions.
+  - Migration 0009 seeds the 72 `reasoning-taxonomy/0.2` concepts from `docs/REASONING_TAXONOMY.md`.
+- Planner bridge (CEO-16). A candidate with a machine-verified analysis gets +15 (it beats the +12 recency bonus). The card says "Has a verified analysis" and carries no analysis content. The training-solved set and the 14-day window are shared helpers in `planner.ts` (M12).
+- Lookahead. `selectLookahead` and `npm run lookahead -- --user <id> [--out file]`:
+  - It uses the planner's band, a `[band-100, band+199]` window, and an analyzable statement with complete, checker-free official tests.
+  - It excludes problems that are solved (on Codeforces or in training), assigned in the last 14 days, or already machine-verified.
+  - Order is by distance from band+30, then key, up to 50.
+  - It writes a backfill selection file; every live run still needs `validateApproval`.
+  - Real data for account 1: band 1200, window 1200–1399, 140 eligible.
+- Spoiler lock and isolation (CEO-18, L15). `GET /api/reasoning/problems/:key` returns no dataset analysis at any tier, and the training overview carries no analysis content. An import-graph test allows only the import, the debrief and `evaluation/` to touch `problem_editorials`.
+- Checks: `npm run check`, `npm test` 111/111 (new: `tests/runner.test.ts`, `tests/lookahead-verification.test.ts`, extended `tests/reasoning-trust.test.ts`; migration pin 9→10), `npm run verify:files` (199 files). Migration 0009 applied to the local database.
+- Not done: the paid pilot (about 10 problems, then the 50-problem window), which needs the provider and budget decisions and an explicit approval. Stale-version display (M13) is not built. The debrief UI has had no browser check. No paid AI. Not committed.
+
+## Phase 5A-R: Official-test runner (2026-11-28)
+
+Status: **done; zero AI cost.**
+
+- `server/reasoning/runner.ts` exports `judge()`. It compiles C++17 with the system `g++` and runs each test inside `bwrap` with every namespace unshared (no network), a read-only `/usr` toolchain bind, no `/home` or `/etc`, and a 64 MB private `/tmp`. The solution directory is writable only during the compile.
+- Caps. Compile: 10 s wall clock, 1 GB address space, 1 MB of diagnostics. Run: CPU 2x the time limit, address space and stack set to the memory limit, wall clock 3x the time limit, 16 MB of stdout. The wall clock and the stdout cap are enforced by the runner and kill the whole process group.
+- Verdicts: accepted, wrong_answer, time_limit, memory_limit, runtime_error, output_limit, compile_error. Judging stops at the first failing test. Output matches exactly after trimming trailing whitespace on each line and trailing blank lines. Results carry the runner version and the source and tests hashes. Without `bwrap`, `g++` or `prlimit` (or off Linux) the result is `unavailable`.
+- A fresh 0700 scratch directory is used per judgment and removed in `finally`; a test proves the cleanup also happens when judging throws.
+- `tests/runner.test.ts` uses committed fixtures in `tests/fixtures/runner/`: accepted, wrong answer, busy loop, sleep forever, 512 MB allocation, abort, 16 MB+ output, a network attempt, filesystem writes, `#include "/etc/passwd"`, `#include "/dev/stdin"` and a template bomb. Every one gets its expected verdict, and compile diagnostics contain no host file content.
+
 ## Phase 4.5: Dataset import (2026-11-28)
 
-Status: **import done; trust-tier change and generated tests are next.** Design: `~/.gstack/projects/p1ll3chan-my-code-sheet/p1ll3chan-main-design-20261128-000656.md`.
+Status: **import and analyzable trust rule done; the runner (5A-R) is next.** Design: `~/.gstack/projects/p1ll3chan-my-code-sheet/p1ll3chan-main-design-20261128-000656.md`.
 
 - Coverage probe (E1/E4) at revision fbe3f6e9: 71 usable problems in the user's 1200 band, below the 100 threshold. Official tests are tiny (median largest test 39 bytes). Per the user's decision, generated tests will be fetched per contest for lookahead problems.
 - Added migration `0007_dataset_import` (`dataset_problems`, `problem_test_sets`, quarantined `problem_editorials`, `dataset_import_runs`). Added `licensed-dataset` to `statementRegistrationSchema` (always shared, never shareable).
@@ -13,7 +62,10 @@ Status: **import done; trust-tier change and generated tests are next.** Design:
 - Second review pass: rows are type-checked with zod and checked for NUL or unpaired surrogates, so a bad row is skipped rather than aborting the run. The manifest sha256 is verified. Revocation is per problem, and any skip retires the problem's current test set and statement link. The import and `registerStatement` share an advisory lock. The converter sizes tests in Arrow before copying them (largest real file: 1.47 GB peak RSS) and counts oversize drops as `testsOversize`. There are new CLI-exit, converter and backfill tests.
 - Checks on Linux: `npm run check`, `npm test` 85/85 (10 dataset tests; the migration-count pin moved 7→9), `npm run verify:files`.
 - To re-run the real import with these fixes: rerun the converter (it now takes the revision and writes the manifest), then `npm run dataset:import`. The local database picks up migration 0008 on the next `npm run db:migrate`.
-- Not done: the trust predicate (`analyzable`/`test-verified`; the E2 characterization table comes first), the on-demand generated-test fetch, the runner, and the lookahead. Imported statements are not yet visible to analysis or coverage. No paid AI and no commit. The real-data numbers above predate the review fixes.
+- Trust rule (2026-11-28). The E2 characterization table (`tests/reasoning-trust.test.ts`) was written first and passed on the old code. It covers 54 combinations of source kind, sharing/revocation, job mode and evidence level, in both retrieval modes. `knowledgeCtes` now accepts `licensed-dataset`, and `permitted` is the analyzable rule: processing allowed, not revoked, and shareable unless the source is `licensed-dataset`. Operator-approved and fixture rows behave exactly as before. Proof review and training readiness still require a shareable statement, matching `reviewProof`. `enqueue` and `runOne` in `service.ts` use the same rule, and live mode accepts `operator-approved` or `licensed-dataset`. Coverage adds dataset-matched, dataset-statement, complete-tests (no checker) and checker-required counts, plus a tests column per rating. A second test proves a dataset statement is planned, queued and run (live mode, mock adapter, no network); editorial and tags never reach the model; no reasoning endpoint returns its text; and revocation removes it from coverage, planning, queueing and current versions.
+- Real local data after the change: 3,900 of 4,465 eligible problems are analyzable (all from the dataset), 558 have complete, judgeable official tests, and 763 need a checker. Rating 1200: 408 statements, 68 with tests.
+- Checks: `npm run check`, `npm test` 87/87, `npm run verify:files` (178 files).
+- Not done (next phases): the `test-verified` tier, which needs official-test evidence from the runner; the on-demand generated-test fetch; the runner (5A-R); the lookahead (5A-0). Dataset analyses cannot reach any tier yet, so search and recommendations are unchanged. No paid AI. Not committed.
 
 ## Final Phase 4 — Consolidation and Phase 5 Handoff
 

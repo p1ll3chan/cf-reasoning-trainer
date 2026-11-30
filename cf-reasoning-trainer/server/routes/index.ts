@@ -12,6 +12,7 @@ import type { createCatalogService } from "../codeforces/catalog";
 import type { createProfileService } from "../codeforces/profile";
 import { trainingRouter } from "../controllers/training.controller";
 import type { createTrainingService } from "../training/service";
+import { createDebriefService } from "../training/debrief";
 import { reasoningRouter } from "../controllers/reasoning.controller";
 import type { createReasoningService } from "../reasoning/service";
 import type { createCoverageService } from "../reasoning/coverage";
@@ -38,7 +39,7 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.put("/notes/:id", requireAuth, notesCtrl.update);
   router.delete("/notes/:id", requireAuth, notesCtrl.delete);
   router.use("/codeforces", codeforcesRouter(catalog, profiles));
-  router.use("/training", trainingRouter(training));
+  router.use("/training", trainingRouter(training, createDebriefService(training.pool)));
   router.use("/reasoning", reasoningRouter(reasoning, coverage));
   router.use((_req, res) => { res.status(404).json({ message: "API route not found" }); });
   return router;

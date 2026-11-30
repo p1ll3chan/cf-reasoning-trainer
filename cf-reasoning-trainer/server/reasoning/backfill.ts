@@ -4,7 +4,7 @@ import type { Config } from "../config";
 import type { createReasoningService } from "./service";
 import { knowledgeCtes } from "./knowledge-sql";
 import { sha256 } from "./statement";
-import { PRIMARY_VERSION, promptHash } from "./prompts";
+import { PRIMARY_VERSION, SOLUTION_VERSION, promptHash } from "./prompts";
 
 const selectionSchema = z.object({ after: z.string().max(128).optional(), limit: z.number().int().min(1).max(500).default(50),
   identities: z.array(z.string().min(1).max(128)).max(500).default([]), revision: z.string().min(1).max(80).default("initial"),
@@ -16,7 +16,8 @@ const approvalSchema = z.object({ planHash: z.string().length(64), approvalId: z
 function canonical(value: unknown): string { return JSON.stringify(value, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v); }
 function configHash(c: Config) { return sha256(canonical({ standard: c.OPENAI_STANDARD_MODEL ?? null, strong: c.OPENAI_STRONG_MODEL ?? null,
   prices: [c.OPENAI_STANDARD_INPUT_USD_PER_M, c.OPENAI_STANDARD_OUTPUT_USD_PER_M, c.OPENAI_STRONG_INPUT_USD_PER_M, c.OPENAI_STRONG_OUTPUT_USD_PER_M],
-  maxAttempts: c.AI_MAX_ATTEMPTS, maxOutput: c.AI_MAX_OUTPUT_TOKENS, timeout: c.AI_TIMEOUT_MS, prompt: PRIMARY_VERSION, promptHash: promptHash("analysis") })); }
+  maxAttempts: c.AI_MAX_ATTEMPTS, maxOutput: c.AI_MAX_OUTPUT_TOKENS, timeout: c.AI_TIMEOUT_MS, prompt: PRIMARY_VERSION, promptHash: promptHash("analysis"),
+  solutionPrompt: SOLUTION_VERSION, solutionPromptHash: promptHash("solution") })); }
 export type PlannedItem = { key: string; rating: number; statementId: string; contentHash: string; tier: "standard" | "strong" };
 export type BackfillPlan = { version: "backfill-plan/1"; mode: "mock" | "live"; configHash: string; selection: z.output<typeof selectionSchema>;
   items: PlannedItem[]; nextAfter: string | null; awaitingStatements: number; alreadyVerified: number; requiresReviewOrExplicitRevision: number;
@@ -38,7 +39,7 @@ export function createBackfillService(pool: Pool, config: Config, worker: Return
     if (selection.revision !== "initial" && (!selection.reason || !selection.identities.length)) throw new Error("Selective reanalysis needs identities and a reason");
     const { rows } = await pool.query(`with ${knowledgeCtes(mode === "mock")}
       select p.key,p.rating,s.id as statement_id,s.content_hash,octet_length(s.content::text) as statement_bytes,
-        exists(select 1 from current_versions v where v.problem_key=p.key and v.proof_reviewed) as trusted,
+        exists(select 1 from current_versions v where v.problem_key=p.key and (v.proof_reviewed or v.test_verified)) as trusted,
         exists(select 1 from analysis_jobs j where j.statement_id=s.id and j.mode=$1) as existing
       from cf_problems p left join permitted s on s.problem_key=p.key
       where p.in_problemset and p.rating between 1200 and 2000 order by p.key`, [mode]);
@@ -49,20 +50,22 @@ export function createBackfillService(pool: Pool, config: Config, worker: Return
     // Scenario estimate only. Runtime reservations use the actual serialized
     // request byte length and a separate global/batch spending lock.
     const inputEstimate = (item: PlannedItem) => Math.ceil(Number(rows.find(r => r.key === item.key)!.statement_bytes) / 4) + 6000;
-    const estimatedInputTokens = items.reduce((n,i) => n + 4 * inputEstimate(i) + 3 * config.AI_MAX_OUTPUT_TOKENS, 0);
+    // Up to five calls per item: analysis, classification, blind, critique and (dataset problems) the reference solution.
+    const estimatedInputTokens = items.reduce((n,i) => n + 5 * inputEstimate(i) + 4 * config.AI_MAX_OUTPUT_TOKENS, 0);
     const ratesKnown = [config.OPENAI_STANDARD_INPUT_USD_PER_M, config.OPENAI_STANDARD_OUTPUT_USD_PER_M,config.OPENAI_STRONG_INPUT_USD_PER_M,config.OPENAI_STRONG_OUTPUT_USD_PER_M].every(r=>r>0);
     const estimatedCostUsd = mode === "mock" ? 0 : !ratesKnown ? null : items.reduce((n,i) => {
       const inputRate = i.tier === "strong" ? config.OPENAI_STRONG_INPUT_USD_PER_M : config.OPENAI_STANDARD_INPUT_USD_PER_M;
       const outputRate = i.tier === "strong" ? config.OPENAI_STRONG_OUTPUT_USD_PER_M : config.OPENAI_STANDARD_OUTPUT_USD_PER_M;
       return n + ((2*inputEstimate(i)+config.AI_MAX_OUTPUT_TOKENS)*inputRate + (2*inputEstimate(i)+2*config.AI_MAX_OUTPUT_TOKENS)*config.OPENAI_STRONG_INPUT_USD_PER_M +
-        2*config.AI_MAX_OUTPUT_TOKENS*(outputRate+config.OPENAI_STRONG_OUTPUT_USD_PER_M))/1e6;
+        2*config.AI_MAX_OUTPUT_TOKENS*(outputRate+config.OPENAI_STRONG_OUTPUT_USD_PER_M) +
+        (inputEstimate(i)+config.AI_MAX_OUTPUT_TOKENS)*config.OPENAI_STANDARD_INPUT_USD_PER_M + config.AI_MAX_OUTPUT_TOKENS*config.OPENAI_STANDARD_OUTPUT_USD_PER_M)/1e6;
     },0);
     const body: BackfillPlan = { version: "backfill-plan/1", mode, configHash: configHash(config), selection, items,
       nextAfter: candidates.length > selection.limit ? items.at(-1)!.key : null,
       awaitingStatements: rows.filter(r => !r.statement_id).length, alreadyVerified: rows.filter(r => r.trusted).length,
       requiresReviewOrExplicitRevision: rows.filter(r => r.existing && !r.trusted).length,
-      estimatedCalls: items.length * 4, outputTokenCeiling: items.length * 4 * config.AI_MAX_OUTPUT_TOKENS * config.AI_MAX_ATTEMPTS,
-      estimatedInputTokens, estimatedCostUsd, estimateAssumption: "Four calls per complete problem, statement bytes/4 plus 6000 schema/prompt tokens per call, maximum output and three carried outputs. Excludes retries; pricing is configured, not independently confirmed by this plan. No batch discount.", concurrency: 1 };
+      estimatedCalls: items.length * 5, outputTokenCeiling: items.length * 5 * config.AI_MAX_OUTPUT_TOKENS * config.AI_MAX_ATTEMPTS,
+      estimatedInputTokens, estimatedCostUsd, estimateAssumption: "Up to five calls per complete problem (the fifth, a standard-tier reference solution, runs only for dataset problems with judgeable official tests), statement bytes/4 plus 6000 schema/prompt tokens per call, maximum output and four carried outputs. Excludes retries; pricing is configured, not independently confirmed by this plan. No batch discount.", concurrency: 1 };
     return { ...body, planHash: sha256(canonical(body)), dryRun: true as const };
   }
   function validateApproval(plan: BackfillPlan, hash: string, raw: unknown) {
@@ -117,7 +120,7 @@ export function createBackfillService(pool: Pool, config: Config, worker: Return
       for (const item of items) {
         const frozen = body.items.find(i => i.key === item.problem_key)!;
         const { rows: [source] } = await client.query(`with ${knowledgeCtes(body.mode === "mock")} select s.id,s.content_hash,
-          exists(select 1 from current_versions v where v.statement_id=s.id and v.proof_reviewed) as trusted from permitted s where s.problem_key=$1`, [item.problem_key]);
+          exists(select 1 from current_versions v where v.statement_id=s.id and (v.proof_reviewed or v.test_verified)) as trusted from permitted s where s.problem_key=$1`, [item.problem_key]);
         let jobId = item.job_id as string | null;
         if (!source || source.id !== frozen.statementId || source.content_hash !== frozen.contentHash || source.trusted) {
           await client.query("update analysis_batch_items set status='skipped',error_code='source_changed_or_trusted' where batch_id=$1 and problem_key=$2", [id, item.problem_key]); continue;

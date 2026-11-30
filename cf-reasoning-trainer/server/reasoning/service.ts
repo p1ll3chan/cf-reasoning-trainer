@@ -2,27 +2,47 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import type { Database } from "../db";
 import type { Config } from "../config";
+import { datasetProblems, problemTestSets, reasoningSolutions } from "../db/schema";
 import { cfProblems, problemStatements, analysisJobs, analysisVersions, mathematicalDiscoveries, verificationResults,
   modelUsage, reasoningConcepts, conceptRelationships, problemConcepts, analysisBatches } from "../db/schema";
 import { analysisCandidateSchema, critiqueReportSchema, type AnalysisCandidate, type CritiqueReport } from "../../docs/design/reasoning-contracts";
 import { buildAnalysisInput, canonicalStatementContent, sha256, statementHash, storedStatementHash, statementRegistrationSchema,
   validateStatement, type StatementRegistration } from "./statement";
-import { parseAnalysisOutput, parseCritiqueOutput, type AnalysisRunOutput } from "./structured-output";
+import { parseAnalysisOutput, parseCritiqueOutput, parseSolutionOutput, solutionOutputJsonSchema, type AnalysisRunOutput } from "./structured-output";
+import { judge, runnerAvailable, RUNNER_VERSION } from "./runner";
 import { BLIND_PROMPT, BLIND_VERSION, CRITIQUE_PROMPT, CRITIQUE_VERSION, PRIMARY_PROMPT, PRIMARY_VERSION, promptHash } from "./prompts";
 import { ModelFailure, type ModelAdapter, type ModelCall, type ModelRole } from "./model";
-import { CLASSIFICATION_PROMPT, CLASSIFICATION_VERSION } from "./prompts";
+import { CLASSIFICATION_PROMPT, CLASSIFICATION_VERSION, SOLUTION_PROMPT, SOLUTION_VERSION } from "./prompts";
 import { parseMathematics, trainingStageSchema, mathematicsJsonSchema, trainingJsonSchema, unknownTraining } from "./stages";
 import { createKnowledgeService } from "./knowledge";
+import { knowledgeCtes } from "./knowledge-sql";
 import { STATEMENT_WRITE_LOCK } from "./dataset";
 
 const ANALYSIS_SCHEMA = "analysis-candidate/0.2";
 const inputPolicy = "statement-allowlist/0.1";
+// Same rule as `permitted` in knowledge-sql.ts: a licensed-dataset statement is
+// analyzable without being shareable; every other kind still needs sharing.
+const LIVE_SOURCE_KINDS = new Set(["operator-approved", "licensed-dataset"]);
+function analyzable(s: { revokedAt: Date | null; processingAllowed: boolean; sharingAllowed: boolean; sourceKind: string }) {
+  return !s.revokedAt && s.processingAllowed && (s.sharingAllowed || s.sourceKind === "licensed-dataset");
+}
 type Tier = "standard" | "strong";
 type Job = typeof analysisJobs.$inferSelect;
 function safeCode(error: unknown) { return error instanceof ModelFailure ? error.code : "pipeline_failed"; }
 function comparison(a: string, b: string) { return a.trim().split(/\s+/).join(" ") === b.trim().split(/\s+/).join(" "); }
 
-export function createReasoningService(db: Database, pool: Pool, config: Config, model: ModelAdapter) {
+// `options.runnerAvailable` exists for tests: it simulates a machine whose sandbox cannot start.
+export function createReasoningService(db: Database, pool: Pool, config: Config, model: ModelAdapter,
+  options: { runnerAvailable?: () => Promise<boolean>; judge?: typeof judge } = {}) {
+  const sandboxReady = options.runnerAvailable ?? (() => runnerAvailable());
+  const runJudge = options.judge ?? judge;
+  // P1-c: the claim (id + attempts) owns the job. Extend its lease for the next stage, never
+  // shortening it; if another worker has re-claimed the job, stop without writing anything.
+  async function holdLease(job: Job, seconds: number) {
+    const { rows } = await pool.query(`update analysis_jobs set lease_until=greatest(lease_until, now()+($3::integer * interval '1 second')), updated_at=now()
+      where id=$1 and status='running' and attempts=$2 returning id`, [job.id, job.attempts, Math.ceil(seconds)]);
+    if (!rows.length) throw new ModelFailure("lease_lost", false, false);
+  }
   async function registerStatement(raw: unknown) {
     const value = statementRegistrationSchema.parse(raw);
     if (value.sourceKind === "synthetic-fixture" && config.NODE_ENV === "production") throw new Error("Synthetic statements are disabled in production");
@@ -61,9 +81,9 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
     const [statement] = await db.select().from(problemStatements).where(and(eq(problemStatements.problemKey, problemKey),
       eq(problemStatements.scope, "shared")))
       .orderBy(sql`${problemStatements.createdAt} desc`, sql`${problemStatements.id} desc`).limit(1);
-    if (!statement || statement.revokedAt || !statement.sharingAllowed || !statement.processingAllowed) return { status: "missing_statement" as const };
+    if (!statement || !analyzable(statement)) return { status: "missing_statement" as const };
     if (options.statementId && options.statementId !== statement.id) return { status: "statement_changed" as const };
-    if (mode === "live" && statement.sourceKind !== "operator-approved") throw new Error("Live catalog analysis requires an approved real statement");
+    if (mode === "live" && !LIVE_SOURCE_KINDS.has(statement.sourceKind)) throw new Error("Live catalog analysis requires an approved real statement");
     const content = statement.content as ReturnType<typeof canonicalStatementContent>;
     const input = buildAnalysisInput(statement.id, statement.contentHash, content);
     const usable = validateStatement(input);
@@ -100,7 +120,7 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
   }
 
   async function reserve(job: Job, role: ModelRole, call: ModelCall) {
-    const provenance = { promptVersion: role === "analysis" ? PRIMARY_VERSION : role === "classification" ? CLASSIFICATION_VERSION : role === "blind" ? BLIND_VERSION : CRITIQUE_VERSION,
+    const provenance = { promptVersion: role === "analysis" ? PRIMARY_VERSION : role === "classification" ? CLASSIFICATION_VERSION : role === "blind" ? BLIND_VERSION : role === "solution" ? SOLUTION_VERSION : CRITIQUE_VERSION,
       promptHash: promptHash(role), inputHash: sha256(JSON.stringify({ system: call.system, input: call.input })) };
     if (model.mode === "mock") {
       const [row] = await db.insert(modelUsage).values({ jobId: job.id, role, mode: "mock", modelId: call.modelId,
@@ -132,8 +152,10 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
   }
 
   async function callModel(job: Job, role: ModelRole, input: string, system: string) {
-    const modelId = role === "analysis" || role === "classification" ? job.modelId : (model.mode === "mock" ? "mock" : config.OPENAI_STRONG_MODEL!);
-    const call: ModelCall = { role, modelId, input, system, ...(role === "analysis" ? { outputFormat: { name: "independent_mathematics", schema: mathematicsJsonSchema } } : role === "classification" ? { outputFormat: { name: "training_classification", schema: trainingJsonSchema } } : {}) };
+    const modelId = role === "analysis" || role === "classification" ? job.modelId : model.mode === "mock" ? "mock"
+      : role === "solution" ? config.OPENAI_STANDARD_MODEL! : config.OPENAI_STRONG_MODEL!;
+    const call: ModelCall = { role, modelId, input, system, ...(role === "analysis" ? { outputFormat: { name: "independent_mathematics", schema: mathematicsJsonSchema } } : role === "classification" ? { outputFormat: { name: "training_classification", schema: trainingJsonSchema } }
+      : role === "solution" ? { outputFormat: { name: "reference_solution", schema: solutionOutputJsonSchema } } : {}) };
     if (model.mode === "live" && !(await model.available?.(modelId))) throw new ModelFailure("model_unavailable", false, false);
     const usage = await reserve(job, role, call);
     let recorded = false;
@@ -203,8 +225,8 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
     const [problem] = statement ? await db.select().from(cfProblems).where(eq(cfProblems.key, statement.problemKey)) : [];
     const [latest] = statement ? await db.select({ id: problemStatements.id }).from(problemStatements).where(and(eq(problemStatements.problemKey, statement.problemKey),eq(problemStatements.scope,"shared")))
       .orderBy(sql`${problemStatements.createdAt} desc`,sql`${problemStatements.id} desc`).limit(1) : [];
-    if (!statement || statement.revokedAt || !statement.processingAllowed || statement.scope !== "shared" || !statement.sharingAllowed ||
-      latest?.id !== statement.id || (job.mode === "live" && statement.sourceKind !== "operator-approved") ||
+    if (!statement || !analyzable(statement) || statement.scope !== "shared" ||
+      latest?.id !== statement.id || (job.mode === "live" && !LIVE_SOURCE_KINDS.has(statement.sourceKind)) ||
       !problem || !problem.inProblemset || problem.rating === null || problem.rating < 1200 || problem.rating > 2000) {
       throw new ModelFailure("source_or_eligibility_changed", false, false);
     }
@@ -213,6 +235,8 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
     if (storedStatementHash(content) !== statement.contentHash || !validateStatement(input).usable) throw new ModelFailure("statement_invalid", false, false);
     let [version] = await db.select().from(analysisVersions).where(eq(analysisVersions.jobId, job.id));
     if (!version) {
+      // A judgeable dataset problem needs a working sandbox: prove it before the first paid call.
+      if (await judgeableTests(statement) && !(await sandboxReady())) throw new ModelFailure("runner_unavailable", false, false);
       const math = parseMathematics(job.derivation ?? await callModel(job, "analysis", JSON.stringify(input), PRIMARY_PROMPT));
       if (!job.derivation) await db.update(analysisJobs).set({ derivation: math }).where(eq(analysisJobs.id, job.id));
       const training = math.mathematics.disposition === "complete" ? trainingStageSchema.parse(await callModel(job, "classification",
@@ -232,6 +256,12 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
       blind = saved;
     }
     const frozenBlind = analysisCandidateSchema.parse(blind.evidence);
+    // A stored critique is reused, so a retry after a later stage never pays for it twice.
+    const [storedCritique] = await db.select().from(verificationResults).where(and(eq(verificationResults.analysisId, version.id), eq(verificationResults.method, "independent-critique")));
+    if (storedCritique) {
+      if (storedCritique.outcome !== "fail") await officialTests(job, version, candidate, statement, input);
+      return version;
+    }
     const rawCritique = await callModel(job, "critique", JSON.stringify({ statement: input,
       primary: { analysisId: `a_${version.id}`, hash: version.candidateHash, candidate },
       blind: { hash: sha256(JSON.stringify(frozenBlind)), candidate: frozenBlind },
@@ -246,7 +276,73 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
         scope: "Model critique only; not mathematical verification", evidence: critique, actorRef: "model-critique-v1" });
       if (contradictory) await tx.update(analysisVersions).set({ status: "disputed" }).where(eq(analysisVersions.id, version.id));
     });
+    if (!contradictory) await officialTests(job, version, candidate, statement, input);
     return version;
+  }
+
+  // Phase 5A-0: for a licensed-dataset statement with complete, checker-free
+  // official tests, ask for a C++17 program written from the frozen analysis and
+  // judge it in the sandbox. Problems that cannot be judged make no paid call and
+  // never reach test-verified. One solution and one judgment per analysis hash.
+  // The current, complete, checker-free official tests for this exact dataset statement, with
+  // limits the runner accepts; null when the problem can never be judged (no paid call then).
+  async function judgeableTests(statement: typeof problemStatements.$inferSelect) {
+    if (statement.sourceKind !== "licensed-dataset") return null;
+    const [dataset] = await db.select().from(datasetProblems).where(eq(datasetProblems.problemKey, statement.problemKey));
+    const [tests] = await db.select().from(problemTestSets).where(and(eq(problemTestSets.problemKey, statement.problemKey), eq(problemTestSets.isCurrent, true)));
+    const timeLimitMs = dataset?.timeLimitMs ?? null, memoryLimitMb = dataset?.memoryLimitMb ?? null;
+    if (!dataset || dataset.checkerRequired || !dataset.officialTestsComplete || dataset.statementId !== statement.id || !tests?.complete ||
+      timeLimitMs === null || memoryLimitMb === null || timeLimitMs < 100 || timeLimitMs > 15_000 || memoryLimitMb < 16 || memoryLimitMb > 1024) return null;
+    return { dataset, tests, timeLimitMs, memoryLimitMb };
+  }
+
+  async function officialTests(job: Job, version: typeof analysisVersions.$inferSelect, candidate: AnalysisCandidate,
+    statement: typeof problemStatements.$inferSelect, input: ReturnType<typeof buildAnalysisInput>) {
+    const judgeable = await judgeableTests(statement);
+    if (!judgeable) return;
+    const { dataset, tests, timeLimitMs, memoryLimitMb } = judgeable;
+    // Evidence counts once per analysis hash and current test set. A no-program ending is
+    // final for the analysis hash (re-solving under a new prompt is TODO D11).
+    const judged = await db.select({ id: verificationResults.id }).from(verificationResults).where(and(eq(verificationResults.analysisId, version.id),
+      eq(verificationResults.method, "official-tests"), sql`${verificationResults.evidence}->>'analysisHash'=${version.candidateHash}`,
+      sql`(${verificationResults.evidence} ? 'noProgram' or ${verificationResults.evidence}->>'testsHash'=${tests.testsHash})`));
+    if (judged.length) return;
+    if (!(await sandboxReady())) throw new ModelFailure("runner_unavailable", false, false);
+    let [solution] = await db.select().from(reasoningSolutions).where(and(eq(reasoningSolutions.analysisId, version.id), eq(reasoningSolutions.candidateHash, version.candidateHash)));
+    if (!solution) {
+      await holdLease(job, config.AI_TIMEOUT_MS * config.AI_MAX_ATTEMPTS / 1000 + 120);
+      // Malformed output is retried inside this attempt: a re-queued live job is blocked by
+      // the paid-call guard in runOne, so a retry there could never run.
+      let parsed: ReturnType<typeof parseSolutionOutput> = { ok: false, code: "solution_malformed" };
+      for (let attempt = 1; attempt <= config.AI_MAX_ATTEMPTS && !parsed.ok && parsed.code === "solution_malformed"; attempt++) {
+        parsed = parseSolutionOutput(await callModel(job, "solution", JSON.stringify({ statement: input, frozenAnalysis: candidate,
+          limits: { timeLimitMs, memoryLimitMb }, language: "cpp17" }), SOLUTION_PROMPT));
+      }
+      if (!parsed.ok) {
+        // No usable program: the job completes and the analysis stays below test-verified.
+        await holdLease(job, 60);
+        await db.insert(verificationResults).values({ analysisId: version.id, method: "official-tests", outcome: "inconclusive",
+          scope: `No program to judge (${parsed.code}); not a verdict on the analysis`,
+          evidence: { datasetRef: dataset.datasetRef, testsHash: tests.testsHash, analysisHash: version.candidateHash, noProgram: parsed.code,
+            solutionPromptVersion: SOLUTION_VERSION, solutionPromptHash: promptHash("solution") },
+          actorRef: SOLUTION_VERSION }).onConflictDoNothing();
+        return;
+      }
+      await db.insert(reasoningSolutions).values({ analysisId: version.id, candidateHash: version.candidateHash, language: "cpp17", source: parsed.source,
+        solutionHash: sha256(parsed.source), promptVersion: SOLUTION_VERSION, promptHash: promptHash("solution") }).onConflictDoNothing();
+      [solution] = await db.select().from(reasoningSolutions).where(and(eq(reasoningSolutions.analysisId, version.id), eq(reasoningSolutions.candidateHash, version.candidateHash)));
+    }
+    // Compile wall clock, every test's wall clock (3x the time limit) and a margin.
+    await holdLease(job, 10 + tests.testCount * 3 * timeLimitMs / 1000 + 60);
+    const result = await runJudge({ language: "cpp17", source: solution.source, tests: tests.tests as Array<{ input: string; output: string }>, timeLimitMs, memoryLimitMb });
+    if (result.status === "unavailable") throw new ModelFailure("runner_unavailable", false, false);
+    await holdLease(job, 60);
+    await db.insert(verificationResults).values({ analysisId: version.id, method: "official-tests", outcome: result.verdict === "accepted" ? "pass" : "fail",
+      scope: `All ${result.total} official tests from ${dataset.datasetRef}, sandboxed C++17 run, exact match after trailing-whitespace trim; not a proof`,
+      evidence: { datasetRef: dataset.datasetRef, testCount: result.total, testsHash: tests.testsHash, analysisHash: version.candidateHash,
+        solutionHash: solution.solutionHash, runnerVersion: result.runnerVersion, verdict: result.verdict, passed: result.passed, failedTest: result.failedTest,
+        verdicts: result.tests, diagnostics: result.diagnostics, timeLimitMs, memoryLimitMb },
+      actorRef: RUNNER_VERSION }).onConflictDoNothing();
   }
 
   async function runOne(jobId?: string) {
@@ -264,18 +360,22 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
     }
     try {
       const version = await processJob(job);
-      await db.update(analysisJobs).set({ status: "completed", leaseUntil: null, errorCode: null, updatedAt: new Date() }).where(eq(analysisJobs.id, job.id));
+      await db.update(analysisJobs).set({ status: "completed", leaseUntil: null, errorCode: null, updatedAt: new Date() })
+        .where(and(eq(analysisJobs.id, job.id), eq(analysisJobs.attempts, job.attempts)));
       return { jobId: job.id, status: "completed", analysisId: version.id };
     } catch (error) {
       const code = safeCode(error);
+      // Another worker owns the job now: its claim decides the status, so write nothing.
+      if (code === "lease_lost") return { jobId: job.id, status: "lease_lost", errorCode: code };
       const retryable = error instanceof ModelFailure ? error.retryable : error instanceof Error && error.name === "ZodError";
       const priorPaid = job.mode === "live" ? await db.select({ status: modelUsage.status }).from(modelUsage).where(eq(modelUsage.jobId, job.id)) : [];
       const needsReconciliation = priorPaid.some(row => row.status !== "failed");
-      const status = needsReconciliation || code === "inference_disabled" || code === "job_configuration_changed" || code === "spend_cap" || code === "model_unavailable" || code === "source_or_eligibility_changed" || code === "statement_invalid" ? "blocked"
+      const status = needsReconciliation || code === "inference_disabled" || code === "job_configuration_changed" || code === "spend_cap" || code === "model_unavailable" || code === "source_or_eligibility_changed" || code === "statement_invalid" || code === "runner_unavailable" ? "blocked"
         : retryable && job.attempts < job.maxAttempts ? "queued" : "failed";
       const delay = Math.min(60, 2 ** Math.max(0, job.attempts - 1));
       await db.update(analysisJobs).set({ status, errorCode: code === "pipeline_failed" && retryable ? "invalid_structured_output" : code,
-        leaseUntil: null, nextRunAt: new Date(Date.now() + delay * 1000), updatedAt: new Date() }).where(eq(analysisJobs.id, job.id));
+        leaseUntil: null, nextRunAt: new Date(Date.now() + delay * 1000), updatedAt: new Date() })
+        .where(and(eq(analysisJobs.id, job.id), eq(analysisJobs.attempts, job.attempts)));
       return { jobId: job.id, status, errorCode: code };
     }
   }
@@ -348,7 +448,9 @@ export function createReasoningService(db: Database, pool: Pool, config: Config,
     await db.transaction(async tx => {
       const [version] = await tx.select().from(analysisVersions).where(eq(analysisVersions.id, analysisId)).for("update");
       const [concept] = await tx.select().from(reasoningConcepts).where(eq(reasoningConcepts.id, conceptId));
-      if (!version || version.status !== "proof-reviewed" || !concept || concept.status !== "active") throw new Error("Accepted analysis and concept required");
+      const machineVerified = version && version.status !== "proof-reviewed"
+        ? (await tx.execute(sql`with ${sql.raw(knowledgeCtes())} select 1 from current_versions where id=${version.id} and test_verified`)).rows.length > 0 : false;
+      if (!version || (version.status !== "proof-reviewed" && !machineVerified) || !concept || concept.status !== "active") throw new Error("Accepted analysis and concept required");
       const [evidence] = await tx.select().from(mathematicalDiscoveries).where(and(eq(mathematicalDiscoveries.analysisId, analysisId), eq(mathematicalDiscoveries.localId, evidenceLocalId)));
       if (!evidence) throw new Error("Discovery reference missing");
       if (concept.facet === "discovery-obstacle" && evidence.kind !== "bottleneck" || concept.facet === "primary-discovery" && !["core","observation"].includes(evidence.kind)) throw new Error("Concept must reference the appropriate discovery evidence");

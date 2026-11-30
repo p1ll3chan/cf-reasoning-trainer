@@ -24,7 +24,8 @@
     "reasoning:evaluate": "tsx script/reasoning-evaluate.ts",
     "catalog:sync": "tsx script/catalog-sync.ts",
     "verify:files": "node script/verify-files.mjs",
-    "dataset:import": "tsx script/dataset-import.ts"
+    "dataset:import": "tsx script/dataset-import.ts",
+    "lookahead": "tsx script/lookahead.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "3.10.0",

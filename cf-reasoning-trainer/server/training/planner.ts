@@ -1,6 +1,9 @@
 import type { GoalInput } from "../../shared/training";
 
-export type Candidate = { key: string; rating: number; name: string; url: string; contestStartAt: Date | null; solvedCount: number | null };
+// verifiedAnalysis: a machine-verified (test-verified) analysis exists. It only
+// adds a labeled +15 to the score (CEO-16) and never reveals analysis content.
+export type Candidate = { key: string; rating: number; name: string; url: string; contestStartAt: Date | null; solvedCount: number | null; verifiedAnalysis?: boolean };
+export const VERIFIED_ANALYSIS_BONUS = 15;
 export type PastAssignment = { id: number; problemKey: string; day: string; rating: number; status: string; outcome: string | null;
   independent: boolean | null; hintUsed: boolean; editorialUsed: boolean; plannedMinutes: number; thinkingBudgetMinutes: number;
   thinkingMs: number; implementationMs: number; pausedMs: number; observation: string | null; firstObservationAt: Date | null;
@@ -53,6 +56,16 @@ export function bandPerformance(history: PastAssignment[], baseRating: number | 
   return { currentBand, estimatedReadiness: demonstrated ? currentBand : null, stats };
 }
 
+// Problems solved during training, shared with the lookahead so both agree (M12).
+export function trainingSolved(history: Pick<PastAssignment, "outcome" | "problemKey">[]) {
+  return new Set(history.filter(item => item.outcome === "solved").map(item => item.problemKey));
+}
+export const RECENT_ASSIGNMENT_DAYS = 14;
+export function recentlyAssignedKeys(history: Pick<PastAssignment, "day" | "problemKey">[], day: string) {
+  const cutoff = new Date(`${day}T00:00:00Z`).getTime() - RECENT_ASSIGNMENT_DAYS * DAY;
+  return new Set(history.filter(item => Date.parse(`${item.day}T00:00:00Z`) >= cutoff).map(item => item.problemKey));
+}
+
 export function recommendDay(input: {
   goal: GoalInput; day: string; override?: { minutes: number } | null; currentRating: number | null;
   candidates: Candidate[]; history: PastAssignment[]; cfSolved: Set<string>; cfAttempted: Set<string>;
@@ -69,9 +82,8 @@ export function recommendDay(input: {
   if (!targetMinutes) return { capacityMinutes, targetMinutes, currentBand, estimatedReadiness, assignments: [], deferredKeys: [], reason: capacityMinutes === 0 ? "rest_day" : "insufficient_time" };
   const catalog = new Map(candidates.filter(item => item.rating >= 1200 && item.rating <= 2000 && !!item.url).map(item => [item.key, item]));
   const assigned = new Set<string>();
-  const recentCutoff = new Date(`${day}T00:00:00Z`).getTime() - 14 * DAY;
-  const recentlyAssigned = new Set(history.filter(item => Date.parse(`${item.day}T00:00:00Z`) >= recentCutoff).map(item => item.problemKey));
-  const solvedTraining = new Set(history.filter(item => item.outcome === "solved").map(item => item.problemKey));
+  const recentlyAssigned = recentlyAssignedKeys(history, day);
+  const solvedTraining = trainingSolved(history);
   const unresolved = history.filter(item => item.day < day && ["pending", "thinking", "paused_thinking", "implementing", "paused_implementing", "unfinished", "postponed"].includes(item.status)
     && !cfSolved.has(item.problemKey) && !solvedTraining.has(item.problemKey) && catalog.has(item.problemKey))
     .sort((a, b) => a.day.localeCompare(b.day) || a.priority - b.priority || a.id - b.id);
@@ -105,7 +117,8 @@ export function recommendDay(input: {
       const ageDays = item.contestStartAt ? Math.max(0, Math.floor((Date.parse(`${day}T00:00:00Z`) - item.contestStartAt.getTime()) / DAY)) : 10000;
       const recency = ageDays <= 365 ? 12 : ageDays <= 730 ? 6 : 0;
       const preferredRating = purpose === "speed" ? lower : purpose === "growth" ? upper : currentBand + 30;
-      const score = 30 - Math.abs(item.rating - preferredRating) / 5 + recency - (cfAttempted.has(item.key) ? purpose === "weakness" ? -4 : 12 : 0);
+      const score = 30 - Math.abs(item.rating - preferredRating) / 5 + recency - (cfAttempted.has(item.key) ? purpose === "weakness" ? -4 : 12 : 0)
+        + (item.verifiedAnalysis ? VERIFIED_ANALYSIS_BONUS : 0);
       return { item, score };
     }).sort((a, b) => b.score - a.score || a.item.key.localeCompare(b.item.key));
     const item = ranked[0].item;
