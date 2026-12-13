@@ -1,0 +1,45 @@
+// The only place club membership and role are checked (D9). Every club read or write
+// starts here; service functions take the returned Membership, which only this file can
+// construct (branded type), so a caller cannot invent one (outside-voice O5).
+import type { Pool, PoolClient } from "pg";
+import { HttpError } from "../http";
+import type { ClubRole } from "../../shared/clubs";
+
+declare const membershipBrand: unique symbol;
+export type Membership = { readonly clubId: number; readonly userId: number; readonly role: ClubRole; readonly [membershipBrand]: true };
+
+// D16 permission matrix. Owner has every mentor power; one role per club.
+const MATRIX = {
+  view: ["owner", "mentor", "student"],
+  seeStudents: ["owner", "mentor"],       // roster, students table, student summary
+  assign: ["owner", "mentor"],
+  manageInvites: ["owner"],
+  changeRole: ["owner"],
+  removeStudent: ["owner", "mentor"],
+  removeStaff: ["owner"],                 // remove a mentor or an owner
+  deleteClub: ["owner"],
+} as const satisfies Record<string, readonly ClubRole[]>;
+export type ClubAction = keyof typeof MATRIX;
+
+export function allows(role: ClubRole, action: ClubAction) { return (MATRIX[action] as readonly ClubRole[]).includes(role); }
+
+type Queryable = Pool | PoolClient;
+/**
+ * The caller's membership in a club, or 404 when they are not a member (no existence
+ * leak) and 403 when their role does not allow the action.
+ */
+export async function requireMembership(db: Queryable, clubId: number, userId: number, action: ClubAction = "view") {
+  const { rows: [row] } = await db.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [clubId, userId]);
+  if (!row) throw new HttpError(404, "Club not found");
+  if (!allows(row.role, action)) throw new HttpError(403, "Your role in this club can't do that");
+  return { clubId, userId, role: row.role } as Membership;
+}
+
+/** A current student of the same club, visible only to its mentors and owners (D14, D16, D18). */
+export async function requireStudentOf(db: Queryable, viewer: Membership, studentId: number) {
+  if (!allows(viewer.role, "seeStudents")) throw new HttpError(403, "Your role in this club can't do that");
+  const { rows: [row] } = await db.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [viewer.clubId, studentId]);
+  // Mentors see students' data only, never other mentors' or owners' (D16).
+  if (!row || row.role !== "student") throw new HttpError(404, "This student is no longer in the club.");
+  return studentId;
+}

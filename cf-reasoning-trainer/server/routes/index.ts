@@ -16,10 +16,13 @@ import { createDebriefService } from "../training/debrief";
 import { reasoningRouter } from "../controllers/reasoning.controller";
 import type { createReasoningService } from "../reasoning/service";
 import type { createCoverageService } from "../reasoning/coverage";
+import { clubsRouter } from "../controllers/clubs.controller";
+import type { createClubService } from "../clubs/service";
 
 export function createRoutes(auth: AuthService, notes: NotesService, passport: InstanceType<typeof Passport>, config: Config,
   catalog: ReturnType<typeof createCatalogService>, profiles: ReturnType<typeof createProfileService>, training: ReturnType<typeof createTrainingService>,
-  reasoning: ReturnType<typeof createReasoningService>, coverage: ReturnType<typeof createCoverageService>) {
+  reasoning: ReturnType<typeof createReasoningService>, coverage: ReturnType<typeof createCoverageService>,
+  clubs: ReturnType<typeof createClubService>) {
   const router = Router();
   const authCtrl = authController(auth, passport, config);
   const notesCtrl = notesController(notes);
@@ -41,6 +44,7 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.use("/codeforces", codeforcesRouter(catalog, profiles));
   router.use("/training", trainingRouter(training, createDebriefService(training.pool)));
   router.use("/reasoning", reasoningRouter(reasoning, coverage));
+  router.use("/clubs", clubsRouter(clubs));
   router.use((_req, res) => { res.status(404).json({ message: "API route not found" }); });
   return router;
 }

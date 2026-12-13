@@ -13,6 +13,8 @@ import ReasoningProfile from "@/pages/reasoning-profile";
 import KnowledgeCoverage from "@/pages/knowledge-coverage";
 import ProgressHistory from "@/pages/progress-history";
 import TrainingSettings from "@/pages/training-settings";
+import ClubsPage, { SharingPage } from "@/pages/clubs";
+import ClubPage from "@/pages/club";
 import NotFound from "@/pages/not-found";
 import Layout from "@/components/layout";
 import { navigation, type TrainingRoute } from "@/lib/navigation";
@@ -21,6 +23,7 @@ const pages: Record<TrainingRoute, ComponentType> = {
   "/dashboard": Dashboard,
   "/today": TodaysTraining,
   "/reasoning": ReasoningProfile,
+  "/clubs": ClubsPage,
   "/progress": ProgressHistory,
   "/settings": TrainingSettings,
 };
@@ -37,6 +40,8 @@ export default function App() {
       <Route path="/auth" component={AuthPage} />
       <Route path="/"><Redirect to="/dashboard" /></Route>
       <Route path="/knowledge-coverage"><ProtectedArea><KnowledgeCoverage /></ProtectedArea></Route>
+      <Route path="/clubs/sharing"><ProtectedArea><SharingPage /></ProtectedArea></Route>
+      <Route path="/clubs/:id"><ProtectedArea><ClubPage /></ProtectedArea></Route>
       {navigation.map(item => {
         const Page = pages[item.href];
         return <Route key={item.href} path={item.href}><ProtectedArea><Page /></ProtectedArea></Route>;
