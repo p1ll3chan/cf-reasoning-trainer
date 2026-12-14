@@ -971,6 +971,22 @@ Accepted scope:
 - **Stretch band:** stays on the Codeforces scale, raw Elo P 0.4–0.7 between the student's tag skill and the problem rating (about +150 to −70 points). The reasons say "Codeforces-scale chance", never a promise of a personal solve rate.
 - **Calibrated probabilities:** used for evaluation only.
 
+### C2 build notes (2026-12-14)
+T2–T7 are built, but not yet committed. All 157 tests pass, and the 375 px layout was checked in a browser against a throwaway database.
+
+- **Gate (D35): passed.** `docs/SKILL_MODEL_EVAL.md`, using priors fitted on train data only (`server/training/skill-priors.json`, 513 tag/bucket cells; learning rates 160/160, shrink 1).
+
+  | Test set | Baseline log loss / AUC | Skill model |
+  |---|---|---|
+  | Later attempts | 0.2083 / 0.742 | 0.1888 / 0.799 |
+  | Unseen users | 0.2242 / 0.749 | 0.2033 / 0.809 |
+
+- **Honest ablation:** most of the gain is the per-student residual, which with tags off scores 0.1899 / 0.795 and 0.2046 / 0.805. Tags add about +0.004 AUC.
+- **Found in the browser check and fixed:**
+  - Low-evidence reasons said "mostly from your rating", although the population tag prior moves the number. They now say "estimated from your rating and similar students".
+  - The dashboard showed the rule-based band while Today's training showed the skill band. In skill mode, the planned day's band now drives both.
+- **Default:** `RECOMMENDER` stays `rules`. Set `RECOMMENDER=skill` or `split` to turn the model on.
+
 ### C2 NOT in scope
 - Mentor-visible reasons and skill charts: C5, with a privacy decision (R7).
 - Persisted skill table: only if a measured C5 view needs it (R8).
@@ -1012,27 +1028,27 @@ T0 runs first, alone. Then Lane A: S1 and Lane B: S2. Launch A and B, merge both
   - Surfaced by: D33, R9, R10.
   - Files: shared/ratings.ts, server/db/schema.ts, migrations/0013_*, shared/training.ts, server/codeforces/*, server/training/service.ts, server/training/lookahead.ts.
   - Verify: `npm run check && npm test`.
-- [ ] **T2 (P1, human: ~2h / CC: ~10min)**: client range text and band tiles.
+- [x] **T2 (P1, human: ~2h / CC: ~10min)**: client range text and band tiles.
   - Surfaced by: Q1–Q3.
   - Files: client/src/pages/training-settings.tsx, todays-training.tsx, progress-history.tsx.
   - Verify: tests/ui.test.ts; browser check at 375 px.
-- [ ] **T3 (P1, human: ~1d / CC: ~30min)**: `skill-model.ts` with fitStudent/predict/explain.
+- [x] **T3 (P1, human: ~1d / CC: ~30min)**: `skill-model.ts` with fitStudent/predict/explain.
   - Surfaced by: R8, R11.
   - Files: server/training/skill-model.ts, tests/skill-model.test.ts.
   - Verify: `node --test tests/skill-model.test.ts`.
-- [ ] **T4 (P1, human: ~1d / CC: ~30min)**: `script/skill.ts` fit and eval, streaming.
+- [x] **T4 (P1, human: ~1d / CC: ~30min)**: `script/skill.ts` fit and eval, streaming.
   - Surfaced by: R5, R6, P2.
   - Files: script/skill.ts, package.json script, .gitignore data/, tests/skill-script.test.ts.
   - Verify: fixture test. The real run waits for the user's approval of the dataset download.
-- [ ] **T5 (P1, human: ~4h / CC: ~20min)**: planner rank seam, stretch ranker, fallback ladder and `RECOMMENDER` flag.
+- [x] **T5 (P1, human: ~4h / CC: ~20min)**: planner rank seam, stretch ranker, fallback ladder and `RECOMMENDER` flag.
   - Surfaced by: R10, R12, A2, Q4, Q5.
   - Files: server/training/planner.ts, server/training/service.ts, server/config.ts, tests/training.test.ts.
   - Verify: `npm test`.
-- [ ] **T6 (P1, human: ~1h / CC: ~10min)**: Today's training shows the reason; club routes don't.
+- [x] **T6 (P1, human: ~1h / CC: ~10min)**: Today's training shows the reason; club routes don't.
   - Surfaced by: R7.
   - Files: client/src/components/training-assignment.tsx, tests/security.test.ts.
   - Verify: tests plus a browser check.
-- [ ] **T7 (P1, human: ~2h / CC: ~15min)**: run fit and eval on the real dataset and commit `skill-priors.json` and `docs/SKILL_MODEL_EVAL.md`.
+- [x] **T7 (P1, human: ~2h / CC: ~15min)**: run fit and eval on the real dataset and commit `skill-priors.json` and `docs/SKILL_MODEL_EVAL.md`.
   - Surfaced by: R5, R6.
   - Files: those two.
   - Verify: the report shows the skill model beating rating-only Elo on log loss and AUC. If it doesn't, the flag stays `rules` and the result is reported.

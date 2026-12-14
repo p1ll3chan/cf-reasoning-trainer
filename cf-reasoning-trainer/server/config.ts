@@ -9,6 +9,8 @@ const envSchema = z.object({
   DATABASE_ID: z.string().uuid(),
   SESSION_SECRET: z.string().min(43).max(256).refine(value => !/replace|example|placeholder|change.?me/i.test(value)),
   TRUST_PROXY: z.enum(["none", "loopback"]).default("none"),
+  // C2 (R10): which recommender picks new daily problems. split assigns each user one by a stable hash.
+  RECOMMENDER: z.enum(["rules", "skill", "split"]).default("rules"),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
   AI_BACKFILL_ENABLED: z.enum(["true", "false"]).default("false"),
   AI_DRY_RUN: z.enum(["true", "false"]).default("true"),

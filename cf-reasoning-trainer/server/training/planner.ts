@@ -5,14 +5,19 @@ const [LOW, HIGH] = TRAINING_RATING_RANGE;
 
 // verifiedAnalysis: a machine-verified (test-verified) analysis exists. It only
 // adds a labeled +15 to the score (CEO-16) and never reveals analysis content.
-export type Candidate = { key: string; rating: number; name: string; url: string; contestStartAt: Date | null; solvedCount: number | null; verifiedAnalysis?: boolean };
+export type Candidate = { key: string; rating: number; name: string; url: string; contestStartAt: Date | null; solvedCount: number | null; verifiedAnalysis?: boolean; tags?: readonly string[] };
 export const VERIFIED_ANALYSIS_BONUS = 15;
 export type PastAssignment = { id: number; problemKey: string; day: string; rating: number; status: string; outcome: string | null;
   independent: boolean | null; hintUsed: boolean; editorialUsed: boolean; plannedMinutes: number; thinkingBudgetMinutes: number;
   thinkingMs: number; implementationMs: number; pausedMs: number; observation: string | null; firstObservationAt: Date | null;
   firstObservationThinkingMs: number | null; priority: number };
 export type Recommendation = { problemKey: string; rating: number; purpose: "growth" | "speed" | "weakness" | "balanced" | "resume" | "review";
-  priority: number; plannedMinutes: number; thinkingBudgetMinutes: number; carryFromId: number | null };
+  priority: number; plannedMinutes: number; thinkingBudgetMinutes: number; carryFromId: number | null;
+  strategy?: "rules" | "skill"; reason?: string | null };
+/** C2 (R12): a skill-model ranker for new problems. It sees every eligible candidate in the training
+ * range (no band window, A2) and returns a pick with a reason, or null to fall back to the rules ranking. */
+export type Ranker = { band: number; pick(purpose: Recommendation["purpose"], eligible: Candidate[]): { item: Candidate; reason: string } | null };
+export const NO_STRETCH_REASON = "No problem in your stretch band today, so this one was chosen by rating band";
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -71,13 +76,15 @@ export function recentlyAssignedKeys(history: Pick<PastAssignment, "day" | "prob
 
 export function recommendDay(input: {
   goal: GoalInput; day: string; override?: { minutes: number } | null; currentRating: number | null;
-  candidates: Candidate[]; history: PastAssignment[]; cfSolved: Set<string>; cfAttempted: Set<string>;
+  candidates: Candidate[]; history: PastAssignment[]; cfSolved: Set<string>; cfAttempted: Set<string>; ranker?: Ranker;
 }): { capacityMinutes: number; targetMinutes: number; currentBand: number; estimatedReadiness: number | null;
   assignments: Recommendation[]; deferredKeys: string[]; reason: string | null } {
   const { goal, day, candidates, history, cfSolved, cfAttempted } = input;
   const capacityMinutes = capacityForDay(goal, day, input.override);
   const performance = bandPerformance(history, input.currentRating, goal.targetRating);
-  const { currentBand, estimatedReadiness } = performance;
+  const { estimatedReadiness } = performance;
+  // In skill mode the band shown and stored is the student's overall skill bucket (R16).
+  const currentBand = input.ranker ? input.ranker.band : performance.currentBand;
   const fraction = { light: 0.65, standard: 0.82, intense: 1 }[goal.intensity];
   const recent = history.filter(item => item.outcome && item.outcome !== "unfinished").sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id).slice(0, 4);
   const recentStruggling = recent.length >= 3 && recent.filter(item => item.outcome === "solved" && item.independent && !item.hintUsed && !item.editorialUsed).length < 2;
@@ -113,8 +120,9 @@ export function recommendDay(input: {
     const purpose = purposes[assignments.length % purposes.length];
     const lower = goal.progression === "strict-band" ? currentBand : purpose === "growth" ? currentBand : Math.max(LOW, currentBand - 100);
     const upper = Math.min(HIGH, currentBand + 99);
-    const eligible = candidates.filter(item => item.rating >= lower && item.rating <= upper && !!item.url &&
-      !cfSolved.has(item.key) && !solvedTraining.has(item.key) && !assigned.has(item.key) && !recentlyAssigned.has(item.key));
+    const open = (item: Candidate) => !!item.url && !cfSolved.has(item.key) && !solvedTraining.has(item.key) && !assigned.has(item.key) && !recentlyAssigned.has(item.key);
+    const skillPick = input.ranker?.pick(purpose, candidates.filter(item => inRange(item.rating, TRAINING_RATING_RANGE) && open(item))) ?? null;
+    const eligible = skillPick ? [skillPick.item] : candidates.filter(item => item.rating >= lower && item.rating <= upper && open(item));
     if (!eligible.length) break;
     const ranked = eligible.map(item => {
       const ageDays = item.contestStartAt ? Math.max(0, Math.floor((Date.parse(`${day}T00:00:00Z`) - item.contestStartAt.getTime()) / DAY)) : 10000;
@@ -128,7 +136,8 @@ export function recommendDay(input: {
     const desired = Math.max(15, Math.min(90, Math.round(goal.dailyMinutes * (purpose === "growth" ? 0.48 : purpose === "speed" ? 0.28 : 0.36))));
     const plannedMinutes = Math.min(desired, remaining);
     assignments.push({ problemKey: item.key, rating: item.rating, purpose,
-      priority: assignments.length + 1, plannedMinutes, thinkingBudgetMinutes: Math.max(5, Math.ceil(plannedMinutes * (purpose === "speed" ? 0.55 : 0.68))), carryFromId: null });
+      priority: assignments.length + 1, plannedMinutes, thinkingBudgetMinutes: Math.max(5, Math.ceil(plannedMinutes * (purpose === "speed" ? 0.55 : 0.68))), carryFromId: null,
+      ...(input.ranker ? skillPick ? { strategy: "skill" as const, reason: skillPick.reason } : { strategy: "rules" as const, reason: NO_STRETCH_REASON } : {}) });
     remaining -= plannedMinutes; assigned.add(item.key);
   }
   return { capacityMinutes, targetMinutes, currentBand, estimatedReadiness, assignments, deferredKeys,

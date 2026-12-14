@@ -1,5 +1,16 @@
 # Phase Status
 
+## C2: Skill model and daily recommendations (2026-12-14)
+
+Status: **built and tested.** T0 and T1 are committed as 2ee73b8; T2–T7 are not committed. The plan, decisions D33–D35 and R5–R17 are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md). The evaluation is in [docs/SKILL_MODEL_EVAL.md](docs/SKILL_MODEL_EVAL.md).
+
+- **Rating ranges:** training uses 800–3500 (`shared/ratings.ts`). The frozen reasoning pipeline keeps 1200–2000, and the lookahead reports `out_of_reasoning_range`.
+- **Migration 0013:** adds `cf_problems.tags` and `training_assignments.strategy`/`reason`, widens the training range checks, and resets the catalog refresh so tags backfill. Run `npm run db:migrate`.
+- **Model:** `server/training/skill-model.ts` holds attempts, the skill state, calibrated prediction, the stretch ranker and reasons. Priors are in `server/training/skill-priors.json`.
+- **Offline:** `npm run skill -- spike|fit|eval`. It needs the dataset zip in `data/denkcf/` (gitignored).
+- **Server:** `RECOMMENDER=rules|skill|split` (default `rules`). Skill picks store `strategy` and `reason`. Reasons are shown to the student only; the club routes are tested not to return them.
+- **Gate:** passed on both test sets. Most of the gain comes from the per-student residual; tags add a little.
+
 ## C1: Clubs, roles and privacy (2026-12-13)
 
 Status: **built and tested; not committed.** This is the first phase of the CP-club platform pivot. Decisions D9–D32 and the eng and design reviews are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md).

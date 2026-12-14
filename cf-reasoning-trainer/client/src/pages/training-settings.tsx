@@ -10,10 +10,11 @@ import { Label } from "@/components/ui/label";
 import { apiRequest } from "@/lib/queryClient";
 import { useCfProfile } from "@/lib/codeforces";
 import { useTrainingOverview } from "@/lib/training";
+import { TRAINING_RATING_RANGE } from "@shared/ratings";
 import { goalInput, type GoalInput } from "@shared/training";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-function GoalEditor({ initial, userId }: { initial: GoalInput | null; userId: number }) {
+function GoalEditor({ initial, userId, skillMode }: { initial: GoalInput | null; userId: number; skillMode: boolean }) {
   const cache = useQueryClient();
   const [form, setForm] = useState<GoalInput>(initial ?? {
     targetRating: 1600, deadline: new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10), dailyMinutes: 60,
@@ -33,13 +34,13 @@ function GoalEditor({ initial, userId }: { initial: GoalInput | null; userId: nu
   }
   return <Card><CardHeader><CardTitle>Rating goal and weekly plan</CardTitle></CardHeader><CardContent>
     <form onSubmit={submit} className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3"><div className="space-y-2"><Label htmlFor="target-rating">Target rating</Label><Input id="target-rating" type="number" min={1200} max={2000} value={form.targetRating} onChange={event => update("targetRating", Number(event.target.value))} required /><p className="text-xs text-muted-foreground">Training catalog covers 1200–2000.</p></div>
+      <div className="grid gap-4 sm:grid-cols-3"><div className="space-y-2"><Label htmlFor="target-rating">Target rating</Label><Input id="target-rating" type="number" min={TRAINING_RATING_RANGE[0]} max={TRAINING_RATING_RANGE[1]} value={form.targetRating} onChange={event => update("targetRating", Number(event.target.value))} required /><p className="text-xs text-muted-foreground">Training catalog covers {TRAINING_RATING_RANGE[0]}–{TRAINING_RATING_RANGE[1]}.</p></div>
         <div className="space-y-2"><Label htmlFor="target-deadline">Target date</Label><Input id="target-deadline" type="date" value={form.deadline} onChange={event => update("deadline", event.target.value)} required /></div>
         <div className="space-y-2"><Label htmlFor="daily-minutes">Available minutes per day</Label><Input id="daily-minutes" type="number" min={15} max={600} value={form.dailyMinutes} onChange={event => update("dailyMinutes", Number(event.target.value))} required /></div></div>
       <fieldset className="space-y-2"><legend className="text-sm font-medium">Preferred training days</legend><div className="flex flex-wrap gap-3">{weekdays.map((label, day) => <label key={day} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"><input type="checkbox" checked={form.trainingDays.includes(day)} onChange={event => update("trainingDays", event.target.checked ? [...form.trainingDays, day].sort() : form.trainingDays.filter(value => value !== day))} />{label}</label>)}</div></fieldset>
       <div className="grid gap-4 sm:grid-cols-3"><div className="space-y-2"><Label htmlFor="training-intensity">Intensity</Label><select id="training-intensity" className="flex h-10 w-full rounded-md border bg-background px-3 text-sm" value={form.intensity} onChange={event => update("intensity", event.target.value as GoalInput["intensity"])}><option value="light">Light</option><option value="standard">Standard</option><option value="intense">Intense</option></select></div>
         <div className="space-y-2"><Label htmlFor="training-focus">Current focus</Label><select id="training-focus" className="flex h-10 w-full rounded-md border bg-background px-3 text-sm" value={form.focus} onChange={event => update("focus", event.target.value as GoalInput["focus"])}><option value="balanced">Balanced</option><option value="growth">Growth</option><option value="speed">Speed</option><option value="weakness">Weakness repair</option></select></div>
-        <div className="space-y-2"><Label htmlFor="difficulty-progression">Difficulty progression</Label><select id="difficulty-progression" className="flex h-10 w-full rounded-md border bg-background px-3 text-sm" value={form.progression} onChange={event => update("progression", event.target.value as GoalInput["progression"])}><option value="strict-band">Strict band</option><option value="adaptive">Adaptive within demonstrated band</option></select></div></div>
+        <div className="space-y-2"><Label htmlFor="difficulty-progression">Difficulty progression</Label><select id="difficulty-progression" className="flex h-10 w-full rounded-md border bg-background px-3 text-sm" value={form.progression} onChange={event => update("progression", event.target.value as GoalInput["progression"])}><option value="strict-band">Strict band</option><option value="adaptive">Adaptive within demonstrated band</option></select>{skillMode && <p className="text-xs text-muted-foreground">Your daily problems come from the skill model, which sets difficulty from your topic skills, so this setting is not used.</p>}</div></div>
       <div className="max-w-sm space-y-2"><Label htmlFor="training-timezone">Time zone</Label><Input id="training-timezone" value={form.timeZone} onChange={event => update("timeZone", event.target.value)} maxLength={64} required /><p className="text-xs text-muted-foreground">Use an IANA name such as Asia/Kolkata. Day boundaries use this zone.</p></div>
       <p className="text-sm text-muted-foreground">The planner uses transparent rules and your recorded practice. It does not predict a rating increase.</p>
       <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save training goal"}</Button>
@@ -77,6 +78,6 @@ export default function TrainingSettings() {
     </CardContent></Card>
     {training.isLoading && <p role="status">Loading training settings…</p>}
     {training.isError && <p role="alert">Could not load training settings. <Button variant="outline" onClick={() => void training.refetch()}>Retry</Button></p>}
-    {training.data && <GoalEditor initial={training.data.goal} userId={user!.id} />}
+    {training.data && <GoalEditor initial={training.data.goal} userId={user!.id} skillMode={training.data.recommender === "skill"} />}
   </div>;
 }
