@@ -64,6 +64,22 @@ The import runs in one transaction and prints a report with a count and the firs
 
 A problem that already has an operator-approved or fixture statement is skipped (`other_source_present`), so the import never replaces one. `licensed-dataset` statements can only come from this import; `npm run reasoning register` refuses them. On failure the CLI prints only the Postgres error code and constraint name, never row content.
 
+## Skill model and daily picks (Phase C2, operator-only fitting)
+
+The skill-model recommender is fitted offline on the public Hugging Face dataset [`denkCF/UsersCodeforcesSubmissionsEnd2024`](https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024) (revision `94ac693b`), licensed CC BY 4.0 and published with anonymized handles. Problem tags come from the public Codeforces API. The committed priors (`server/training/skill-priors.json`) and the evaluation report ([docs/SKILL_MODEL_EVAL.md](docs/SKILL_MODEL_EVAL.md)) are derived from that dataset. No dataset row is stored in the app's database.
+
+```bash
+# 1. Download the pinned zip (one CSV, ~135 MB) into the gitignored data folder.
+mkdir -p data/denkcf && curl -sSL --fail -o data/denkcf/users.zip \
+  "https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024/resolve/94ac693b96ef3ad0e1e0070a38e0c97b98d92738/usersCodeforcesSubmissionsEnd2024.zip"
+# 2. Coverage and baselines, then fit the priors and write the evaluation report.
+npm run skill -- spike
+npm run skill -- fit
+npm run skill -- eval
+```
+
+The server uses the model only when `RECOMMENDER=skill` (or `split`, a stable half of users); the default is `rules`. Each skill pick stores a short reason. Students see it on their card, and club mentors never do.
+
 ## Machine-verified analyses and the lookahead (Phases 5A-R and 5A-0)
 
 Dataset statements can be analyzed but are never displayed. For a dataset problem with complete official tests and no checker, the pipeline adds a fifth model call. That call writes a C++17 program from the frozen analysis (never from the editorial or tags), and the official-test runner judges it. If every test passes, the analysis becomes **machine-verified** (`test-verified`). After you finish or give up on an assigned problem, Today's Training offers a **debrief**: the analysis, the passing evidence, the reference program and the editorial. Accept it with concepts from the seeded taxonomy to make it **training-ready**, or reject it to drop it back to machine-verified. Before the attempt you only see the label "Has a verified analysis", and the planner gives such problems a +15 score.

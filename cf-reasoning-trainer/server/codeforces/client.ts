@@ -38,7 +38,7 @@ export function createCodeforcesClient({ fetchImpl = fetch, gate, sleep = ms => 
   const cache = new Map<string, { until: number; value: unknown }>();
   const pending = new Map<string, Promise<unknown>>();
 
-  async function request<T>(method: Method, params: Record<string, string>, schema: z.ZodType<T>, ttlMs = 0, fresh = false): Promise<T> {
+  async function request<T>(method: Method, params: Record<string, string>, schema: z.ZodType<T, z.ZodTypeDef, unknown>, ttlMs = 0, fresh = false): Promise<T> {
     const url = new URL(`https://codeforces.com/api/${method}`);
     for (const [key, value] of Object.entries(params).sort(([a], [b]) => a.localeCompare(b))) url.searchParams.set(key, value);
     url.searchParams.set("lang", "en");

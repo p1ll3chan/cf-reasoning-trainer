@@ -2,6 +2,9 @@ import { sql } from "drizzle-orm";
 import { pgTable, serial, text, integer, bigint, boolean, doublePrecision, timestamp, varchar, json, jsonb, uuid, date, check, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { CLUB_ROLES } from "../../shared/clubs";
+import { TRAINING_RATING_RANGE } from "../../shared/ratings";
+
+const [TRAINING_LOW, TRAINING_HIGH] = TRAINING_RATING_RANGE.map(value => sql.raw(String(value)));
 
 export const projectIdentity = pgTable("project_identity", {
   id: integer("id").primaryKey(), app: text("app").notNull(), instanceId: uuid("instance_id").notNull(),
@@ -41,6 +44,8 @@ export const cfProblems = pgTable("cf_problems", {
   type: varchar("type", { length: 32 }).notNull(), rating: integer("rating"),
   points: doublePrecision("points"), solvedCount: integer("solved_count"),
   url: text("url"), inProblemset: boolean("in_problemset").default(false).notNull(),
+  // Codeforces tags (C2): used by the skill model and mentor views, never as LLM analysis input.
+  tags: text("tags").array().default(sql`'{}'::text[]`).notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
@@ -117,7 +122,7 @@ export const trainingGoals = pgTable("training_goals", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
-  check("training_target_range", sql`${table.targetRating} between 1200 and 2000`),
+  check("training_target_range", sql`${table.targetRating} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
   check("training_daily_minutes_range", sql`${table.dailyMinutes} between 15 and 600`),
   check("training_intensity_valid", sql`${table.intensity} in ('light','standard','intense')`),
   check("training_focus_valid", sql`${table.focus} in ('growth','speed','weakness','balanced')`),
@@ -143,7 +148,7 @@ export const trainingDays = pgTable("training_days", {
   primaryKey({ columns: [table.userId, table.day] }),
   index("training_days_user_day_idx").on(table.userId, table.day),
   check("training_day_capacity_range", sql`${table.capacityMinutes} between 0 and 600`),
-  check("training_day_band_range", sql`${table.band} between 1200 and 2000`),
+  check("training_day_band_range", sql`${table.band} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
 ]);
 
 // C1 clubs (docs/CLUB_PLATFORM_PLAN.md D9-D32). Roles live only on memberships, never on
@@ -218,12 +223,15 @@ export const trainingAssignments = pgTable("training_assignments", {
   implementationMs: bigint("implementation_ms", { mode: "number" }).default(0).notNull(),
   segmentStartedAt: timestamp("segment_started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
+  // C2 (R10, R17): which recommender chose the problem and, for skill picks, why. Shown to the student only (R7).
+  strategy: varchar("strategy", { length: 8 }).default("rules").notNull(), reason: varchar("reason", { length: 300 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
   uniqueIndex("training_assignments_user_day_problem_idx").on(table.userId, table.day, table.problemKey),
   index("training_assignments_user_status_idx").on(table.userId, table.status, table.day),
   index("training_assignments_user_problem_idx").on(table.userId, table.problemKey, table.day),
-  check("training_assignment_rating_range", sql`${table.rating} between 1200 and 2000`),
+  check("training_assignment_rating_range", sql`${table.rating} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
+  check("training_assignment_strategy_valid", sql`${table.strategy} in ('rules','skill')`),
   check("training_assignment_budget_range", sql`${table.plannedMinutes} between 1 and 600 and ${table.thinkingBudgetMinutes} between 1 and ${table.plannedMinutes}`),
   check("training_assignment_time_nonnegative", sql`${table.thinkingMs} >= 0 and ${table.pausedMs} >= 0 and ${table.implementationMs} >= 0`),
   check("training_independent_help_exclusive", sql`not (${table.independent} = true and (${table.hintUsed} = true or ${table.editorialUsed} = true))`),
