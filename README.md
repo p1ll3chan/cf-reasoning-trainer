@@ -85,6 +85,7 @@ Problems are mapped to 72 concepts across 7 facets (`reasoning-taxonomy/0.2`): p
 **For the operator (CLI)**
 - `catalog:sync` refreshes the Codeforces problem catalog.
 - `dataset:import` imports statements and official tests from [`open-r1/codeforces`](https://huggingface.co/datasets/open-r1/codeforces) at a pinned revision.
+- `skill -- spike|fit|eval` fits and evaluates the C2 skill-model recommender on [`denkCF/UsersCodeforcesSubmissionsEnd2024`](https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024).
 - `lookahead` picks the next ~50 problems worth analyzing around your current band.
 - `reasoning:backfill` plans, approves and runs analysis batches, with call counts and a cost estimate before anything is spent.
 - `reasoning:evaluate` runs the mathematical-quality evaluation harness.
@@ -174,4 +175,5 @@ Design notes live in [`docs/`](cf-reasoning-trainer/docs). [ARCHITECTURE.md](cf-
 
 - **Code:** MIT License, see [LICENSE](cf-reasoning-trainer/LICENSE). Reused code and third-party packages are listed in [NOTICE.md](cf-reasoning-trainer/NOTICE.md).
 - **Problem data:** problems are © Codeforces. Statements and tests come from the Hugging Face dataset [`open-r1/codeforces`](https://huggingface.co/datasets/open-r1/codeforces), whose card lists CC-BY-4.0 and ODC-By. They are imported for personal use and never served to clients.
-- **Bring your own data.** This repository ships no dataset content; you download it yourself with the commands in the operator guide.
+- **Submission data:** the skill-model priors and evaluation report are derived from the Hugging Face dataset [`denkCF/UsersCodeforcesSubmissionsEnd2024`](https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024) (CC BY 4.0, anonymized handles).
+- **Bring your own data.** This repository ships no raw dataset rows, only derived model parameters and reports. You download the data yourself with the commands in the operator guide.
