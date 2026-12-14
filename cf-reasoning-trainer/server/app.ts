@@ -1,3 +1,4 @@
+import { createClubService } from "./clubs/service";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -54,7 +55,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
     createCatalogService(database.db, database.pool, client), createProfileService(database.db, database.pool, client),
     createTrainingService(database.db, database.pool), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
-    createCoverageService(database.pool)));
+    createCoverageService(database.pool), createClubService(database.pool)));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

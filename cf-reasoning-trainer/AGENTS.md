@@ -1,12 +1,16 @@
 # CF Reasoning Trainer — Development Instructions
 
-We are building a personalized, single-player Codeforces training application using the existing repository at `../my-code-sheet` as a starting point.
+We are building a CP-club platform: a place for beginners to run a competitive programming club at their school or college, with mentors and students, daily Codeforces problem recommendations toward a target rating, problem sheets from Excel, club contests and blitz matches, and AI resource recommendations for mentors. The plan, decisions and phases are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md) (pivot of 2026-12-12; the single-player trainer is its foundation).
 
-The original repository is read-only. All development must happen in the current new project workspace.
+The original repository at `../my-code-sheet` is read-only reference. All development must happen in the current new project workspace.
 
 ## Product Constraints
 
-- Analyze Codeforces problems rated 1200–2000 inclusive.
+- Club features are in scope: clubs, mentor and student roles, mentor dashboards, problem sheets uploaded from Excel, club contests and blitz matches. Contests and blitz use Codeforces problems and read verdicts through the official API; never submit on a student's behalf.
+- A mentor sees a student's data only while the student is a member of the mentor's club.
+- Recommend daily problems with the per-topic skill model (docs/CLUB_PLATFORM_PLAN.md, C2), rated 800–3500.
+- The LLM problem-analysis pipeline is frozen (D8): keep its code and tests, add nothing.
+- Analyze Codeforces problems rated 1200–2000 inclusive (frozen LLM pipeline scope).
 - Store independently derived reasoning classifications and verified mathematical insights.
 - Analyze individual Codeforces profiles, ratings, contests and submissions.
 - Provide personalized training toward a target rating and deadline.
@@ -16,7 +20,7 @@ The original repository is read-only. All development must happen in the current
 - Refresh the problem catalog and knowledge base weekly.
 - Provide personal gamification and progress tracking.
 
-Do not implement spreadsheets, Kanban, club features, mentors, social leaderboards or contest hosting.
+Do not implement Kanban boards, public (cross-club) leaderboards, a remote judge or bot accounts.
 
 ## Architecture Principles
 
@@ -35,7 +39,7 @@ Do not implement spreadsheets, Kanban, club features, mentors, social leaderboar
 
 - No paid AI requests unless the current phase explicitly authorizes them.
 - Do not perform bulk AI analysis without explicit approval.
-- Do not use Codeforces tags or editorials as inputs to initial problem classification.
+- Do not use Codeforces tags or editorials as inputs to initial problem classification (LLM analysis). Tags may be stored and used by the skill-model recommender and mentor views.
 - Require authorized problem statements for analysis.
 - Store model and prompt versions, uncertainty and verification status.
 - Never claim mathematical verification without supporting evidence.

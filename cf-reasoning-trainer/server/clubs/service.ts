@@ -1,0 +1,295 @@
+// C1 club service (docs/CLUB_PLATFORM_PLAN.md D9-D32). Every function that touches club
+// data takes a Membership from access.ts. Other members are exposed only as id, username
+// and display name (D15); a user's own Codeforces and training data is never written here.
+import { createHash, randomBytes } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
+import { HttpError } from "../http";
+import { allows, requireMembership, requireStudentOf, type ClubAction, type Membership } from "./access";
+import { CLUB_LIMITS, INVITE_ALPHABET, INVITE_LENGTH, formatInviteCode, parseProblemRef, type ClubRole } from "../../shared/clubs";
+import type { z } from "zod";
+import type { assignmentInput } from "../../shared/clubs";
+
+const hashCode = (code: string) => createHash("sha256").update(code).digest("hex");
+function newInviteCode() {
+  // The alphabet has 31 symbols; bytes >= 248 (31 x 8) are rejected so every symbol is equally likely.
+  let code = "";
+  while (code.length < INVITE_LENGTH) for (const byte of randomBytes(32)) {
+    if (byte < 248 && code.length < INVITE_LENGTH) code += INVITE_ALPHABET[byte % INVITE_ALPHABET.length];
+  }
+  return code;
+}
+
+export function createClubService(pool: Pool) {
+  async function tx<T>(work: (client: PoolClient) => Promise<T>) {
+    const client = await pool.connect();
+    try { await client.query("begin"); const result = await work(client); await client.query("commit"); return result; }
+    catch (error) { await client.query("rollback").catch(() => undefined); throw error; }
+    finally { client.release(); }
+  }
+  // Serializes every membership change in one club (D11 race, outside-voice O9).
+  const lockClub = async (client: PoolClient, clubId: number) => {
+    const { rows } = await client.query("select id from clubs where id=$1 for update", [clubId]);
+    if (!rows.length) throw new HttpError(404, "Club not found");
+  };
+  // The actor's role is re-read inside the transaction, after the club lock, so a member
+  // demoted a moment ago can't act on their old role (race found by tests/clubs.test.ts).
+  const recheck = async (client: PoolClient, m: Membership, action: ClubAction) => {
+    const { rows: [me] } = await client.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [m.clubId, m.userId]);
+    if (!me) throw new HttpError(404, "Club not found");
+    if (!allows(me.role, action)) throw new HttpError(403, "Your role in this club can't do that");
+    return me.role;
+  };
+  const ownerCount = async (client: PoolClient, clubId: number) =>
+    Number((await client.query("select count(*)::int as n from club_memberships where club_id=$1 and role='owner'", [clubId])).rows[0].n);
+
+  // ---- clubs -------------------------------------------------------------------------
+  async function myClubs(userId: number) {
+    const { rows } = await pool.query(`select c.id,c.name,m.role,(select count(*)::int from club_memberships x where x.club_id=c.id) as "memberCount"
+      from club_memberships m join clubs c on c.id=m.club_id where m.user_id=$1 order by c.name,c.id`, [userId]);
+    return rows as Array<{ id: number; name: string; role: ClubRole; memberCount: number }>;
+  }
+  async function createClub(userId: number, name: string) {
+    return tx(async client => {
+      // One user's creations are serialized so the D19 limit cannot be raced.
+      await client.query("select id from users where id=$1 for update", [userId]);
+      const owned = Number((await client.query("select count(*)::int as n from club_memberships where user_id=$1 and role='owner'", [userId])).rows[0].n);
+      if (owned >= CLUB_LIMITS.ownedClubs) throw new HttpError(409, `You already own ${CLUB_LIMITS.ownedClubs} clubs, the most allowed.`);
+      const { rows: [club] } = await client.query<{ id: number }>("insert into clubs(name) values($1) returning id", [name]);
+      await client.query("insert into club_memberships(club_id,user_id,role) values($1,$2,'owner')", [club.id, userId]);
+      return { id: club.id };
+    });
+  }
+  async function clubDetail(m: Membership) {
+    const { rows: [club] } = await pool.query(`select c.id,c.name,(select count(*)::int from club_memberships x where x.club_id=c.id) as "memberCount",
+      (select count(*)::int from club_memberships x where x.club_id=c.id and x.role='student') as "studentCount",
+      (select count(*)::int from club_memberships x where x.club_id=c.id and x.role='owner') as "ownerCount"
+      from clubs c where c.id=$1`, [m.clubId]);
+    return { ...club, role: m.role, limits: CLUB_LIMITS };
+  }
+  async function deleteClub(m: Membership, confirmName: string) {
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      await recheck(client, m, "deleteClub");
+      const { rows: [club] } = await client.query<{ name: string }>("select name from clubs where id=$1", [m.clubId]);
+      if (confirmName.trim() !== club.name) throw new HttpError(400, "Type the club's name exactly to delete it");
+      await client.query("delete from clubs where id=$1", [m.clubId]);   // cascades all club rows (D18)
+      return { deleted: true };
+    });
+  }
+
+  // ---- members, roles, leaving ----------------------------------------------------------
+  async function members(m: Membership) {
+    const { rows } = await pool.query(`select u.id as "userId",u.username,u.name,cm.role,cm.joined_at as "joinedAt",p.rating
+      from club_memberships cm join users u on u.id=cm.user_id
+      left join user_cf_profiles p on p.user_id=u.id and p.active
+      where cm.club_id=$1 order by case cm.role when 'owner' then 0 when 'mentor' then 1 else 2 end,u.name,u.id`, [m.clubId]);
+    return rows;
+  }
+  async function changeRole(m: Membership, targetId: number, role: ClubRole) {
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      await recheck(client, m, "changeRole");
+      const { rows: [target] } = await client.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [m.clubId, targetId]);
+      if (!target) throw new HttpError(404, "Member not found");
+      // D11: the last owner cannot be demoted; count after the club row is locked.
+      if (target.role === "owner" && role !== "owner" && await ownerCount(client, m.clubId) <= 1)
+        throw new HttpError(409, "Make another member owner first, or delete the club");
+      await client.query("update club_memberships set role=$3 where club_id=$1 and user_id=$2", [m.clubId, targetId, role]);
+      return { userId: targetId, role };
+    });
+  }
+  async function removeMember(m: Membership, targetId: number) {
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      const { rows: [target] } = await client.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [m.clubId, targetId]);
+      if (!target) throw new HttpError(404, "Member not found");
+      if (targetId === m.userId) throw new HttpError(400, "Use Leave club to remove yourself");
+      const actorRole = await recheck(client, m, "removeStudent");
+      if (target.role !== "student" && !allows(actorRole, "removeStaff")) throw new HttpError(403, "Only an owner can remove a mentor or an owner");
+      if (target.role === "owner" && await ownerCount(client, m.clubId) <= 1) throw new HttpError(409, "A club must keep an owner");
+      await client.query("delete from club_memberships where club_id=$1 and user_id=$2", [m.clubId, targetId]);
+      return { removed: targetId };
+    });
+  }
+  async function leave(m: Membership) {
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      const { rows: [me] } = await client.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [m.clubId, m.userId]);
+      if (!me) throw new HttpError(404, "Club not found");
+      if (me.role === "owner" && await ownerCount(client, m.clubId) <= 1) throw new HttpError(409, "Make another member owner first, or delete the club");
+      await client.query("delete from club_memberships where club_id=$1 and user_id=$2", [m.clubId, m.userId]);
+      return { left: m.clubId };
+    });
+  }
+
+  // ---- invite codes (D10, D13, D28) ------------------------------------------------------
+  const activeInvite = "revoked_at is null and (expires_at is null or expires_at > now())";
+  async function listInvites(m: Membership) {
+    const { rows } = await pool.query(`select i.id,i.created_at as "createdAt",i.expires_at as "expiresAt",i.revoked_at as "revokedAt",
+      u.name as "createdByName",(i.${activeInvite}) as active
+      from club_invites i left join users u on u.id=i.created_by where i.club_id=$1 order by i.created_at desc,i.id desc limit 100`, [m.clubId]);
+    return { invites: rows, active: rows.filter(r => r.active).length, limit: CLUB_LIMITS.activeCodes };
+  }
+  async function createInvite(m: Membership, expiresInDays?: number) {
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      await recheck(client, m, "manageInvites");
+      const active = Number((await client.query(`select count(*)::int as n from club_invites where club_id=$1 and ${activeInvite}`, [m.clubId])).rows[0].n);
+      if (active >= CLUB_LIMITS.activeCodes) throw new HttpError(409, `${CLUB_LIMITS.activeCodes} active codes: revoke one first`);
+      const code = newInviteCode();
+      const { rows: [row] } = await client.query<{ id: number }>(`insert into club_invites(club_id,code_hash,created_by,expires_at)
+        values($1,$2,$3,${expiresInDays ? "now() + ($4::int * interval '1 day')" : "null"}) returning id`,
+        expiresInDays ? [m.clubId, hashCode(code), m.userId, expiresInDays] : [m.clubId, hashCode(code), m.userId]);
+      // The only time the plain code exists outside the requester's screen (D28).
+      return { id: row.id, code: formatInviteCode(code) };
+    });
+  }
+  async function revokeInvite(m: Membership, inviteId: number) {
+    const { rowCount } = await pool.query(`update club_invites set revoked_at=now() where id=$1 and club_id=$2 and revoked_at is null
+      and exists(select 1 from club_memberships where club_id=$2 and user_id=$3 and role='owner')`, [inviteId, m.clubId, m.userId]);
+    if (!rowCount) throw new HttpError(404, "Code not found or already revoked");
+    return { revoked: inviteId };
+  }
+  // Codes grant the student role only (D10). Messages follow D22.
+  async function findInvite(db: Pool | PoolClient, code: string) {
+    const { rows: [invite] } = await db.query<{ club_id: number; usable: boolean; name: string }>(
+      `select i.club_id,(i.${activeInvite}) as usable,c.name from club_invites i join clubs c on c.id=i.club_id where i.code_hash=$1`, [hashCode(code)]);
+    if (!invite) throw new HttpError(404, "We don't recognise that code. Check it and try again.");
+    if (!invite.usable) throw new HttpError(410, "This code no longer works. Ask your club owner for a new one.");
+    return invite;
+  }
+  async function previewJoin(userId: number, code: string) {
+    const invite = await findInvite(pool, code);
+    const { rows: [counts] } = await pool.query(`select count(*) filter (where role in ('mentor','owner'))::int as "mentorCount",
+      bool_or(user_id=$2) as "alreadyMember" from club_memberships where club_id=$1`, [invite.club_id, userId]);
+    return { clubId: invite.club_id, clubName: invite.name, mentorCount: counts.mentorCount, alreadyMember: Boolean(counts.alreadyMember) };
+  }
+  async function join(userId: number, code: string) {
+    return tx(async client => {
+      const invite = await findInvite(client, code);
+      await lockClub(client, invite.club_id);
+      const { rows: [existing] } = await client.query("select role from club_memberships where club_id=$1 and user_id=$2", [invite.club_id, userId]);
+      if (existing) return { clubId: invite.club_id, joined: false };
+      const count = Number((await client.query("select count(*)::int as n from club_memberships where club_id=$1", [invite.club_id])).rows[0].n);
+      if (count >= CLUB_LIMITS.members) throw new HttpError(409, `This club is full (${CLUB_LIMITS.members} members). Ask your club owner.`);
+      await client.query("insert into club_memberships(club_id,user_id,role) values($1,$2,'student')", [invite.club_id, userId]);
+      return { clubId: invite.club_id, joined: true };
+    });
+  }
+
+  // ---- students and the D14 summary ------------------------------------------------------
+  // "Done" = ticked by the student, or an accepted submission for the problem is imported (D17).
+  const doneSql = (a: string) => `(${a}.done_at is not null or exists(select 1 from user_cf_submissions s join user_cf_profiles p on p.id=s.profile_id
+    where p.user_id=${a}.student_id and p.active and s.problem_key=${a}.problem_key and s.verdict='OK'))`;
+  async function students(m: Membership) {
+    const { rows } = await pool.query(`select u.id as "userId",u.username,u.name,p.rating,p.handle is not null as "hasHandle",
+      count(a.id) filter (where not ${doneSql("a")})::int as open,
+      count(a.id) filter (where not ${doneSql("a")} and a.due_on < current_date)::int as overdue
+      from club_memberships cm join users u on u.id=cm.user_id left join user_cf_profiles p on p.user_id=u.id and p.active
+      left join club_assignments a on a.club_id=cm.club_id and a.student_id=u.id
+      where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,p.rating,p.handle
+      order by overdue desc,open desc,u.name,u.id`, [m.clubId]);
+    return rows;
+  }
+  async function studentSummary(m: Membership, studentId: number) {
+    await requireStudentOf(pool, m, studentId);
+    const { rows: [user] } = await pool.query(`select u.id as "userId",u.username,u.name,p.id as "profileId",p.handle,p.rating,p.max_rating as "maxRating",
+      p.last_synced_at as "lastSyncedAt" from users u left join user_cf_profiles p on p.user_id=u.id and p.active where u.id=$1`, [studentId]);
+    const profileId = user.profileId as number | null;
+    const history = profileId ? (await pool.query(`select contest_name as "contestName",new_rating as rating,rating_update_at as at
+      from user_cf_rating_changes where profile_id=$1 order by rating_update_at`, [profileId])).rows : [];
+    const recent = profileId ? (await pool.query(`select problem_key as "problemKey",problem_name as "problemName",problem_rating as "problemRating",
+      verdict,created_at as at from user_cf_submissions where profile_id=$1 order by created_at desc,submission_id desc limit 20`, [profileId])).rows : [];
+    const { profileId: _hidden, ...student } = user;
+    return { student, ratingHistory: history, recentSubmissions: recent };
+  }
+
+  // ---- assignments and comments (D17, D30, D32) -----------------------------------------
+  async function lookupProblem(m: Membership, query: string) {
+    if (!allows(m.role, "assign")) throw new HttpError(403, "Your role in this club can't do that");
+    const ref = parseProblemRef(query);
+    if (!ref) throw new HttpError(400, "Enter a problem like 1850C or paste its Codeforces link");
+    const { rows: [problem] } = await pool.query(`select key,name,rating,contest_id as "contestId",problem_index as index from cf_problems
+      where contest_id=$1 and upper(problem_index)=$2 order by in_problemset desc limit 1`, [ref.contestId, ref.index]);
+    if (!problem) throw new HttpError(404, `${ref.contestId}${ref.index} isn't in the problem catalog`);
+    return problem;
+  }
+  async function assign(m: Membership, input: z.output<typeof assignmentInput>) {
+    if (!allows(m.role, "assign")) throw new HttpError(403, "Your role in this club can't do that");
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      await recheck(client, m, "assign");
+      const { rows: [problem] } = await client.query("select key from cf_problems where key=$1", [input.problemKey]);
+      if (!problem) throw new HttpError(400, "That problem isn't in the catalog");
+      const { rows: targets } = input.students === "all"
+        ? await client.query<{ user_id: number }>("select user_id from club_memberships where club_id=$1 and role='student'", [m.clubId])
+        : await client.query<{ user_id: number }>("select user_id from club_memberships where club_id=$1 and role='student' and user_id=any($2::int[])", [m.clubId, input.students]);
+      if (input.students !== "all" && targets.length !== new Set(input.students).size) throw new HttpError(400, "Assign only to current students of this club");
+      if (!targets.length) throw new HttpError(400, "This club has no students yet");
+      for (const target of targets) await client.query(`insert into club_assignments(club_id,mentor_id,student_id,problem_key,note,due_on)
+        values($1,$2,$3,$4,$5,$6)`, [m.clubId, m.userId, target.user_id, input.problemKey, input.note || null, input.dueOn ?? null]);
+      return { assigned: targets.length };
+    });
+  }
+  async function assignments(m: Membership, studentId?: number) {
+    // Students see their own; mentors and owners see current students' assignments only (D18).
+    const scope = m.role === "student" ? "and a.student_id=$2" : studentId ? "and a.student_id=$3" : "";
+    const params: unknown[] = [m.clubId, m.userId]; if (m.role !== "student" && studentId) params.push(studentId);
+    const { rows } = await pool.query(`select a.id,a.problem_key as "problemKey",cp.name as "problemName",cp.rating as "problemRating",cp.url,
+      a.note,a.due_on as "dueOn",a.created_at as "createdAt",${doneSql("a")} as done,(a.done_at is null and ${doneSql("a")}) as "autoDone",
+      u.id as "studentId",u.username as "studentUsername",u.name as "studentName",mu.name as "mentorName",
+      exists(select 1 from club_assignment_comments c where c.assignment_id=a.id and c.author_id<>$2
+        and c.created_at > coalesce((select r.last_seen_at from club_assignment_reads r where r.assignment_id=a.id and r.user_id=$2),'-infinity')) as "hasNew"
+      from club_assignments a join club_memberships cm on cm.club_id=a.club_id and cm.user_id=a.student_id and cm.role='student'
+      join users u on u.id=a.student_id left join users mu on mu.id=a.mentor_id join cf_problems cp on cp.key=a.problem_key
+      where a.club_id=$1 ${scope} order by ${doneSql("a")},a.due_on nulls last,a.id desc limit 500`, params);
+    const { rows: [sync] } = await pool.query(`select max(p.last_synced_at) as "lastSyncedAt" from user_cf_profiles p where p.active and p.user_id=$1`, [m.userId]);
+    return { assignments: rows, lastSyncedAt: m.role === "student" ? sync?.lastSyncedAt ?? null : null };
+  }
+  /** An assignment the member may read and comment on: their own as a student, or any current student's as staff. */
+  async function visibleAssignment(m: Membership, assignmentId: number) {
+    const { rows: [a] } = await pool.query<{ student_id: number }>(`select a.student_id from club_assignments a
+      join club_memberships cm on cm.club_id=a.club_id and cm.user_id=a.student_id and cm.role='student'
+      where a.id=$1 and a.club_id=$2`, [assignmentId, m.clubId]);
+    if (!a || (m.role === "student" && a.student_id !== m.userId)) throw new HttpError(404, "Assignment not found");
+    return a;
+  }
+  async function setDone(m: Membership, assignmentId: number, done: boolean) {
+    const a = await visibleAssignment(m, assignmentId);
+    if (a.student_id !== m.userId) throw new HttpError(403, "Only the student can mark their assignment done");
+    await pool.query(`update club_assignments set done_at=${done ? "coalesce(done_at,now())" : "null"} where id=$1`, [assignmentId]);
+    return { id: assignmentId, done };
+  }
+  async function comments(m: Membership, assignmentId: number) {
+    await visibleAssignment(m, assignmentId);
+    const { rows } = await pool.query(`select c.id,c.body,c.created_at as "createdAt",u.id as "authorId",u.username as "authorUsername",u.name as "authorName"
+      from club_assignment_comments c join users u on u.id=c.author_id where c.assignment_id=$1 order by c.created_at,c.id limit 500`, [assignmentId]);
+    await pool.query(`insert into club_assignment_reads(assignment_id,user_id,last_seen_at) values($1,$2,now())
+      on conflict (assignment_id,user_id) do update set last_seen_at=now()`, [assignmentId, m.userId]);
+    return rows;
+  }
+  async function addComment(m: Membership, assignmentId: number, body: string) {
+    await visibleAssignment(m, assignmentId);
+    const { rows: [row] } = await pool.query(`insert into club_assignment_comments(assignment_id,author_id,body) values($1,$2,$3)
+      returning id,body,created_at as "createdAt"`, [assignmentId, m.userId, body]);
+    return row;
+  }
+
+  // ---- what is shared (O2, D21, D31) ---------------------------------------------------
+  async function sharing(userId: number) {
+    const { rows: clubs } = await pool.query(`select c.id,c.name,m.role from club_memberships m join clubs c on c.id=m.club_id
+      where m.user_id=$1 order by c.name,c.id`, [userId]);
+    const { rows: staff } = await pool.query(`select s.club_id as "clubId",u.username,u.name,s.role from club_memberships mine
+      join club_memberships s on s.club_id=mine.club_id and s.role in ('owner','mentor') and s.user_id<>$1
+      join users u on u.id=s.user_id where mine.user_id=$1 and mine.role='student' order by u.name`, [userId]);
+    const studentClubs = clubs.filter(c => c.role === "student");
+    const mentors = new Set(staff.map(s => s.username));
+    return { sharedWithMentors: mentors.size, clubs: clubs.map(c => ({ ...c, staff: staff.filter(s => s.clubId === c.id).map(({ clubId: _c, ...s }) => s) })),
+      sharesData: studentClubs.length > 0 };
+  }
+
+  return { requireMembership: (clubId: number, userId: number, action?: Parameters<typeof requireMembership>[3]) => requireMembership(pool, clubId, userId, action),
+    myClubs, createClub, clubDetail, deleteClub, members, changeRole, removeMember, leave,
+    listInvites, createInvite, revokeInvite, previewJoin, join, students, studentSummary,
+    lookupProblem, assign, assignments, setDone, comments, addComment, sharing };
+}

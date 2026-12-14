@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { pgTable, serial, text, integer, bigint, boolean, doublePrecision, timestamp, varchar, json, jsonb, uuid, date, check, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { CLUB_ROLES } from "../../shared/clubs";
 
 export const projectIdentity = pgTable("project_identity", {
   id: integer("id").primaryKey(), app: text("app").notNull(), instanceId: uuid("instance_id").notNull(),
@@ -144,6 +145,59 @@ export const trainingDays = pgTable("training_days", {
   check("training_day_capacity_range", sql`${table.capacityMinutes} between 0 and 600`),
   check("training_day_band_range", sql`${table.band} between 1200 and 2000`),
 ]);
+
+// C1 clubs (docs/CLUB_PLATFORM_PLAN.md D9-D32). Roles live only on memberships, never on
+// users. Removing a member deletes only the membership (D18): their assignments and
+// comments stay, visible only through a current membership. Deleting a club cascades.
+export const clubs = pgTable("clubs", {
+  id: serial("id").primaryKey(), name: varchar("name", { length: 80 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [check("club_name_nonempty", sql`length(trim(${table.name})) > 0`)]);
+export const clubMemberships = pgTable("club_memberships", {
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: varchar("role", { length: 8 }).notNull(),
+  joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  primaryKey({ columns: [table.clubId, table.userId] }),
+  index("club_memberships_user_idx").on(table.userId),
+  // Derived from the one role list in shared/clubs.ts.
+  check("club_membership_role_check", sql`${table.role} in (${sql.raw(CLUB_ROLES.map(role => `'${role}'`).join(","))})`),
+]);
+// Codes are stored only as sha256 hashes (D13); the plain code is shown once at creation (D28).
+export const clubInvites = pgTable("club_invites", {
+  id: serial("id").primaryKey(), clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  codeHash: varchar("code_hash", { length: 64 }).notNull().unique(),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }), revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, table => [index("club_invites_club_idx").on(table.clubId)]);
+export const clubAssignments = pgTable("club_assignments", {
+  id: serial("id").primaryKey(), clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  mentorId: integer("mentor_id").references(() => users.id, { onDelete: "set null" }),
+  studentId: integer("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  problemKey: varchar("problem_key", { length: 128 }).notNull().references(() => cfProblems.key),
+  note: varchar("note", { length: 500 }), dueOn: date("due_on", { mode: "string" }),
+  // Set when the student ticks it; an imported accepted submission also counts as done (D17).
+  doneAt: timestamp("done_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("club_assignments_student_idx").on(table.clubId, table.studentId, table.dueOn)]);
+export const clubAssignmentComments = pgTable("club_assignment_comments", {
+  id: serial("id").primaryKey(),
+  assignmentId: integer("assignment_id").notNull().references(() => clubAssignments.id, { onDelete: "cascade" }),
+  authorId: integer("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: varchar("body", { length: 2000 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("club_assignment_comments_thread_idx").on(table.assignmentId, table.createdAt, table.id),
+  check("club_comment_nonempty", sql`length(trim(${table.body})) > 0`),
+]);
+// Per-user "new comments" marker for an assignment thread (D32).
+export const clubAssignmentReads = pgTable("club_assignment_reads", {
+  assignmentId: integer("assignment_id").notNull().references(() => clubAssignments.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+}, table => [primaryKey({ columns: [table.assignmentId, table.userId] })]);
 
 export const trainingAssignments = pgTable("training_assignments", {
   id: serial("id").primaryKey(),

@@ -1,5 +1,25 @@
 # Phase Status
 
+## C1: Clubs, roles and privacy (2026-12-13)
+
+Status: **built and tested; not committed.** This is the first phase of the CP-club platform pivot. Decisions D9–D32 and the eng and design reviews are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md).
+
+- **Server:** migration `0012_clubs` adds `clubs`, `club_memberships`, `club_invites`, `club_assignments`, `club_assignment_comments` and `club_assignment_reads`.
+  - `server/clubs/access.ts` is the only membership and role check. It returns a branded membership only it can create, and enforces the D16 matrix.
+  - `server/clubs/service.ts` and `/api/clubs` cover clubs, invites, roles, assignments, threads, the student summary and the share view.
+- **Invites:** codes grant the student role only (D10). They are 12 random characters stored as sha256, revocable, optionally expiring, and the join route is rate-limited (D13). A code is shown once (D28).
+- **Roles:** the last owner can't leave or be demoted, and the club row is locked during membership changes (D11). The actor's own role is re-read under that lock; a race test found that gap.
+- **Privacy:** mentors read student data only through `/api/clubs` (D12, D14). Other members appear only as id, username and name (D15). Existing notes, training and debrief routes are unchanged and still owner-only.
+- **Assignments:** Codeforces problems only. Status is done when the student ticks it or when an accepted submission is imported (computed at read time, D17). Mentors can assign to one student or to all students (D30).
+- **Removal:** hides a member's assignments and comments until they rejoin. Deleting a club cascades all club rows (D18).
+- **Limits:** 5 owned clubs, 200 members, 10 active codes; club creation is rate-limited (D19).
+- **Client:** a Clubs page with join-and-consent (D23), the "Who can see my data" view (D31), and the role-first club page (D20): Students with an inline summary, Assignments with problem lookup and inline threads (D30, D32), and Members and Invite codes for owners (D28, D29).
+  - The sidebar says "Shared with N mentors" once a student is in a club (D21).
+  - Five shadcn primitives were added, with three pinned Radix packages (D24, D25). Phone layout uses two-line rows and 44px targets (D26, D27).
+- **Gate edits:** `tests/ui.test.ts` used to assert the old rule "no /clubs". It now expects six routes and still excludes Kanban and leaderboards. The migration-count pin went 12 → 13.
+- **Browser check** (throwaway database): owner, mentor, student and new-member flows all work, including the summary, code reveal, live problem lookup, auto-done, threads, the share view, join consent and the 375px layout. Tap targets were fixed to 44px during the check.
+- **Not done:** apply migration 0012 to the local database (`npm run db:migrate` with `npm run db:local` running); there is no DESIGN.md yet (design score 6/10); C2 (the skill-model recommender) is next.
+
 ## Review fixes (2026-11-30)
 
 `/review` of PR #2 found the live solution stage and the sandbox check failing in ways the mock-mode tests missed. Fixed with regression tests (`tests/review-fixes.test.ts`, each failed first):
