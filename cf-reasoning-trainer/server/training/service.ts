@@ -7,6 +7,7 @@ import type { Database } from "../db";
 import { cfContests, cfProblems, cfProfiles, cfSubmissions, trainingAssignments, trainingDayOverrides, trainingDays, trainingGoals } from "../db/schema";
 import { HttpError } from "../http";
 import { knowledgeCtes } from "../reasoning/knowledge-sql";
+import { TRAINING_RATING_RANGE } from "../../shared/ratings";
 
 type Assignment = typeof trainingAssignments.$inferSelect;
 function goalDto(row: typeof trainingGoals.$inferSelect): GoalInput {
@@ -131,7 +132,7 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
       const candidateRows = await db.select({ key: cfProblems.key, rating: cfProblems.rating, name: cfProblems.name,
         url: cfProblems.url, solvedCount: cfProblems.solvedCount, contestStartAt: cfContests.startAt })
         .from(cfProblems).leftJoin(cfContests, eq(cfProblems.contestId, cfContests.id))
-        .where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, 1200), lte(cfProblems.rating, 2000), isNotNull(cfProblems.url)));
+        .where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, TRAINING_RATING_RANGE[0]), lte(cfProblems.rating, TRAINING_RATING_RANGE[1]), isNotNull(cfProblems.url)));
       const verified = await verifiedKeys();
       const candidates: Candidate[] = candidateRows.map(item => ({ ...item, rating: item.rating!, url: item.url!, verifiedAnalysis: verified.has(item.key) }));
       const submissions = await db.select({ key: cfSubmissions.problemKey, verdict: cfSubmissions.verdict })

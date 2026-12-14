@@ -7,6 +7,8 @@ export const cfProblemSchema = z.object({
   contestId: positiveId.optional(), problemsetName: z.string().min(1).max(64).optional(),
   index: z.string().min(1).max(32), name: z.string().min(1), type: z.string().min(1).max(32),
   points: z.number().finite().optional(), rating: z.number().int().nonnegative().optional(),
+  // "*special" marks unusual problems, not a topic, so it is dropped (C2 R11).
+  tags: z.array(z.string().min(1).max(64)).max(32).default([]).transform(tags => tags.filter(tag => tag !== "*special")),
 });
 export const cfProblemStatisticSchema = z.object({ contestId: positiveId.optional(), problemsetName: z.string().min(1).max(64).optional(), index: z.string().min(1).max(32), solvedCount: z.number().int().nonnegative() });
 export const cfContestSchema = z.object({
@@ -43,4 +45,3 @@ export function problemUrl(problem: Pick<CfProblem, "contestId" | "index">): str
   return problem.contestId ? `https://codeforces.com/problemset/problem/${problem.contestId}/${encodeURIComponent(problem.index)}` : null;
 }
 export function atSeconds(value: number | undefined) { return value === undefined ? null : new Date(value * 1000); }
-export function trainingEligible(rating: number | null | undefined) { return rating !== null && rating !== undefined && rating >= 1200 && rating <= 2000; }

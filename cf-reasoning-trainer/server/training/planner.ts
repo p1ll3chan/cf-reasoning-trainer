@@ -1,4 +1,7 @@
 import type { GoalInput } from "../../shared/training";
+import { TRAINING_RATING_RANGE, inRange } from "../../shared/ratings";
+
+const [LOW, HIGH] = TRAINING_RATING_RANGE;
 
 // verifiedAnalysis: a machine-verified (test-verified) analysis exists. It only
 // adds a labeled +15 to the score (CEO-16) and never reveals analysis content.
@@ -26,7 +29,7 @@ export function capacityForDay(goal: GoalInput, day: string, override?: { minute
   if (day > goal.deadline) return 0;
   return override ? override.minutes : goal.trainingDays.includes(weekday(day)) ? goal.dailyMinutes : 0;
 }
-export function bandOf(rating: number): number { return Math.max(1200, Math.min(2000, Math.floor(rating / 100) * 100)); }
+export function bandOf(rating: number): number { return Math.max(LOW, Math.min(HIGH, Math.floor(rating / 100) * 100)); }
 
 export function bandPerformance(history: PastAssignment[], baseRating: number | null, targetRating: number) {
   const byBand = new Map<number, Map<string, PastAssignment[]>>();
@@ -49,9 +52,9 @@ export function bandPerformance(history: PastAssignment[], baseRating: number | 
       successRate: unique.length ? wins.length / unique.length : 0, medianSpeedRatio,
       readyToAdvance: wins.length >= 3 && wins.length / unique.length >= 0.7 && medianSpeedRatio !== null && medianSpeedRatio <= 0.9 };
   });
-  const baseBand = Math.min(bandOf(baseRating ?? 1200), bandOf(targetRating));
+  const baseBand = Math.min(bandOf(baseRating ?? LOW), bandOf(targetRating));
   let currentBand = baseBand;
-  while (currentBand < 2000 && currentBand < bandOf(targetRating) && stats.find(item => item.band === currentBand)?.readyToAdvance) currentBand += 100;
+  while (currentBand < HIGH && currentBand < bandOf(targetRating) && stats.find(item => item.band === currentBand)?.readyToAdvance) currentBand += 100;
   const demonstrated = stats.some(item => item.band >= baseBand && item.attempted >= 3 && item.independentSolved >= 2);
   return { currentBand, estimatedReadiness: demonstrated ? currentBand : null, stats };
 }
@@ -80,7 +83,7 @@ export function recommendDay(input: {
   const recentStruggling = recent.length >= 3 && recent.filter(item => item.outcome === "solved" && item.independent && !item.hintUsed && !item.editorialUsed).length < 2;
   const targetMinutes = capacityMinutes < 15 ? 0 : Math.min(capacityMinutes, Math.max(15, Math.floor(capacityMinutes * fraction * (recentStruggling ? 0.8 : 1))));
   if (!targetMinutes) return { capacityMinutes, targetMinutes, currentBand, estimatedReadiness, assignments: [], deferredKeys: [], reason: capacityMinutes === 0 ? "rest_day" : "insufficient_time" };
-  const catalog = new Map(candidates.filter(item => item.rating >= 1200 && item.rating <= 2000 && !!item.url).map(item => [item.key, item]));
+  const catalog = new Map(candidates.filter(item => inRange(item.rating, TRAINING_RATING_RANGE) && !!item.url).map(item => [item.key, item]));
   const assigned = new Set<string>();
   const recentlyAssigned = recentlyAssignedKeys(history, day);
   const solvedTraining = trainingSolved(history);
@@ -108,8 +111,8 @@ export function recommendDay(input: {
   const purposes: Recommendation["purpose"][] = goal.focus === "balanced" ? ["growth", "speed", "weakness"] : [goal.focus];
   while (remaining >= 15 && assignments.length < 3) {
     const purpose = purposes[assignments.length % purposes.length];
-    const lower = goal.progression === "strict-band" ? currentBand : purpose === "growth" ? currentBand : Math.max(1200, currentBand - 100);
-    const upper = Math.min(2000, currentBand + 99);
+    const lower = goal.progression === "strict-band" ? currentBand : purpose === "growth" ? currentBand : Math.max(LOW, currentBand - 100);
+    const upper = Math.min(HIGH, currentBand + 99);
     const eligible = candidates.filter(item => item.rating >= lower && item.rating <= upper && !!item.url &&
       !cfSolved.has(item.key) && !solvedTraining.has(item.key) && !assigned.has(item.key) && !recentlyAssigned.has(item.key));
     if (!eligible.length) break;

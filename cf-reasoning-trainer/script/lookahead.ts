@@ -4,6 +4,7 @@ import { readConfig } from "../server/config";
 import { createDatabase } from "../server/db";
 import { assertDatabaseIdentity } from "../server/db/identity";
 import { selectLookahead } from "../server/training/lookahead";
+import { REASONING_RATING_RANGE } from "../shared/ratings";
 
 const usage = `lookahead: choose the next dataset problems to analyze for one account (Phase 5A-0)
 
@@ -37,7 +38,8 @@ try {
   await assertDatabaseIdentity(database.pool, config.DATABASE_ID);
   const lookahead = await selectLookahead(database.db, database.pool, userId, undefined, limit);
   console.log(JSON.stringify(lookahead, null, 2));
-  if (!lookahead.keys.length) console.error("No problems to analyze in this window. Side effects: none.");
+  if (lookahead.status === "out_of_reasoning_range") console.error(`Training band ${lookahead.band} is outside the reasoning range ${REASONING_RATING_RANGE.join("-")}, so there is nothing to analyze. Side effects: none.`);
+  else if (!lookahead.keys.length) console.error("No problems to analyze in this window. Side effects: none.");
   if (out && lookahead.keys.length) {
     await writeFile(out, JSON.stringify({ identities: lookahead.keys, limit: lookahead.keys.length }, null, 2) + "\n", { flag: "wx" });
     console.error(`Wrote ${out}. To approve these keys for a live run, set AI_APPROVED_PROBLEM_KEYS=${lookahead.keys.join(",")}`);

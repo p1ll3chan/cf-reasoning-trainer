@@ -6,8 +6,15 @@ import { createProfileService } from "../server/codeforces/profile";
 import { cfProblems, users } from "../server/db/schema";
 import { eq } from "drizzle-orm";
 import { testDatabase } from "./helpers";
+import { cfProblemSchema } from "../server/codeforces/types";
 
-const problem = (contestId: number, index: string, rating?: number) => ({ contestId, index, name: `Problem ${index}`, type: "PROGRAMMING", ...(rating === undefined ? {} : { rating }) });
+test("problem tags parse with *special removed and a missing list as empty", () => {
+  const base = { contestId: 1, index: "A", name: "P", type: "PROGRAMMING" };
+  assert.deepEqual(cfProblemSchema.parse({ ...base, tags: ["dp", "*special", "math"] }).tags, ["dp", "math"]);
+  assert.deepEqual(cfProblemSchema.parse(base).tags, []);
+});
+
+const problem = (contestId: number, index: string, rating?: number, tags: string[] = []) => ({ contestId, index, name: `Problem ${index}`, type: "PROGRAMMING", tags, ...(rating === undefined ? {} : { rating }) });
 const submission = (id: number, rating: number | undefined, verdict: string, participantType = "CONTESTANT", contestId = 100) => ({
   id, contestId, creationTimeSeconds: 1_700_000_000 + id * 60, relativeTimeSeconds: id * 60,
   problem: problem(contestId, "A", rating), author: { contestId, participantType },
@@ -51,7 +58,7 @@ test("catalog filtering, pagination, repeated sync, changed ratings and private 
     const all = [submission(4, 2400, "OK", "PRACTICE"), submission(3, 1200, "OK"), submission(2, 1200, "WRONG_ANSWER"), submission(1, undefined, "WRONG_ANSWER")];
     all[0].problem.index = "C"; all[3].problem.index = "B";
     const fake = { async problemset() { if (failure) throw new CodeforcesError("unavailable", 503); return {
-      problems: [problem(100, "A", currentRating), problem(100, "A", currentRating), problem(100, "B", 2000), problem(100, "C", 1199), problem(100, "D", 2001), problem(100, "E")],
+      problems: [problem(100, "A", currentRating), problem(100, "A", currentRating), problem(100, "B", 3500, ["dp", "greedy"]), problem(100, "C", 799), problem(100, "D", 3501), problem(100, "E"), problem(100, "F", 800)],
       problemStatistics: [{ contestId: 100, index: "A", solvedCount: 22 }] }; },
       async contests() { return [contest]; }, async user() { return [{ handle: "Fixture", rating: 1250, maxRating: 1300 }]; },
       async ratings() { return [rating]; },
@@ -60,10 +67,18 @@ test("catalog filtering, pagination, repeated sync, changed ratings and private 
     const catalog = createCatalogService(db, pool, fake);
     const profiles = createProfileService(db, pool, fake);
     const first = await catalog.refresh(true);
-    assert.equal(first.eligible, 2); assert.equal(first.unrated, 1);
-    assert.equal(first.total, 5);
-    assert.equal((await catalog.list()).length, 2);
+    // C2: the training range is 800-3500 inclusive (TRAINING_RATING_RANGE).
+    assert.equal(first.eligible, 3); assert.equal(first.unrated, 1);
+    assert.equal(first.total, 6);
+    assert.deepEqual((await catalog.list()).map(item => item.rating), [800, 1200, 3500]);
+    // Tags are stored from the catalog; rows without tags are counted so a missing backfill is visible.
+    const [tagged] = await db.select().from(cfProblems).where(eq(cfProblems.key, "c:100:B"));
+    assert.deepEqual(tagged.tags, ["dp", "greedy"]);
+    assert.equal(first.untagged, 5);
+    all[0].problem.tags = ["math"];
     const own = await profiles.sync(accountA.id, "Fixture");
+    // A submission fills tags of a tagless catalog row, but never overwrites catalog-owned tags (C2 R17).
+    assert.deepEqual((await db.select().from(cfProblems).where(eq(cfProblems.key, "c:100:C")))[0].tags, ["math"]);
     assert.equal(own?.submissionCount, 4);
     assert.equal(own?.analytics.acceptedAfterFailed, 1);
     assert.equal(own?.analytics.acceptedFirstAttempt, 1);
@@ -87,7 +102,7 @@ test("catalog filtering, pagination, repeated sync, changed ratings and private 
     assert.equal(updated.rating, 1400);
     failure = true;
     await assert.rejects(() => catalog.refresh(true));
-    assert.equal((await catalog.summary()).eligible, 2);
+    assert.equal((await catalog.summary()).eligible, 3);
     assert.equal((await catalog.summary()).lastError, "refresh_failed");
     const pages: number[] = [];
     const longHistory = Array.from({ length: 1001 }, (_, i) => submission(2000 - i, 900, "WRONG_ANSWER", "PRACTICE"));

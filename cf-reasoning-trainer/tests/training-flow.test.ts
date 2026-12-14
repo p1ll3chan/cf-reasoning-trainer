@@ -6,8 +6,8 @@ import { Browser, testApi, testDatabase } from "./helpers";
 test("authenticated handle-to-goal-to-training flow uses real private records with no AI", async () => {
   const fixture = await testDatabase();
   const fake = { async problemset() { return { problems: [
-    { contestId: 500, index: "A", name: "Fixture A", type: "PROGRAMMING", rating: 1200 },
-    { contestId: 500, index: "B", name: "Fixture B", type: "PROGRAMMING", rating: 1200 },
+    { contestId: 500, index: "A", name: "Fixture A", type: "PROGRAMMING", rating: 1200, tags: [] },
+    { contestId: 500, index: "B", name: "Fixture B", type: "PROGRAMMING", rating: 1200, tags: [] },
   ], problemStatistics: [{ contestId: 500, index: "A", solvedCount: 100 }] }; },
   async contests() { return [{ id: 500, name: "Fixture Contest", type: "CF", phase: "FINISHED", durationSeconds: 7200, startTimeSeconds: 1_700_000_000 }]; },
   async user() { return [{ handle: "Fixture", rating: 1200, maxRating: 1300 }]; },
@@ -23,6 +23,10 @@ test("authenticated handle-to-goal-to-training flow uses real private records wi
     const deadline = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
     const goal = { targetRating: 1500, deadline, dailyMinutes: 60, trainingDays: [0, 1, 2, 3, 4, 5, 6],
       intensity: "standard", focus: "balanced", progression: "strict-band", timeZone: "UTC" };
+    // C2: goals accept the whole training range 800-3500 and nothing outside it, through the API and the DB check.
+    for (const [targetRating, status] of [[799, 400], [3501, 400], [800, 200], [3500, 200]] as const)
+      assert.equal((await a.request("PUT", "/api/training/goal", { ...goal, targetRating })).status, status, `target ${targetRating}`);
+    await assert.rejects(fixture.database.pool.query("update training_goals set target_rating=3501"), { code: "23514" });
     assert.equal((await a.request("PUT", "/api/training/goal", goal)).status, 200);
     const plan = await a.request("POST", "/api/training/plan");
     assert.equal(plan.status, 200);

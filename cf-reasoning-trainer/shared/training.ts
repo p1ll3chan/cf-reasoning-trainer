@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRAINING_RATING_RANGE } from "./ratings";
 
 export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -10,7 +11,7 @@ export const timeZone = z.string().min(1).max(64).refine(value => {
 }, "Enter an IANA time zone");
 
 export const goalInput = z.object({
-  targetRating: z.number().int().min(1200).max(2000),
+  targetRating: z.number().int().min(TRAINING_RATING_RANGE[0]).max(TRAINING_RATING_RANGE[1]),
   deadline: isoDay,
   dailyMinutes: z.number().int().min(15).max(600),
   trainingDays: z.array(z.number().int().min(0).max(6)).min(1).max(7).refine(days => new Set(days).size === days.length, "Choose each day once"),
