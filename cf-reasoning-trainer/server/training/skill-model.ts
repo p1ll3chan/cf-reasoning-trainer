@@ -137,6 +137,8 @@ export function explain(state: SkillState, priors: Priors, rating: number, probl
 export const STRETCH_BAND = [0.4, 0.7] as const;
 export const WIDE_BAND = [0.3, 0.8] as const;
 /** Codeforces-scale chance each purpose aims for (Q4). */
+/** Score bonus (in percentage points of chance) for a problem with a verified analysis, so it wins close calls but never leaves the band. */
+export const VERIFIED_PICK_BONUS = 5;
 export const PURPOSE_CHANCE: Record<Recommendation["purpose"], number> = { growth: 0.45, speed: 0.7, weakness: 0.55, balanced: 0.55, resume: 0.55, review: 0.55 };
 
 export function stretchRanker(state: SkillState, priors: Priors, rating: number, targetRating: number): Ranker {
@@ -149,7 +151,8 @@ export function stretchRanker(state: SkillState, priors: Priors, rating: number,
         const weak = weakestTag(state, priors, rating, tags);
         const weakness = purpose === "weakness" && weak ? -tagOffset(state, priors, weak, rating) / 10 : 0;
         // Problems far above the goal are rarely the best use of the day.
-        const score = -100 * Math.abs(chance - PURPOSE_CHANCE[purpose]) + weakness - Math.max(0, item.rating - targetRating - 200) / 20;
+        const score = -100 * Math.abs(chance - PURPOSE_CHANCE[purpose]) + weakness - Math.max(0, item.rating - targetRating - 200) / 20
+          + (item.verifiedAnalysis ? VERIFIED_PICK_BONUS : 0);
         return { item, chance, score };
       });
       for (const [low, high] of [STRETCH_BAND, WIDE_BAND]) {

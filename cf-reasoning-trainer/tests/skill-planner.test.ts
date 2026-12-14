@@ -46,6 +46,10 @@ test("stretchRanker: picks inside 0.4-0.7 on the Codeforces scale, per purpose, 
   assert.equal(ranker.pick("growth", [candidate("w", 1030)])!.item.key, "w", "0.3-0.8 when nothing is in 0.4-0.7 (900 vs 1030 is 32%)");
   assert.equal(ranker.pick("growth", [candidate("x", 2000), candidate("y", 300)]), null);
   assert.equal(ranker.band, 900);
+  // A verified analysis wins a close call inside the band, but never pulls a pick out of it.
+  const close = [candidate("near", 925, ["math"]), { ...candidate("verified", 950, ["math"]), verifiedAnalysis: true }];
+  assert.equal(ranker.pick("growth", close)!.item.key, "verified");
+  assert.equal(ranker.pick("growth", [candidate("in", 950, ["math"]), { ...candidate("out", 1300, ["math"]), verifiedAnalysis: true }])!.item.key, "in");
 });
 
 test("skillAttempts: training outcomes replace the Codeforces attempt; only an independent solve counts as solved", () => {
