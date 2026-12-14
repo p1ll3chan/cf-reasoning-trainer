@@ -13,7 +13,7 @@ const SelectTrigger = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <SelectPrimitive.Trigger
     ref={ref}
-    className={cn("flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50", className)}
+    className={cn("flex min-h-11 w-full items-center justify-between rounded-none border-2 border-foreground bg-card px-3 py-2 text-sm focus:outline focus:outline-[3px] focus:outline-ring focus:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50", className)}
     {...props}
   >
     {children}
@@ -30,7 +30,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       position={position}
-      className={cn("relative z-50 max-h-80 min-w-[8rem] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md", position === "popper" && "w-[var(--radix-select-trigger-width)] translate-y-1", className)}
+      className={cn("relative z-50 max-h-80 min-w-[8rem] overflow-hidden rounded-none border-[3px] border-foreground bg-popover text-popover-foreground shadow-hard", position === "popper" && "w-[var(--radix-select-trigger-width)] translate-y-1", className)}
       {...props}
     >
       <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>

@@ -5,11 +5,9 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
-      borderRadius: {
-        lg: ".5625rem", /* 9px */
-        md: ".375rem", /* 6px */
-        sm: ".1875rem", /* 3px */
-      },
+      // DESIGN.md: square corners everywhere. rounded-full stays for the rare true circle.
+      borderRadius: { none: "0px", sm: "0px", DEFAULT: "0px", md: "0px", lg: "0px", xl: "0px", "2xl": "0px", "3xl": "0px" },
+      boxShadow: { hard: "4px 4px 0 #111111", "hard-lg": "8px 8px 0 #111111", pressed: "2px 2px 0 #111111", sm: "4px 4px 0 #111111", DEFAULT: "4px 4px 0 #111111", md: "4px 4px 0 #111111", lg: "8px 8px 0 #111111", xs: "none", none: "none" },
       colors: {
         // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
@@ -52,6 +50,9 @@ export default {
           border: "var(--destructive-border)",
         },
         ring: "hsl(var(--ring) / <alpha-value>)",
+        highlight: "hsl(var(--highlight) / <alpha-value>)",
+        success: "hsl(var(--success) / <alpha-value>)",
+        role: { owner: "hsl(var(--role-owner) / <alpha-value>)", mentor: "hsl(var(--role-mentor) / <alpha-value>)", student: "hsl(var(--role-student) / <alpha-value>)" },
         chart: {
           "1": "hsl(var(--chart-1) / <alpha-value>)",
           "2": "hsl(var(--chart-2) / <alpha-value>)",
@@ -84,6 +85,7 @@ export default {
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
+        display: ["var(--font-display)"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
       },

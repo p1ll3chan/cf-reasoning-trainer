@@ -73,9 +73,9 @@ export function DebriefPanel({ assignmentId }: { assignmentId: number }) {
   }
   const primaries = choices.filter(c => conceptById.get(c.conceptId)?.facet === "primary-discovery").length;
   const canAccept = rationale.trim().length >= 20 && primaries >= 1 && primaries <= 2;
-  return <section aria-label="Post-attempt debrief" className="space-y-4 rounded-lg border p-4">
+  return <section aria-label="Post-attempt debrief" className="space-y-4 border-[3px] border-foreground bg-card p-4 shadow-hard">
     <div className="flex flex-wrap items-center gap-2"><h3 className="text-base font-semibold">Debrief</h3>
-      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">{data.analysis.label}</span>
+      <span className="border-2 border-foreground bg-success px-2 py-0.5 font-mono text-[11px] font-bold uppercase">{data.analysis.label}</span>
       {data.decision && <span className="text-xs text-muted-foreground">Your last decision: {data.decision.decision === "accept" ? "accepted for your training" : "rejected"} (only you see this) on {new Date(data.decision.at).toLocaleDateString()}</span>}</div>
     {data.officialTests && <p className="text-muted-foreground">A program written from this analysis passed all {data.officialTests.testCount} official tests (time limit {data.officialTests.timeLimitMs} ms, memory {data.officialTests.memoryLimitMb} MB). Passing tests supports the algorithm; it does not prove it.</p>}
     {core && <div><h4 className="font-medium">Key discovery</h4><p>{core.explanation}</p></div>}

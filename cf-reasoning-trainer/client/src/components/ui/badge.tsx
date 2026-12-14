@@ -3,15 +3,20 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
+// DESIGN.md badges: mono, uppercase, 2px ink border, square. Role colours are reserved for roles.
 const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center rounded-none border-2 border-foreground px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-foreground",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground",
-        secondary: "border-transparent bg-secondary text-secondary-foreground",
-        destructive: "border-transparent bg-destructive text-destructive-foreground",
-        outline: "text-foreground",
+        default: "bg-primary",
+        secondary: "bg-highlight",
+        destructive: "bg-destructive",
+        success: "bg-success",
+        outline: "bg-card",
+        owner: "bg-role-owner",
+        mentor: "bg-role-mentor",
+        student: "bg-role-student",
       },
     },
     defaultVariants: { variant: "outline" },
