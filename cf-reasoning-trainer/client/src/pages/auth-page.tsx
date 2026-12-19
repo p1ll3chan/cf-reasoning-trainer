@@ -26,13 +26,16 @@ import { Loader2 } from "lucide-react";
 
 export default function AuthPage() {
   const { user, isLoading, error, retry, loginMutation, registerMutation } = useAuth();
+  const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  // Only same-site paths: "/x" but never "//host" or a full URL (open-redirect guard).
+  const raw = params.get("next") ?? "";
+  const next = raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") ? raw : null;
 
   if (isLoading) return <p className="p-8" role="status">Loading your account…</p>;
   if (error) return <div className="space-y-3 p-8"><p role="alert">Unable to load your account.</p><Button onClick={() => void retry()}>Retry</Button></div>;
 
-  if (user) {
-    return <Redirect to="/" />;
-  }
+  // Sign-up starts onboarding (D52); sign-in returns to the page asked for, else the dashboard (D53).
+  if (user) return <Redirect to={registerMutation.isSuccess ? "/welcome" : next ?? "/dashboard"} />;
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
@@ -44,7 +47,7 @@ export default function AuthPage() {
             <p className="club-sub">sign in to your club's practice space</p>
           </div>
 
-          <Tabs defaultValue="login" className="w-full">
+          <Tabs defaultValue={params.get("mode") === "register" ? "register" : "login"} className="w-full">
             <TabsList className="grid w-full grid-cols-2 mb-6">
               <TabsTrigger value="login" className="text-base">Login</TabsTrigger>
               <TabsTrigger value="register" className="text-base">Register</TabsTrigger>

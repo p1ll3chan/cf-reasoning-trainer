@@ -1,4 +1,7 @@
 import { createClubService } from "./clubs/service";
+import { createSheetService } from "./sheets/service";
+import { createContactService } from "./services/contact.service";
+import { SHEET_BODY_LIMIT } from "../shared/sheets";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -49,6 +52,10 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false,
     message: { message: "Too many requests" },
   }));
+  // Sheet uploads carry up to 500 rows of JSON, so only that route gets a larger body limit (C3 OV1).
+  // Once a body is parsed, the general 16 KB parser below skips it.
+  const sheetBody = express.json({ limit: SHEET_BODY_LIMIT, strict: true });
+  app.use("/api/sheets", (req, res, next) => req.method === "POST" && req.path === "/" ? sheetBody(req, res, next) : next());
   app.use("/api", express.json({ limit: "16kb", strict: true }));
   const auth = await createAuthService(database.db);
   const { passport, store } = setupPassport(app, database.pool, auth, config);
@@ -56,7 +63,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
     createCatalogService(database.db, database.pool, client), createProfileService(database.db, database.pool, client),
     createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
-    createCoverageService(database.pool), createClubService(database.pool)));
+    createCoverageService(database.pool), createClubService(database.pool), createSheetService(database.pool), createContactService(database.pool)));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

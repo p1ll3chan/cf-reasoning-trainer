@@ -204,6 +204,42 @@ export const clubAssignmentReads = pgTable("club_assignment_reads", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
 }, table => [primaryKey({ columns: [table.assignmentId, table.userId] })]);
 
+// C3 problem sheets (docs/CLUB_PLATFORM_PLAN.md D36-D43). A sheet belongs to one account; sharing
+// sets club_id. Who may see it is decided at read time (the sharer must still be staff of that club),
+// so leaving or demotion needs no cleanup writes (A3, OV5). Items are fixed after upload (D42).
+export const sheets = pgTable("sheets", {
+  id: serial("id").primaryKey(),
+  ownerId: integer("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 120 }).notNull(),
+  sourceName: varchar("source_name", { length: 200 }).default("").notNull(),
+  clubId: integer("club_id").references(() => clubs.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("sheets_owner_idx").on(table.ownerId), index("sheets_club_idx").on(table.clubId)]);
+
+// Codeforces items keep contest id and index and are resolved against cf_problems when read (OV9).
+export const sheetItems = pgTable("sheet_items", {
+  id: serial("id").primaryKey(),
+  sheetId: integer("sheet_id").notNull().references(() => sheets.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  url: varchar("url", { length: 500 }).notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  note: varchar("note", { length: 500 }),
+  contestId: integer("contest_id"),
+  problemIndex: varchar("problem_index", { length: 8 }),
+}, table => [
+  uniqueIndex("sheet_items_position_idx").on(table.sheetId, table.position),
+  uniqueIndex("sheet_items_url_idx").on(table.sheetId, table.url),
+  check("sheet_item_position_range", sql`${table.position} between 1 and 500`),
+  check("sheet_item_cf_pair", sql`(${table.contestId} is null) = (${table.problemIndex} is null)`),
+]);
+
+// A student's own tick-off; the first tick time is kept (OV14).
+export const sheetItemChecks = pgTable("sheet_item_checks", {
+  itemId: integer("item_id").notNull().references(() => sheetItems.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [primaryKey({ columns: [table.itemId, table.userId] }), index("sheet_item_checks_user_idx").on(table.userId, table.checkedAt)]);
+
 export const trainingAssignments = pgTable("training_assignments", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -492,3 +528,18 @@ export const evaluationReviews = pgTable("math_evaluation_reviews", {
   reviewer: varchar("reviewer", { length: 128 }).notNull(), artifactHash: varchar("artifact_hash", { length: 64 }).notNull(),
   review: jsonb("review").notNull(), createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [uniqueIndex("evaluation_review_identity").on(t.caseId, t.reviewer, t.artifactHash)]);
+
+// U1 contact form (D54). Stored for the team to read with `npm run contact`; no outbound email.
+export const contactMessages = pgTable("contact_messages", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  email: varchar("email", { length: 254 }).notNull(),
+  role: varchar("role", { length: 16 }).notNull(),
+  organization: varchar("organization", { length: 120 }).default("").notNull(),
+  message: varchar("message", { length: 4000 }).notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("contact_messages_created_idx").on(table.createdAt),
+  check("contact_role_valid", sql`${table.role} in ('student','mentor','club_owner','other')`),
+]);

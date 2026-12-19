@@ -1,5 +1,23 @@
 # Phase Status
 
+## C3: Problem sheets from Excel (2026-12-19)
+
+Status: **built and tested; not committed.** Decisions D36–D43 and the eng review are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md).
+
+- **Upload:** `/sheets` reads an .xlsx/.xls/.ods/.csv in the browser (`shared/sheet-parse.ts`; SheetJS 0.20.3 loaded on demand) and posts at most 500 rows of JSON. That route alone has a 1 MB body limit.
+- **Row contract:** `shared/sheets.ts`.
+  - http/https links only, with length caps.
+  - A host-checked Codeforces matcher; gym and other links stay manual items.
+  - Bad rows are reported by row number.
+  - At most 50 sheets per account.
+- **Server:** `server/sheets/`, with migration 0014 adding `sheets`, `sheet_items` and `sheet_item_checks`. Run `npm run db:migrate`.
+- **Privacy:**
+  - Personal sheets are private.
+  - Owners and mentors share a sheet they own with a club. Members see it while the sharer is still staff.
+  - Staff see per-student progress on club sheets only.
+  - The consistency view (streak, weekly counts, heatmap in the training time zone) is the student's own.
+  - The join notice and the sharing page now mention club sheet progress.
+
 ## C2: Skill model and daily recommendations (2026-12-14)
 
 Status: **built and tested.** T0 and T1 are committed as 2ee73b8; T2–T7 are not committed. The plan, decisions D33–D35 and R5–R17 are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md). The evaluation is in [docs/SKILL_MODEL_EVAL.md](docs/SKILL_MODEL_EVAL.md).
@@ -307,4 +325,25 @@ Generated credentials exist only in ignored local configuration; no original sec
 ### Next action
 
 Await user review and explicit authorization of the next scope. Do not start another phase automatically.
+
+## Phase U1 — Front page and focused dashboard (2026-12-20)
+
+### Implemented and important files
+- Public site: `client/src/components/site-layout.tsx`, `client/src/pages/landing.tsx`, `client/src/pages/site-pages.tsx` (About, Contact, Privacy, Terms), `shared/brand.ts`, page meta in `client/index.html`.
+- Contact form: `shared/contact.ts`, `server/services/contact.service.ts`, `POST /api/contact` (5 per hour, honeypot), migration `0015_u1_contact`, operator command `npm run contact`.
+- Dashboard: `client/src/pages/dashboard.tsx` and the pure rules in `client/src/lib/player.ts` (D51 next action, Codeforces rank colours, a text alternative for the sparkline). `GET /api/training/skill` returns the caller's weakest topics in any recommender mode; `/api/sheets/consistency?tz=` falls back to the browser zone when there is no goal.
+- Onboarding and routing: `client/src/pages/welcome.tsx` (3 skippable steps), `/` is the front page, sign-in honours `?next=` (same-site paths only), sign-up goes to `/welcome`, and protected pages redirect to `/auth?next=…`. Short nav labels and the handle in its rank colour in the sidebar.
+
+### Checks actually executed
+- `npm test`: 178/178 pass. New: `tests/player.test.ts`, `tests/u1.test.ts`, public-site rendering in `tests/ui.test.ts`.
+- Gate edits disclosed: `tests/ui.test.ts` dashboard heading now includes the handle span; `tests/security.test.ts` migration count 15 → 16 and `/api/training/skill` added to the auth-required list.
+- `npm run verify:files`: 263 files clean.
+- Browser check on a throwaway database: front page, sign-in redirect via `?next=`, dashboard at about 1000 px and 375 px (no horizontal scroll), `/welcome`.
+
+### Remaining findings and scope
+- Not committed. Migration 0015 is not applied to the local database.
+- The proof link on the front page points at `docs/SKILL_MODEL_EVAL.md` on main, which exists only after PR #6 merges.
+
+### Next action
+U2 practice workspace (problem card, editor with sample-test runs, Markdown notes), after a /plan-eng-review.
 

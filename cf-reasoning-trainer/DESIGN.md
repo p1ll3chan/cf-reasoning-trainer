@@ -108,9 +108,9 @@ components:
 **Product context:** A web app for school and college competitive-programming clubs. Students get daily Codeforces practice, mentors assign problems and follow students, and owners run the club. People use it every day on laptops and phones.
 
 **Mode per surface:**
-- **Operate:** Today's training, clubs, settings, progress, the journal. These are most of the app.
-- **Persuade:** the sign-in page only.
-- **Read:** debriefs.
+- **Persuade:** the public site, meaning the front page, About, Contact, Privacy, Terms and sign-in (amended 2026-12-20, U1).
+- **Operate:** Dashboard, Today's training, Clubs, Sheets, Settings and Progress.
+- **Read:** debriefs and the legal pages' body text.
 
 **Reference sites:** https://icpc-amrita.vercel.app, the club's own site. Its tokens were measured: 2–4px black borders, radius 0, 4px and 8px hard shadows, pink, amber and green accents, and `//` mono subtitles.
 
@@ -205,6 +205,18 @@ Headings differ from body by size and face, not by weight alone.
 - **Tables:** mono uppercase headers with a 3px rule below them, 2px row rules, and mono numbers.
 - **Empty, loading and error states:** an empty state is a dashed-border box with one sentence and one action. Loading uses skeletons with the same borders. Errors use the error alert.
 
+## Public site (Persuade surfaces, added 2026-12-20)
+
+- **Hero:** a full-width ink band with the λ Σ {} pattern drawn in paper at 10% opacity. One brand sticker, one headline, one supporting sentence, one CTA group.
+- **Type and width:** display type is at most 4.5rem, even on the hero, and content is at most 1100px wide.
+- **The one authored motion:** the hero sticker settles from 0° to −1.5° once on load (400ms, ease-out). It is off under `prefers-reduced-motion`.
+- **Big-number tiles:** mono 48–56px numbers (36px at 375px) with a 13px uppercase label. No more than four numbers above the fold.
+- **Proof is real or absent:** no invented testimonials, user counts or logos.
+
+## Copy rule: effort yes, promises no
+
+Copy may celebrate effort and evidence: streaks, solves, and skill estimates with how many attempts back them. It never promises a rating outcome ("reach 1600 in 60 days"). Necessary disclaimers live in an (i) tooltip or a footnote, not in paragraphs.
+
 ## Do's and Don'ts
 
 - **Do:**
@@ -235,5 +247,6 @@ Headings differ from body by size and face, not by weight alone.
 
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-20 | Public site rules and the copy rule | U1 design review (D49, D55, Pass 5): the front page, About and Contact became Persuade surfaces. |
 | 2026-12-14 | Added error-text #B91C1C | Found in the app browser check: #EF4444 as small text on paper is about 3.8:1, below AA. |
 | 2026-12-14 | Initial design system created | Created by /design-consultation from the club site icpc-amrita.vercel.app (measured tokens) and the goal "it's our club's space". Risks accepted: sticker page titles, role colours, λ Σ {} background. |

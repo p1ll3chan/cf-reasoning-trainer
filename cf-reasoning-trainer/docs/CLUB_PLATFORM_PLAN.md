@@ -75,6 +75,88 @@ Build one phase at a time. Each phase gets an eng review before code, and lands 
 - **Recommendation:** the first version is rule-based, matching weak tags and level to catalog entries. An LLM layer then ranks and explains picks for a student or the club. It uses only the curated catalog and the student's stats, behind the existing spend gates.
 - **Done when:** recommendations cite only catalog entries (no invented books or camps), and the LLM step is optional and gated.
 
+## Product redesign (user feedback, 2026-12-19)
+
+**The feedback:** the app reads like a text-heavy single page. It doesn't feel like a club's own space, and it doesn't tell a student where they stand or what to work on. The goal is a production-grade product the user plans to run as a startup.
+
+**Decisions (user, 2026-12-19):**
+
+| # | Decision | Rejected |
+|---|---|---|
+| D44 | Start with the landing site (front page, About, Contact) and a focused dashboard ("Welcome, <CF handle>", status, what to work on next) | Practice workspace first; club world first |
+| D45 | An AI coach (Socratic, like INDEX_0's "Coach / Ask Zero") is planned as its own phase on the Claude API, with a per-user daily limit and a hard monthly dollar cap. No paid call happens until the user approves that phase's budget | Leave the AI coach out |
+| D46 | Codeforces statements stay on Codeforces. CF sends `X-Frame-Options: SAMEORIGIN` and answers automated requests with a Cloudflare 403 (checked 2026-12-19), and copying statements would republish CF content. The practice screen shows a problem card (name, rating, tags, notes, timers) and "Open on Codeforces" | Club-written problems only |
+| D47 | The in-app editor runs code on sample tests, through the existing sandboxed runner (`server/reasoning/runner.ts`: bwrap, CPU/memory caps), with rate limits. The real verdict still comes from submitting on Codeforces | Editor only |
+
+**Phases:** each phase gets its own review before it is built.
+- **U1. Landing and dashboard** (D44).
+  - Public front page, About and Contact with production copy.
+  - The dashboard: greets the student by CF handle, then shows rating vs target, streak, the weakest topics from the C2 skill model, today's plan and one clear next action. Short text, big numbers.
+- **U2. Practice workspace** (D46, D47). One screen holds:
+  - a problem card;
+  - a code editor (C++/Python/Java, Vim mode) that runs sample tests;
+  - Markdown notes;
+  - the existing thinking and implementation timers.
+- **U3. AI coach** (D45), once its budget is approved. It works inside U2 and gives hints from the student's code and notes without revealing a solution.
+- **U4. Analytics.** Reasoning Profile and Progress become charts from live data:
+  - a rating line;
+  - a topic radar or pie of skill;
+  - solves per tag;
+  - a projection to the target date, with its evidence.
+- **U5. Club world.** A club home with its own look:
+  - club chat;
+  - an in-club leaderboard by streak and per-tag consistency, not rating (cross-club boards stay excluded per AGENTS.md);
+  - blitz 1v1 and virtual contests (this absorbs C4).
+- **U6. Sheets gallery.** Sheets become Notion-style cards:
+  - a colour, wallpaper and sticker per sheet;
+  - a completion pie, like AtCoder Problems' training view.
+  - **Built-in lists:**
+    - **Auto-tracked:** AtCoder Beginners Bootcamp, and Codeforces-based lists.
+    - **Manual tick-off only:** Blind 75, NeetCode, and Striver's sheet. These are LeetCode-based, so they can't be auto-tracked. Each list's licence is checked before it's bundled.
+- **U7. Settings.**
+  - Focus topics: pick tags (e.g. graphs, dp) and get a 50–60 problem plan at the target rating, through the C2 recommender.
+  - Appearance: accent colour and background wallpaper, like Theme Studio for Codeforces.
+
+### U1 design review (2026-12-20)
+- **Starting score:** 2/10 for design completeness.
+- **Mockups:** none, because no image API key is set.
+- **Outside voice:** a Claude subagent completed with 19 findings. Each was adopted below or folded into required work. Codex was unavailable.
+- **How this was decided:** D48–D57 were answered one by one. The user then said "go as you recommend" (2026-12-20), so D58 was auto-decided on that instruction.
+
+**Decisions:**
+
+| # | Decision |
+|---|---|
+| D48 | **Dashboard order:** (1) greeting strip: sticker "WELCOME, <CF handle>", then one mono line: rating → target by date · streak; (2) one "Do this next" block; (3) three different status blocks: rating trend sparkline, focus topics (3 weakest tags from the skill model, computed in any recommender mode), consistency (streak plus the last 7 days); (4) smaller row: next club assignment, top sheet progress. The journal moves to Progress. |
+| D49 | **Front page:** ink hero ("Run your school's competitive programming club", "Start a club", "Join with an invite code"); "How a day looks" (the real Today card with demo data); For students / For mentors; real proof only (7.7M attempts, AUC 0.80 vs 0.74); FAQ (password, data, judging, cost); a closing CTA; footer with About, Contact, Privacy, Terms, GitHub. Indexed, with FAQ JSON-LD. |
+| D50 | **Cost:** "Free for students and clubs during the beta. No card needed." |
+| D51 | **Next-action rule**, first match wins: no handle → connect; sync failed → retry; no goal → set target; not planned → build today's plan; in progress → resume; problems left → start the next one; all done → "Done for today. Streak is safe." plus an extra problem on the weakest tag; rest day → "Rest day. Back <next day>". |
+| D52 | **Onboarding:** a 3-step /welcome after sign-up (handle with a live rating preview, target presets, first plan); every step skippable, with "1/3" progress. |
+| D53 | **Routes:** /, /about, /contact, /privacy and /terms are public, with their own header and footer. Signed-in users see the front page with "Open dashboard". Sign-in goes to the `?next=` page or /dashboard; sign-up goes to /welcome. |
+| D54 | **Contact:** messages are stored in `contact_messages`, rate-limited, with a honeypot field. An operator command reads them. No email server. |
+| D55 | **Copy rule:** "effort yes, promises no". Disclaimers move into an (i) tooltip. |
+| D56 | **Navigation:** Home, Today, Profile, Clubs, Sheets, Progress, Settings. The handle sits at the top of the sidebar in its CF rank colour. |
+| D57 | **Brand:** one constant (`shared/brand.ts`), still "CF Reasoning Trainer" until renamed. |
+| D58 | **Responsive and accessibility:** at 375px, one column, the CTA full width above the fold, and numbers at 36px; three blocks per row from 768px; front-page CTAs stacked at 48px; the public header collapses to a menu; targets ≥ 44px; contrast ≥ 4.5:1; landmarks and a skip link; text alternatives for charts. |
+| — | **State matrix (adopted):** loading, no handle, first sync, sync failed, partial history, unrated, no goal, goal reached, deadline passed, zero solves, per-block errors; Contact form states; signed-in front page. |
+| — | **DESIGN.md amended (adopted):** Persuade surfaces, the hero pattern, display ≤ 4.5rem, width ≤ 1100px, one sticker-settle motion, big-number tiles, the copy rule. |
+
+**Required work for these decisions** (from the outside voice):
+- the consistency time zone falls back to the browser's zone when there is no goal (F17);
+- greet with the handle in its real case (F14);
+- the rating sparkline uses the existing `ratingHistory` in the profile snapshot (F12).
+
+**Implementation Tasks (U1):**
+- [x] **U1-T1:** brand constant, DESIGN.md amendment, public header/footer layout, and the routes for /, /about, /contact, /privacy, /terms.
+- [x] **U1-T2:** front page per D49 and D50, About, Privacy, Terms copy.
+- [x] **U1-T3:** contact API (migration 0015, rate limit, honeypot) and the operator command.
+- [x] **U1-T4:** `GET /api/training/skill` (owner-only; computed in any recommender mode) and the consistency `?tz=` fallback.
+- [x] **U1-T5:** dashboard per D48, D51 and the state matrix; nav per D56.
+- [x] **U1-T6:** /welcome onboarding per D52; auth redirects per D53.
+- [x] **U1-T7:** tests, then a browser check at desktop and 375 px.
+
+**U1 build notes (2026-12-20).** Built as planned. Two findings from the browser check changed the rules: a generated plan with no problems in it now shows "Open today's plan" instead of "Done for today. Streak is safe." (it is not a finished day), and the dashboard hero stacks below 1280 px because the greeting broke mid-word beside the action at laptop widths. The contact rate limit counts rejected attempts too, so a bot cannot probe the validator. 178/178 tests, verify:files clean, browser-checked at desktop and 375 px on a throwaway database. Not committed; migration 0015 not applied to the local database.
+
 ## Rule changes this pivot needs (AGENTS.md)
 - **Club features are in scope:** mentors, clubs, Excel sheets, contests and blitz are no longer excluded.
 - **Rating range:** 800–3500, not 1200–2000.
@@ -1074,17 +1156,287 @@ Approval readiness: PASS
 - Parallelization: 2 lanes after T0, 2 parallel / 1 sequential.
 - Lake Score: 1/1 (D34 picked the complete option; the auto-decisions are not scored).
 
+## C3 eng review (2026-12-14)
+
+Target: Phase C3 of this plan (problem sheets from Excel), checked against the code at 74cd997 and the demo in `my-code-sheet/` (commit db1f5c9). The C3 plan text above is unchanged; approved amendments are recorded in the ledger below.
+
+### C3 scope record
+- **Feature answers:** no cuts proposed. Every C3 bullet is needed for its "Done when" line.
+- **Structure:** smaller arrangement (D36, answered 2026-12-14).
+- **Accepted scope:**
+  - **Server:** one new module, `server/sheets/service.ts` plus `server/sheets/controller.ts`. It holds sheets, items and the consistency query, and uses `server/clubs/access.ts` for club sharing.
+  - **Client:** `client/src/lib/sheets.ts`, `pages/sheets.tsx` (list and upload) and `pages/sheet.tsx` (items, progress, consistency).
+  - About 14 files.
+- **Pending remedies:** R18–R21.
+- **Scope Challenge result:** scope accepted as-is.
+
+### C3 Scope Challenge findings
+1. **F8** [CRITICAL] (confidence: 9/10) `my-code-sheet/server/controllers/sheets.controller.ts:130`.
+   - The demo parses uploads on the server: `const workbook = xlsx.read(req.file.buffer, { type: "buffer" });`
+   - It uses npm `xlsx@^0.18.5` (`my-code-sheet/package.json:79`), a version with published prototype-pollution and ReDoS advisories. Fixed releases ship only from the SheetJS CDN.
+   - The trainer has no spreadsheet parser today (`package.json` has none).
+2. **F9** [CRITICAL] (confidence: 9/10) The demo has no ownership check on sheets and no row limits.
+   - `sheets.controller.ts:23`: `const sheet = await sheetService.getSheet(sheetId);`, with no user filter, so any account reads any sheet.
+   - Links pass with only `link.startsWith('http')` (`:139`). Title and notes have no length cap, and the row count has no cap.
+3. **F10** [CRITICAL] (confidence: 8/10) Sheet sharing meets the C1 privacy promise.
+   - The C1 join consent text lists only "Codeforces rating, rating history and recent submissions" (`client/src/pages/clubs.tsx:38`).
+   - Manual check-offs on non-Codeforces links are new student data, so showing their progress to mentors needs a privacy rule.
+4. **F11** [INFORMATIONAL] (confidence: 8/10) The plan doesn't define consistency.
+   - It says "streak, problems per week, calendar heatmap" (C3 Progress bullet) but not which events count, which day boundary applies, or how many weeks are shown.
+5. **F12** [INFORMATIONAL] (confidence: 8/10) Codeforces link matching isn't specified.
+   - Links come in several forms: `/problemset/problem/1850/C`, `/contest/1850/problem/C`, mirrors and gym.
+   - `parseProblemRef` in `shared/clubs.ts` already parses one problem reference for C1 assignments. It can be reused.
+
+### C3 reality rows
+| Premise | Claim | Receipt | Verdict |
+|---|---|---|---|
+| P1 | Demo parses xlsx on the server with npm xlsx 0.18.5 | my-code-sheet/server/controllers/sheets.controller.ts:130; my-code-sheet/package.json:79 | true |
+| P2 | Demo has no sheet ownership check | my-code-sheet/server/controllers/sheets.controller.ts:23 | true |
+| P3 | A "done from an accepted submission" query already exists | cf-reasoning-trainer/server/clubs/service.ts:182 | true |
+| P4 | Club role checks live in one guard | cf-reasoning-trainer/server/clubs/access.ts:31 | true |
+| P5 | The join consent text omits sheets | cf-reasoning-trainer/client/src/pages/clubs.tsx:38 | true |
+unverified=0
+
+- REALITY: premise-table pass 5 premises, 0 unverified cf-reasoning-trainer/server/clubs/access.ts:31
+- REALITY: already-done pass no sheet code exists in cf-reasoning-trainer (grep sheet in server/db/schema.ts finds none) cf-reasoning-trainer/server/db/schema.ts:1
+- REALITY: surface-check pass the proposed routes live under /api/sheets; existing /api/clubs routes are reused only through access.ts cf-reasoning-trainer/server/clubs/access.ts:31
+- REALITY: binding-decisions finding the C1 privacy rule (D23 consent text) must extend to sheet progress (F10) cf-reasoning-trainer/client/src/pages/clubs.tsx:38
+- REALITY: numbers pass the file counts (~14 vs ~18) are [estimated] from the proposed module list cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:54
+- REALITY: deferred-asks pass no linked issue; every C3 bullet is kept cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:54
+- REALITY: pr-count pass one PR for C3 (default policy) cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:29
+
+### C3 decision ledger
+
+#### R18: where the spreadsheet is parsed (F8)
+Plan baseline: "an .xlsx or .csv of problem links becomes a sheet (port of the demo)"
+Runtime evidence: the demo parses server-side with npm xlsx 0.18.5 (P1).
+
+| Choice | Current | A | B | C |
+|---|---|---|---|---|
+| R18 parse place | server (demo) | browser parses the file; the server receives JSON rows and validates them | server parses with exceljs and a size-limited multer upload | server accepts CSV only; users save as CSV |
+| R18 library | npm xlsx 0.18.5 | SheetJS 0.20.x pinned from the official SheetJS CDN tarball, client bundle only | exceljs plus multer (2 new server deps) | none |
+
+Question D37: Where should an uploaded spreadsheet be read? Options: A) Browser parses (Recommended), B) Server parses (exceljs), C) CSV only.
+State: approved
+Actual answer: A) Browser parses (user, 2026-12-14).
+Accepted scope:
+- The page reads .xlsx and .csv with SheetJS 0.20.x, pinned from the official SheetJS CDN tarball (client bundle only). The download is approved at build time.
+- The page sends at most 500 rows as JSON, and the server validates every row.
+- There is no upload middleware and no server-side binary parsing.
+History: none
+
+#### R19: the row contract (F9, F12)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R19 links | demo: `startsWith('http')` | parsed with URL, http/https only, ≤ 500 chars | same |
+| R19 sizes | none | title ≤ 200, note ≤ 500, 1–500 rows per sheet, ≤ 50 sheets per account | 2000 rows, no account cap |
+| R19 matching | none | /problemset/problem/N/X, /contest/N/problem/X, plain 1850C, m1–m3 mirrors → cf_problems; gym and unknown links stay manual | same |
+| R19 bad rows | demo: silently dropped | skipped and reported by row number, never stored | same |
+| R19 access | demo: any account reads any sheet | owner, or a member of a club it is shared with | same |
+
+Question D38: What does the server accept in a sheet row? Options: A) Strict contract (Recommended), B) Looser limits.
+State: approved
+Actual answer: A) Strict contract (user, 2026-12-14).
+Accepted scope: as in column A. The matcher reuses `parseProblemRef` (shared/clubs.ts), extended with mirrors and plain IDs.
+History: none
+
+#### R20: sharing and privacy (F10)
+Question D39: Who sees a sheet and its progress? Options: A) Club sheets only (Recommended), B) Also assign with a due date.
+State: approved
+Actual answer: A) Club sheets only (user, 2026-12-14).
+Accepted scope:
+- Personal sheets are private to their owner.
+- An owner or mentor shares a sheet they own with a club. This adds a new access.ts action, `shareSheet`, for owner and mentor.
+- Members see a shared sheet read-only and track their own progress.
+- Staff see each current student's progress on that sheet only: Codeforces solves plus tick-offs on that sheet.
+- The join notice (clubs.tsx) and the 'Who can see my data' page add "progress on club sheets".
+- Leaving the club hides the student's progress, as in C1 (D18).
+- Assigning a sheet with a due date is not in C3.
+History: none
+
+#### R21: consistency definition (F11)
+Question D40: What counts toward the consistency view? Options: A) Solves in your time zone (Recommended), B) Any submission counts.
+State: approved
+Actual answer: A) Solves in your time zone (user, 2026-12-14).
+Accepted scope:
+- A practice day has at least one distinct problem first-accepted on Codeforces that day, or at least one sheet tick-off.
+- Days follow the training goal's time zone, else UTC.
+- The streak counts consecutive days ending today or yesterday.
+- The view shows the last 12 weeks of problems per week and a 26-week heatmap.
+- A repeat AC of the same problem doesn't count twice.
+History: none
+
+### C3 1. Architecture review
+
+**Data model** (storage follows the queries):
+- **`sheets`:** `id`, `owner_id → users (cascade)`, `title ≤ 120`, `source_name ≤ 200`, `club_id → clubs (on delete set null)`, `shared_by → users`, `created_at`. Indexes on `(owner_id)` and `(club_id)`.
+- **`sheet_items`:** `id`, `sheet_id → sheets (cascade)`, `position`, `url ≤ 500`, `title ≤ 200`, `note ≤ 500`, `contest_id`/`problem_index` (nullable; resolved to `cf_problems` when read, OV9). Unique on `(sheet_id, position)`.
+- **`sheet_item_checks`:** `item_id → sheet_items (cascade)`, `user_id → users (cascade)`, `checked_at`. Primary key on `(item_id, user_id)`.
+- **Progress:** a Codeforces item is done when the viewer's active profile has an OK submission for its `problem_key` (the C1 `doneSql` shape). Any item is also done when the viewer has a check row.
+
+**Flow:**
+```
+pages/sheets.tsx ─ file input ─▶ SheetJS (browser) ─▶ rows[] (≤500) ─POST /api/sheets─▶ service.create
+                                                                         ├─ zod row contract (R19); bad rows → {row, reason}[]
+                                                                         ├─ match CF refs → cf_problems.key or manual
+                                                                         └─ tx: insert sheet + items (≤50 sheets/account)
+GET /api/sheets ──────────▶ own sheets + sheets shared with my clubs (sharer still staff)
+GET /api/sheets/:id ──────▶ canView(owner | member of club_id while sharer is staff) ─▶ items + my done flags
+PUT/DELETE /api/sheets/:id/items/:itemId/check ─▶ canView ─▶ upsert/delete my check
+POST /api/sheets/:id/share {clubId|null} ─▶ owner only + requireMembership(clubId,"shareSheet")
+GET /api/clubs/:clubId/sheets/:id/progress ─▶ requireMembership(seeStudents) ─▶ per current student: done/total
+GET /api/sheets/consistency ─▶ my practice days in my goal's time zone ─▶ streak, 12 weekly counts, 26-week heatmap
+```
+
+**Findings:**
+- **A3** [INFORMATIONAL] (confidence: 8/10) A shared sheet must stop being visible when the sharer is no longer owner or mentor of that club. The membership rows live in `server/clubs/service.ts` (removeMember/changeRole).
+  - Approved (auto, follows D39): visibility is computed in SQL ("sharer is still owner or mentor of club_id"). Nothing is written on leave or demotion.
+- **A4** [INFORMATIONAL] (confidence: 8/10) `access.ts` gains one action, `shareSheet: ["owner","mentor"]`. The sheet routes check club access only through `requireMembership`, so `access.ts` stays the single guard (D9).
+
+**Two shapes:**
+- **Picked:** a sheets module with `canView` inside its service.
+- **Alternative:** sheets inside `server/clubs`. Rejected, because personal sheets have no club.
+
+**Red flags:**
+- Hand-synced lists: the row limits live in `shared/sheets.ts`, used by client and server.
+- Duplicate logic: the problem-reference parser is shared with C1, never copied.
+
+### C3 2. Code quality review
+- **Q6** [INFORMATIONAL] (confidence: 8/10) `parseProblemRef` in `shared/clubs.ts` handles one form today. Superseded by OV2: a strict host-checked parser in `shared/sheets.ts`. The C1 parser keeps its narrower job, single assignment input.
+- **Q7** [INFORMATIONAL] (confidence: 7/10) UI follows DESIGN.md:
+  - sheet progress is a mono `done/total` with a 2px ink bar;
+  - the heatmap uses ink-outlined squares filled with green intensity;
+  - no colour without a label.
+
+### C3 3. Test review
+```
+CODE PATHS                                            USER FLOWS
+[+] shared/sheets.ts rowContract + parseProblemRef     [+] Upload .xlsx / .csv
+  ├── [GAP] each CF link form → key; gym/unknown → manual ├── [GAP] fixture xlsx parsed in a browser test of the parser module
+  ├── [GAP] javascript:, data:, ftp:, 501-char URL rejected├── [GAP] malformed rows reported by row number, good rows kept
+  └── [GAP] 0 rows / 501 rows rejected                   └── [GAP] 51st sheet refused
+[+] server/sheets/service                              [+] Share with club
+  ├── [GAP] canView: owner yes, stranger 404, member yes  ├── [GAP] student sees shared sheet; staff sees per-student progress
+  ├── [GAP] sharer demoted or removed → hidden            └── [GAP] student leaves → progress hidden from staff
+  ├── [GAP] done from OK submission, else check row      [+] Consistency
+  ├── [GAP] check toggles idempotent                     ├── [GAP] 23:30 IST solve counts for that IST day, not UTC
+  └── [GAP] share requires owner + staff role (403/404)   ├── [GAP] repeat AC same problem counts once
+[+] privacy copy                                          └── [GAP] streak ends today or yesterday, breaks on a gap
+  └── [GAP] join notice + sharing page mention club sheets (ui test)
+COVERAGE: 0/17 paths tested | GAPS: 17 (0 E2E, 0 eval)
+```
+- **Planned tests:**
+  - `tests/sheets.test.ts`: service and routes against a real disposable Postgres, including the privacy cases.
+  - `tests/sheet-rows.test.ts`: pure row contract and link matcher.
+  - Fixture `.xlsx` and `.csv` files under `tests/fixtures/sheets/`, parsed by the same client parser module in a Node test (SheetJS runs in Node).
+  - The `tests/ui.test.ts` text assertions extend to the new consent copy.
+- **Regression (CRITICAL):** the C1 club tests stay green. The new access action must not widen any existing action.
+
+### C3 4. Performance review
+- **P3** [INFORMATIONAL] (confidence: 6/10, scale estimated) The staff progress view is computed per sheet: up to 500 items × 200 students. That is one grouped query with an `exists` on submissions, which needs the existing `(profile_id, problem_key)` access path. Add an index on `user_cf_submissions(problem_key)` only if `EXPLAIN` shows a sequential scan.
+- **P4** [INFORMATIONAL] (confidence: 7/10) Consistency covers one user's OK submissions (thousands of rows), once per page view. Acceptable.
+
+### C3 build notes (2026-12-19)
+T8–T12 are built, but not committed. All 170 tests pass, and the pages were browser-checked at desktop and 375 px against a throwaway database.
+
+- **SheetJS 0.20.3:** installed from the official CDN tarball with the user's approval. The lockfile holds its integrity hash, and it builds as a separate lazily loaded chunk (`xlsx-*.js`, 500 KB, 163 KB gzip).
+- **Fixtures:** the `.xlsx` fixtures, including hyperlinked titles and malformed rows, are generated inside `tests/sheet-rows.test.ts` with SheetJS rather than committed as binaries. They exercise the same `workbookToRows` the page uses.
+- **Gate edits (disclosed):**
+  - `tests/ui.test.ts`: 6 → 7 nav routes, and `/sheets` removed from the removed-paths list.
+  - `tests/security.test.ts`: `/api/sheets` moved from "removed, 404" to "requires sign-in"; migration count 14 → 15.
+- **Found in the browser check and fixed:**
+  - "Skipped 1 rows" wording.
+  - Non-owners saw the item list squeezed into the owner's two-column layout.
+  - Staff saw their own meaningless 0/5 bar on the club Sheets tab.
+  - `/sheets` overflowed to 457 px at a 375 px viewport, because the heatmap widened its grid item; fixed with `min-w-0`.
+
+### C3 NOT in scope
+- Assigning a sheet with a due date (D39 option B): later, through C1's planned `sheet_id`.
+- Editing items after upload: re-upload replaces the sheet.
+- Exporting sheets.
+- Non-Codeforces auto-judging (LeetCode and others stay manual).
+
+### C3 What already exists
+- `access.ts` (guard), `doneSql` (solved from submissions), `parseProblemRef` (one link form), `cf_problems` (catalog).
+- The demo's column-name heuristics ("Problem Link", "Link", "URL", "Title", "Notes") are ported into the client parser.
+
+### C3 Failure modes
+| Path | Failure | Covered by | User sees |
+|---|---|---|---|
+| upload | crafted .xlsx | parsed in the uploader's browser only | the page's own error, nothing sent |
+| upload | all rows bad | 400 with the row list | "No valid problems; row 3: not a link…" |
+| share | sharer demoted | SQL visibility rule | the sheet disappears for members |
+| consistency | no goal time zone | falls back to UTC | days in UTC, labelled |
+No critical gaps.
+
+### C3 Implementation Tasks
+- [x] **T8 (P1, human: ~3h / CC: ~20min)**: migration 0014 (sheets, sheet_items, sheet_item_checks), `shared/sheets.ts` row contract, `parseProblemRef` extension.
+  - Files: server/db/schema.ts, migrations, shared/sheets.ts, shared/clubs.ts, tests/sheet-rows.test.ts.
+- [x] **T9 (P1, human: ~1d / CC: ~40min)**: `server/sheets` service and controller covering create, list, view, check, share, staff progress and consistency; plus the `access.ts` `shareSheet` action.
+  - Files: server/sheets/*, server/clubs/access.ts, server/routes/index.ts, server/app.ts, tests/sheets.test.ts.
+- [x] **T10 (P1, human: ~3h / CC: ~20min)**: the client SheetJS parser (download approved at build time), fixtures and the parser test.
+  - Files: package.json, client/src/lib/sheets.ts, tests/fixtures/sheets/*.
+- [x] **T11 (P1, human: ~1d / CC: ~40min)**: pages for the sheets list with upload, a sheet with progress, the consistency view and the club share/progress tab, per DESIGN.md; nav entry; consent copy.
+  - Files: client/src/pages/sheets.tsx, sheet.tsx, club.tsx, clubs.tsx, lib/navigation.ts, App.tsx, tests/ui.test.ts.
+- [x] **T12 (P1, human: ~2h / CC: ~15min)**: browser check at desktop and 375 px on a throwaway database.
+
+### C3 Outside voice (native fallback, 2026-12-14)
+Codex was skipped because of a known pin to an unavailable model. A Claude Plan subagent completed in about 93 s, with VERDICT: FINDINGS (14 findings). Items 1 and 2 were verified in code: `server/app.ts:52` has `express.json({ limit: "16kb" ...})`, and `shared/clubs.ts:35` matches `gym`.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| OV1 | Critical | The 16 KB global JSON limit rejects sheet uploads | Required work for D37/D38: the sheets create route gets its own `express.json({ limit: "1mb" })`, mounted before the global parser. Tests: a body at the limit is accepted, one over it gets 413. |
+| OV2 | High | `parseProblemRef` accepts gym links and any URL containing `codeforces.com/` | Required work for D38: a separate strict parser checks the URL host (`codeforces.com`, `www.`, `m1`–`m3.`) and the path. Gym is negative-tested. The C1 parser is left as is. |
+| OV3 | High | Excel cells often hold a title with the link stored as a hyperlink | Required work for D37: the client reads the cell hyperlink when the text isn't a URL. A hyperlinked .xlsx fixture is added. |
+| OV4 | High | Consistency includes private activity | Decided by D41: only the student sees it. |
+| OV5 | High | A sheet stays shared after the sharer is demoted or leaves | Already A3: visibility checks at read time that the sharer is still staff; `shareSheet` is in the MATRIX. The share rows clear on club or sheet delete (on delete set null / cascade). |
+| OV6 | Medium | Editing rules undefined | Decided by D42: rename only; items are fixed; deleting warns that tick-offs go. |
+| OV7 | Medium | "Today" and time zone details | Required work for D40: today is computed in the student's time zone, not with `current_date`. Tick-off days use the same conversion, and the UI labels the UTC fallback. |
+| OV8 | Medium | Streaks drift with a stale sync | Accepted: the last-sync time shows beside the streak. First-accepted means the earliest OK on that problem in the student's whole history. |
+| OV9 | Medium | Matching frozen at upload | Accepted: items store `contest_id`/`index` and resolve to `cf_problems` when read. `problem_key` is not frozen. |
+| OV10 | Medium | CF items can't be ticked | Decided by D43: every item can be ticked, as in C1. |
+| OV11 | Medium | Parser tests can't run in the browser | Accepted: the parser lives in `shared/sheet-parse.ts`, runs in Node tests with SheetJS as a dependency, and sends each row's original spreadsheet row number. |
+| OV12 | Low | SheetJS weight | Accepted: dynamic `import()` on the upload page only. CSV is parsed without SheetJS. The lockfile integrity is checked. |
+| OV13 | Low | Mentor progress cost | Accepted: one solved-set query per student, not one per item. |
+| OV14 | Low | Duplicates, rate limit, untick, re-tick | Accepted: duplicate links within a sheet are reported and skipped; share/unshare uses the existing createLimiter; unticking removes the day; re-ticking keeps the first `checked_at`. |
+
+#### R22–R24: outside-voice policy choices
+- **R22** (OV4, D41): approved by the user (2026-12-14), "Only the student". Consistency is shown only on the student's own Sheets page and served by `/api/sheets/consistency` for the caller only. A test proves no club route returns it.
+- **R23** (OV6, D42): approved by the user (2026-12-14), "Rename only". Items are fixed once uploaded. The owner can rename, share or unshare, or delete; the delete confirm says tick-offs are removed.
+- **R24** (OV10, D43): approved by the user (2026-12-14), "Yes, like C1". Every item can be ticked, and a CF item is also done automatically from an accepted submission.
+
+Approval readiness: PASS
+- Checked: D36 (structure), D37–D43 (R18–R24), A3, A4, Q6, Q7, P3, P4, OV1–OV14.
+- Regression contract: the C1 club tests stay green, and the new `shareSheet` action widens no existing action.
+- The SheetJS download is approved at build time.
+
+### C3 Completion summary
+- Step 0: Scope Challenge: scope accepted as-is (smaller arrangement, D36).
+- Reality rows: 7/7 emitted; 0 unverified premises.
+- Architecture Review: 2 issues.
+- Code Quality Review: 2 issues.
+- Test Review: diagram produced, 17 gaps.
+- Performance Review: 2 issues.
+- NOT in scope: written.
+- What already exists: written.
+- TODOS.md updates: 0 proposed.
+- Failure modes: 0 critical gaps.
+- Unresolved decisions: 0.
+- Outside voice: codex unavailable; Claude Plan subagent completed, 14 findings, all resolved.
+- Parallelization: sequential (T8 → T9 → T10/T11 → T12).
+- Lake Score: 8/8.
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
-| Outside Review | codex via `/plan-eng-review` and `/plan-design-review` (native fallbacks) | Independent 2nd opinion | 7 | unavailable (Claude subagent fallbacks completed) | C2: 12 findings, all accepted (R10/R11 reopened, R13–R17); C1 eng: 12; C1 design: 10 |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 3 | ISSUES OPEN (all mapped to approved tasks T0–T7) | C2: 28 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN (Pass 5 at 6/10 until DESIGN.md) | score: 1/10 → 6/10, 13 decisions (C1) |
+| Outside Review | codex via `/plan-eng-review` and `/plan-design-review` (native fallbacks) | Independent 2nd opinion | 9 | unavailable (Claude subagent fallbacks completed) | U1 design: 19 findings, all adopted or folded into tasks; C3: 14; C2: 12; C1: 22 |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 4 | ISSUES OPEN (mapped to approved tasks) | C3: 23 issues, 0 critical gaps |
+| Design Review | `/plan-design-review` | UI/UX gaps | 3 | ISSUES OPEN (mapped to U1-T1..T7) | U1: 2/10 → 9/10, 11 decisions (D48–D58) |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 1 | earlier run covers the single-player trainer | — |
 
-- **OUTSIDE COVERAGE:** Codex was unavailable in every phase, because the pinned model isn't available on the account. For C2, a Claude Plan subagent completed within the five-minute window: 12 findings (1 Critical, 5 High). A fallback doesn't count as outside coverage.
-- **VERDICT:** no review is CLEAR. C2 has 0 unresolved decisions. D33 and D34 were answered by the user, and the rest are authorized auto-decisions ("continue without asking me anything", 2026-12-14). T0 (a spike gated on approving the dataset download) runs before any schema work. C2 has small UI changes (range text, band tiles, the reason line); a /plan-design-review is optional.
+- **OUTSIDE COVERAGE:** Codex was unavailable (pinned model). A Claude subagent completed the U1 design review with 19 findings. A fallback doesn't count as outside coverage.
+- **VERDICT:** no review is CLEAR. U1 has 0 unresolved decisions (D48–D57 from the user; D58 auto-decided on the user's "go as you recommend"). Ready to build.
 
 NO UNRESOLVED DECISIONS

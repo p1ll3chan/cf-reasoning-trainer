@@ -26,7 +26,8 @@
     "verify:files": "node script/verify-files.mjs",
     "dataset:import": "tsx script/dataset-import.ts",
     "lookahead": "tsx script/lookahead.ts",
-    "skill": "tsx script/skill.ts"
+    "skill": "tsx script/skill.ts",
+    "contact": "tsx script/contact.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "3.10.0",
@@ -58,6 +59,7 @@
     "react-hook-form": "7.55.0",
     "tailwind-merge": "2.6.0",
     "wouter": "3.3.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "3.24.2"
   },
   "devDependencies": {

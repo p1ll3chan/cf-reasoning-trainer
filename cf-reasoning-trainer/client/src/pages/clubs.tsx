@@ -35,8 +35,8 @@ function JoinForm() {
         <AlertDialogTitle>Join {preview?.clubName}?</AlertDialogTitle>
         <AlertDialogDescription asChild><div className="space-y-2">
           {preview?.alreadyMember ? <p>You're already in this club.</p> : <>
-            <p>Joining shares your Codeforces rating, rating history and recent submissions with its {preview?.mentorCount} {preview?.mentorCount === 1 ? "mentor" : "mentors"}.</p>
-            <p>Your journal notes and training timer stay private.</p></>}
+            <p>Joining shares your Codeforces rating, rating history, recent submissions and your progress on club sheets with its {preview?.mentorCount} {preview?.mentorCount === 1 ? "mentor" : "mentors"}.</p>
+            <p>Your journal notes, training timer, personal sheets and practice streak stay private.</p></>}
         </div></AlertDialogDescription>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -97,9 +97,9 @@ export function SharingPage() {
       <p className="text-muted-foreground"><Link href="/clubs" className="text-primary underline-offset-4 hover:underline">Back to clubs</Link></p></header>
     <div className="grid gap-6 sm:grid-cols-2">
       <section aria-labelledby="shared-heading" className="space-y-2"><h2 id="shared-heading" className="font-semibold">Shared with your club mentors</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm"><li>Codeforces rating</li><li>Rating history</li><li>Recent submissions</li><li>Your club assignments and comments</li></ul></section>
+        <ul className="list-disc space-y-1 pl-5 text-sm"><li>Codeforces rating</li><li>Rating history</li><li>Recent submissions</li><li>Your club assignments and comments</li><li>Your progress on sheets shared with the club</li></ul></section>
       <section aria-labelledby="private-heading" className="space-y-2"><h2 id="private-heading" className="font-semibold">Never shared</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm"><li>Journal notes</li><li>Training timer</li><li>Daily plan</li></ul></section>
+        <ul className="list-disc space-y-1 pl-5 text-sm"><li>Journal notes</li><li>Training timer</li><li>Daily plan</li><li>Personal sheets and practice streak</li></ul></section>
     </div>
     <section aria-labelledby="clubs-heading" className="space-y-3"><h2 id="clubs-heading" className="font-semibold">Your clubs</h2>
       {sharing.isLoading ? <Skeleton className="h-20" /> : sharing.isError ? <p role="alert">Couldn't load your clubs. Try again.</p>

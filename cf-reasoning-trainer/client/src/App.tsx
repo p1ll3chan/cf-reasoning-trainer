@@ -1,4 +1,4 @@
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, Redirect, useLocation } from "wouter";
 import type { ComponentType, ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
@@ -15,6 +15,11 @@ import ProgressHistory from "@/pages/progress-history";
 import TrainingSettings from "@/pages/training-settings";
 import ClubsPage, { SharingPage } from "@/pages/clubs";
 import ClubPage from "@/pages/club";
+import SheetsPage from "@/pages/sheets";
+import SheetPage from "@/pages/sheet";
+import LandingPage from "@/pages/landing";
+import WelcomePage from "@/pages/welcome";
+import { AboutPage, ContactPage, PrivacyPage, TermsPage } from "@/pages/site-pages";
 import NotFound from "@/pages/not-found";
 import Layout from "@/components/layout";
 import { navigation, type TrainingRoute } from "@/lib/navigation";
@@ -24,24 +29,34 @@ const pages: Record<TrainingRoute, ComponentType> = {
   "/today": TodaysTraining,
   "/reasoning": ReasoningProfile,
   "/clubs": ClubsPage,
+  "/sheets": SheetsPage,
   "/progress": ProgressHistory,
   "/settings": TrainingSettings,
 };
 
-function ProtectedArea({ children }: { children: ReactNode }) {
+function ProtectedArea({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
   const { user, isLoading, error, retry } = useAuth();
+  const [location] = useLocation();
   if (isLoading) return <p className="p-8" role="status">Loading your account…</p>;
   if (error) return <div className="space-y-3 p-8"><p role="alert">Unable to load your account.</p><Button onClick={() => void retry()}>Retry</Button></div>;
-  return user ? <Layout key={user.id}>{children}</Layout> : <Redirect to="/auth" />;
+  // Signed-out visitors sign in and come back to the page they asked for (U1 D53).
+  if (!user) return <Redirect to={`/auth?next=${encodeURIComponent(location)}`} />;
+  return bare ? <>{children}</> : <Layout key={user.id}>{children}</Layout>;
 }
 export default function App() {
   return <QueryClientProvider client={queryClient}><AuthProvider><TooltipProvider><Toaster />
     <Switch>
       <Route path="/auth" component={AuthPage} />
-      <Route path="/"><Redirect to="/dashboard" /></Route>
+      <Route path="/" component={LandingPage} />
+      <Route path="/about" component={AboutPage} />
+      <Route path="/contact" component={ContactPage} />
+      <Route path="/privacy" component={PrivacyPage} />
+      <Route path="/terms" component={TermsPage} />
+      <Route path="/welcome"><ProtectedArea bare><WelcomePage /></ProtectedArea></Route>
       <Route path="/knowledge-coverage"><ProtectedArea><KnowledgeCoverage /></ProtectedArea></Route>
       <Route path="/clubs/sharing"><ProtectedArea><SharingPage /></ProtectedArea></Route>
       <Route path="/clubs/:id"><ProtectedArea><ClubPage /></ProtectedArea></Route>
+      <Route path="/sheets/:id"><ProtectedArea><SheetPage /></ProtectedArea></Route>
       {navigation.map(item => {
         const Page = pages[item.href];
         return <Route key={item.href} path={item.href}><ProtectedArea><Page /></ProtectedArea></Route>;

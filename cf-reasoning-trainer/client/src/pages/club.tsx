@@ -19,6 +19,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
   type Assignment, type ClubDetail, type Comment, type Invite, type Member, type StudentRow, type Summary } from "@/lib/clubs";
 import { parseProblemRef, type ClubRole } from "@shared/clubs";
+import type { ClubSheet, SheetProgress } from "@/lib/sheets";
+import { ProgressBar } from "@/pages/sheets";
 
 const err = (error: unknown) => (error as Error | null)?.message;
 // Same rule as the server's overdue count: due before today (local date).
@@ -243,6 +245,32 @@ function InvitesTab({ clubId }: { clubId: number }) {
   </div>;
 }
 
+// Sheets shared with this club (C3 D39): everyone sees their own progress; staff can open each student's.
+function SheetsTab({ clubId, staff }: { clubId: number; staff: boolean }) {
+  const data = useQuery({ queryKey: [`/api/clubs/${clubId}/sheets`], queryFn: ({ signal }) => getJson<ClubSheet[]>(`/api/clubs/${clubId}/sheets`, signal) });
+  const [open, setOpen] = useState<number | null>(null);
+  const progress = useQuery({ queryKey: [`/api/clubs/${clubId}/sheets/${open}/progress`], enabled: staff && open !== null,
+    queryFn: ({ signal }) => getJson<SheetProgress>(`/api/clubs/${clubId}/sheets/${open}/progress`, signal) });
+  if (data.isLoading) return <Skeleton className="h-24" />;
+  if (data.isError) return <p role="alert">Couldn't load club sheets.</p>;
+  if (!data.data?.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{staff
+    ? "No sheets shared yet. Upload one on the Sheets page and share it with this club." : "Your mentors haven't shared a sheet yet."}</p>;
+  return <div className="space-y-4">
+    <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{data.data.map(s => <li key={s.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[1fr_12rem_auto] sm:items-center">
+      <span><Link href={`/sheets/${s.id}`} className="font-semibold text-primary">{s.title}</Link><span className="block text-xs text-muted-foreground">by {s.ownerName}</span></span>
+      {staff ? <span className="font-mono text-xs text-muted-foreground">{s.total} problems</span> : <ProgressBar done={s.done} total={s.total} label={`${s.title}, your progress`} />}
+      {staff && <Button variant="outline" size="sm" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? "Hide students" : "Students"}</Button>}
+    </li>)}</ul>
+    {staff && open !== null && <section aria-label="Student progress on this sheet" className="border-[3px] border-foreground bg-card p-4 shadow-hard">
+      {progress.isLoading ? <Skeleton className="h-20" /> : progress.isError ? <p role="alert">Couldn't load student progress.</p>
+        : !progress.data?.students.length ? <p className="text-muted-foreground">No students in this club yet.</p>
+        : <Table><TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Done</TableHead></TableRow></TableHeader>
+          <TableBody>{progress.data.students.map(st => <TableRow key={st.userId}><TableCell><b>{st.name}</b><span className="block font-mono text-xs text-muted-foreground">@{st.username}</span></TableCell>
+            <TableCell className="w-48"><ProgressBar done={st.done} total={st.total} label={st.name} /></TableCell></TableRow>)}</TableBody></Table>}
+    </section>}
+  </div>;
+}
+
 export default function ClubPage() {
   const params = useParams<{ id: string }>(); const clubId = Number(params.id);
   const client = useQueryClient(); const [, navigate] = useLocation();
@@ -272,9 +300,11 @@ export default function ClubPage() {
         {!staff && <TabsTrigger value="mine">My assignments</TabsTrigger>}
         {staff && <TabsTrigger value="students">Students</TabsTrigger>}
         {staff && <TabsTrigger value="assignments">Assignments</TabsTrigger>}
+        <TabsTrigger value="sheets">Sheets</TabsTrigger>
         {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
         {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
       </TabsList></div>
+      <TabsContent value="sheets" className="pt-4"><SheetsTab clubId={clubId} staff={staff} /></TabsContent>
       {!staff && <TabsContent value="mine" className="pt-4"><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}
       {staff && <TabsContent value="students" className="pt-4"><StudentsTab clubId={clubId} isOwner={c.role === "owner"} /></TabsContent>}
       {staff && <TabsContent value="assignments" className="space-y-4 pt-4"><AssignForm clubId={clubId} students={students.data ?? []} /><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}

@@ -100,3 +100,13 @@ a.text-primary, button.text-primary { text-decoration-line: underline; text-deco
 a.text-primary:hover, button.text-primary:hover { text-decoration-color: hsl(var(--foreground)); }
 /* Red as text needs more contrast than red as a fill: #B91C1C on paper is 6.4:1 (DESIGN.md error-text). */
 .text-destructive { color: #B91C1C; }
+
+/* Public site (DESIGN.md "Public site"): the club pattern in paper on an ink band, and the one authored motion. */
+.hero-ink {
+  background-color: hsl(var(--foreground));
+  color: hsl(var(--background));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cg font-family='monospace' font-size='26' fill='%23F4F4F0' fill-opacity='.1'%3E%3Ctext x='20' y='44'%3E%CE%BB%3C/text%3E%3Ctext x='110' y='78'%3E%CE%A3%3C/text%3E%3Ctext x='44' y='146'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+@keyframes sticker-settle { from { transform: rotate(0deg) translateY(6px); } to { transform: rotate(-1.5deg) translateY(0); } }
+.sticker-settle { animation: sticker-settle 400ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .sticker-settle { animation: none; } }

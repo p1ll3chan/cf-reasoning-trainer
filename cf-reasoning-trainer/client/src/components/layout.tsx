@@ -1,19 +1,24 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { BrainCircuit, CalendarDays, ChartNoAxesCombined, LayoutDashboard, LogOut, Menu, Settings2, Users, X } from "lucide-react";
+import { BrainCircuit, CalendarDays, ChartNoAxesCombined, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Settings2, Users, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getJson, type Sharing } from "@/lib/clubs";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { navigation } from "@/lib/navigation";
+import { useCfProfile } from "@/lib/codeforces";
+import { rankOf } from "@/lib/player";
+import { BRAND } from "@shared/brand";
 
-const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, progress: ChartNoAxesCombined, settings: Settings2 };
+const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, sheets: FileSpreadsheet, progress: ChartNoAxesCombined, settings: Settings2 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logoutMutation } = useAuth();
   // The account label must always be true (D21): once a student is in a club, mentors see their data.
   const sharing = useQuery({ queryKey: ["/api/clubs/sharing"], queryFn: ({ signal }) => getJson<Sharing>("/api/clubs/sharing", signal), enabled: !!user });
   const shared = sharing.data?.sharesData ? sharing.data.sharedWithMentors : 0;
+  const cf = useCfProfile(user!.id);
+  const rank = rankOf(cf.data?.rating);
   const [location] = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
@@ -28,7 +33,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return <div className="min-h-screen bg-background text-foreground md:flex">
     <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b-[3px] border-foreground bg-card px-4 md:hidden">
       <Link href="/dashboard" className="bg-foreground px-2.5 py-1 font-display text-sm font-extrabold uppercase text-background" aria-label="CF Reasoning Trainer dashboard">
-        CF Reasoning Trainer
+        {BRAND.name}
       </Link>
       <Button variant="ghost" size="icon" aria-label={isMobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={isMobileOpen} aria-controls="primary-navigation" onClick={() => setIsMobileOpen(open => !open)}>
         {isMobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
@@ -38,8 +43,10 @@ export default function Layout({ children }: { children: ReactNode }) {
     {isMobileOpen && <button type="button" className="fixed inset-0 top-16 z-30 bg-foreground/30 md:hidden" aria-label="Close navigation" onClick={() => setIsMobileOpen(false)} />}
     <aside id="primary-navigation" className={`fixed inset-y-0 top-16 left-0 z-40 flex w-72 flex-col border-r-[3px] border-foreground bg-card px-4 py-6 transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 md:visible ${isMobileOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`} aria-label="Primary navigation">
       <div className="mb-8 hidden space-y-2 md:block">
-        <Link href="/dashboard" className="inline-block bg-foreground px-3 py-1.5 font-display text-lg font-extrabold uppercase leading-none text-background shadow-[4px_4px_0_hsl(var(--primary))]">CF Reasoning<br />Trainer</Link>
-        <p className="club-sub">practice and club training</p>
+        <Link href="/" className="inline-block bg-foreground px-3 py-1.5 font-display text-lg font-extrabold uppercase leading-none text-background shadow-[4px_4px_0_hsl(var(--primary))]">{BRAND.name}</Link>
+        {cf.data ? <p className="pt-2"><span className="block text-lg font-extrabold" style={{ color: rank.color }}>{cf.data.handle}</span>
+          <span className="font-mono text-xs text-muted-foreground">{rank.name}{cf.data.rating !== null ? ` · ${cf.data.rating}` : ""}</span></p>
+          : <p className="club-sub">practice and club training</p>}
       </div>
       <nav className="flex flex-1 flex-col gap-2" aria-label="Training areas">
         {navigation.map(item => {
