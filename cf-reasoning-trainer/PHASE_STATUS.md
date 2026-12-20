@@ -395,3 +395,23 @@ Not committed. Migration 0017 (additive: cf_statements, cf_images, coach_request
   - TLE CP-31 (its list is only served to signed-in users);
   - AtCoder NoviSteps workbooks (redirects to /login).
 - Checks: tsc clean; 214/214 tests; verify:files clean (307 files); build OK. Browser-checked at desktop and 375 px on a throwaway server with fixture statements seeded into its disposable DB.
+
+## C5 (first slice) — Mentor home and collapsible sidebar (2026-12-20)
+
+Not committed. No migration.
+
+- **Mentor home.** Owners and mentors get a "club today" panel at the top of the dashboard, from `GET /api/clubs/:clubId/overview?tz=`. It is staff only (`seeStudents`), uses the viewer's time zone, and refreshes every 5 minutes.
+  - **Totals:** practised today, problems solved today, idle 3+ days, overdue assignments, requests waiting.
+  - **"Needs a look today":** no practice for 3+ days, overdue work, rating down 40+ in 30 days, waiting requests, no handle.
+  - **Per-student row:** today's activity, last 7 days, rating with 30-day change, assignments, last active.
+  - A mentor without a Codeforces handle no longer sees the "connect your handle" prompt first.
+- **Privacy.** The panel uses only what the sharing page lists as shared with mentors:
+  - Codeforces submissions and rating;
+  - club assignments;
+  - coach requests;
+  - ticks on sheets shared with that club.
+
+  It never reads the private practice streak (D41/R22, which counts personal sheets) or the daily plan (R7). A test proves a personal-sheet tick does not count and that no streak or plan fields are returned.
+- **Sidebar.** On desktop, a ☰ button folds the sidebar into an icon rail. The choice is remembered per browser; phones are unaffected.
+- **Checks:** 219/219 tests (5 new); tsc clean. Browser-checked with a demo club (1 mentor, 5 students, seeded history on real catalog problems) at desktop and 375 px.
+- **Still open from C5:** per-student skill tags and sheet progress views, which need the R7 consent decision first.

@@ -204,6 +204,64 @@ export function createClubService(pool: Pool) {
     return { student, ratingHistory: history, recentSubmissions: recent };
   }
 
+  // ---- C5 mentor home: the club today --------------------------------------------------------
+  // Built only from what the sharing page lists as shared with mentors: Codeforces rating, rating history and
+  // submissions, club assignments, and progress on sheets shared with this club. The private practice streak
+  // (D41/R22: it counts personal sheets) and the daily plan (R7) are never read here. Days follow the viewer's zone.
+  async function overview(m: Membership, timeZone: string) {
+    const { rows: [{ today }] } = await pool.query<{ today: string }>("select to_char((now() at time zone $1)::date,'YYYY-MM-DD') as today", [timeZone]);
+    const { rows: students } = await pool.query<{ userId: number; username: string; name: string; handle: string | null; rating: number | null;
+      profileId: number | null; open: number; overdue: number }>(`select u.id as "userId",u.username,u.name,p.handle,p.rating,p.id as "profileId",
+      count(a.id) filter (where not ${doneSql("a")})::int as open,
+      count(a.id) filter (where not ${doneSql("a")} and a.due_on < (now() at time zone $2)::date)::int as overdue
+      from club_memberships cm join users u on u.id=cm.user_id left join user_cf_profiles p on p.user_id=u.id and p.active
+      left join club_assignments a on a.club_id=cm.club_id and a.student_id=u.id
+      where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,p.handle,p.rating,p.id order by u.name,u.id`, [m.clubId, timeZone]);
+    const ids = students.map(s => s.userId), profiles = students.map(s => s.profileId).filter((x): x is number => x !== null);
+    // Codeforces days (last 60) with submissions and first accepted problems per day.
+    const { rows: cfDays } = await pool.query<{ profileId: number; day: string; submissions: number; solved: number }>(
+      `select s.profile_id as "profileId",to_char((s.created_at at time zone $2)::date,'YYYY-MM-DD') as day,count(*)::int as submissions,
+         count(distinct s.problem_key) filter (where s.verdict='OK')::int as solved
+       from user_cf_submissions s where s.profile_id=any($1::int[]) and s.created_at >= now()-interval '61 days' group by 1,2`, [profiles, timeZone]);
+    // Ticks on sheets shared with this club whose sharer is still staff here (same rule as club sheets).
+    const { rows: sheetDays } = await pool.query<{ userId: number; day: string; ticks: number }>(
+      `select c.user_id as "userId",to_char((c.checked_at at time zone $3)::date,'YYYY-MM-DD') as day,count(*)::int as ticks
+       from sheet_item_checks c join sheet_items i on i.id=c.item_id join sheets sh on sh.id=i.sheet_id
+       join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
+       where sh.club_id=$1 and c.user_id=any($2::int[]) and c.checked_at >= now()-interval '61 days' group by 1,2`, [m.clubId, ids, timeZone]);
+    const { rows: ratingRows } = await pool.query<{ profileId: number; old: number | null; latest: number | null }>(
+      `select profile_id as "profileId",
+         (array_agg(old_rating order by rating_update_at) filter (where rating_update_at >= now()-interval '30 days'))[1] as old,
+         (array_agg(new_rating order by rating_update_at desc))[1] as latest
+       from user_cf_rating_changes where profile_id=any($1::int[]) group by 1`, [profiles]);
+    const { rows: waiting } = await pool.query<{ userId: number; n: number }>(`select student_id as "userId",count(*)::int as n from coach_requests
+      where club_id=$1 and reply is null and student_id=any($2::int[]) group by 1`, [m.clubId, ids]);
+    const dayAdd = (day: string, n: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const rows = students.map(s => {
+      const active = new Map<string, { submissions: number; solved: number; ticks: number }>();
+      const at = (day: string) => active.get(day) ?? active.set(day, { submissions: 0, solved: 0, ticks: 0 }).get(day)!;
+      for (const d of cfDays.filter(d => d.profileId === s.profileId)) Object.assign(at(d.day), { submissions: d.submissions, solved: d.solved });
+      for (const d of sheetDays.filter(d => d.userId === s.userId)) at(d.day).ticks = d.ticks;
+      const t = active.get(today) ?? { submissions: 0, solved: 0, ticks: 0 };
+      const last7 = Array.from({ length: 7 }, (_, i) => dayAdd(today, i - 6)).map(day => ({ day, active: active.has(day) }));
+      const lastActive = [...active.keys()].sort().at(-1) ?? null;
+      const idleDays = lastActive ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lastActive}T00:00:00Z`)) / 86_400_000) : null;
+      const r = ratingRows.find(x => x.profileId === s.profileId);
+      const { profileId: _hidden, ...rest } = s;
+      return { ...rest, today: t, last7, activeDays7: last7.filter(d => d.active).length, lastActive, idleDays,
+        ratingChange30: r && r.old !== null && r.latest !== null ? r.latest - r.old : null,
+        waitingRequests: waiting.find(w => w.userId === s.userId)?.n ?? 0 };
+    });
+    return { timeZone, today, students: rows, totals: {
+      students: rows.length,
+      practisedToday: rows.filter(r => r.today.submissions + r.today.ticks > 0).length,
+      solvedToday: rows.reduce((n, r) => n + r.today.solved, 0),
+      idle3: rows.filter(r => r.idleDays === null || r.idleDays >= 3).length,
+      overdue: rows.reduce((n, r) => n + r.overdue, 0),
+      waitingRequests: rows.reduce((n, r) => n + r.waitingRequests, 0),
+    } };
+  }
+
   // ---- assignments and comments (D17, D30, D32) -----------------------------------------
   async function lookupProblem(m: Membership, query: string) {
     if (!allows(m.role, "assign")) throw new HttpError(403, "Your role in this club can't do that");
@@ -290,6 +348,6 @@ export function createClubService(pool: Pool) {
 
   return { requireMembership: (clubId: number, userId: number, action?: Parameters<typeof requireMembership>[3]) => requireMembership(pool, clubId, userId, action),
     myClubs, createClub, clubDetail, deleteClub, members, changeRole, removeMember, leave,
-    listInvites, createInvite, revokeInvite, previewJoin, join, students, studentSummary,
+    listInvites, createInvite, revokeInvite, previewJoin, join, students, studentSummary, overview,
     lookupProblem, assign, assignments, setDone, comments, addComment, sharing };
 }

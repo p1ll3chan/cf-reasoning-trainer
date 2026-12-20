@@ -1,3 +1,4 @@
+import { MentorHome } from "@/components/mentor-home";
 import { PixelQuotes } from "@/components/pixel-quotes";
 import { useCoachNotifications } from "@/components/coach-requests";
 // The focused dashboard (U1 D48, D51, state matrix, D58): where you stand, one next action, then why.
@@ -90,11 +91,14 @@ export default function Dashboard() {
   const sheets = useQuery({ queryKey: ["/api/sheets"], queryFn: ({ signal }) => getJson<SheetSummary[]>("/api/sheets", signal) });
   const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
   const studentClub = clubs.data?.find(c => c.role === "student");
+  const staffClubs = clubs.data?.filter(c => c.role === "owner" || c.role === "mentor") ?? [];
   const clubWork = useQuery({ queryKey: [`/api/clubs/${studentClub?.id}/assignments`], enabled: !!studentClub,
     queryFn: ({ signal }) => getJson<{ assignments: Assignment[] }>(`/api/clubs/${studentClub!.id}/assignments`, signal) });
 
   const p = profile.data, o = training.data, goal = o?.goal ?? null;
   const handle = p?.handle ?? null;
+  // C5: a mentor who doesn't practise on Codeforces gets their club first, not a "connect your handle" wall.
+  const mentorOnly = staffClubs.length > 0 && !profile.isLoading && !p;
   const rating = p?.rating ?? null;
   const rank = rankOf(rating);
   const weakest = skill.data?.weakest ?? [];
@@ -111,7 +115,7 @@ export default function Dashboard() {
         <div className="min-w-0 flex-1 space-y-3">
           <h1 className="page-title max-w-full">Welcome, <span className="normal-case">{handle ?? user!.name}</span></h1>
           {profile.isLoading ? <Skeleton className="h-5 w-64" />
-            : <p className="club-sub">{p ? subline : "connect your codeforces handle to start"}
+            : <p className="club-sub">{p ? subline : mentorOnly ? "here's how your club is doing today" : "connect your codeforces handle to start"}
               {p && <span className="ml-2 font-bold" style={{ color: rank.color }}>{rank.name}</span>}</p>}
           {p && !p.historyComplete && <span className="inline-block border-2 border-foreground bg-highlight px-2 py-0.5 font-mono text-[11px] font-bold uppercase">partial history</span>}
           {p?.lastError && <p className="text-sm text-destructive">Numbers may be out of date: the last sync didn't finish.</p>}
@@ -120,13 +124,14 @@ export default function Dashboard() {
         </div>
         <div className="w-full xl:w-auto xl:max-w-xs">
           {profile.isLoading || training.isLoading ? <Skeleton className="h-14 w-60" />
-            : action.kind === "connect" ? <ConnectHandle /> : action.kind === "rest"
+            : action.kind === "connect" ? (mentorOnly ? <details className="text-sm"><summary className="cursor-pointer font-semibold">Practising too? Connect your handle</summary><div className="pt-3"><ConnectHandle /></div></details> : <ConnectHandle />) : action.kind === "rest"
               ? <div className="border-[3px] border-foreground bg-background px-5 py-3"><p className="font-display text-xl font-extrabold uppercase">{action.label}</p><p className="font-mono text-xs">{action.detail}</p></div>
               : <ActionButton action={action} profile={p} />}
         </div>
       </div>
     </section>
 
+    {staffClubs.length > 0 && <MentorHome clubs={staffClubs} />}
     <PixelQuotes />
     <CoachUpdates />
 
@@ -180,9 +185,9 @@ export default function Dashboard() {
             : <p className="text-sm text-muted-foreground">No open club assignments. <Link href={`/clubs/${studentClub.id}`} className="text-primary">Open club</Link></p>; })()}
       </Block>}
       {(() => { const top = sheets.data?.filter(s => s.done < s.total).sort((a, b) => b.done / b.total - a.done / a.total)[0];
-        return top ? <Block title="Keep going"><div className="space-y-2"><Link href={`/sheets/${top.id}`} className="font-semibold text-primary">{top.title}</Link>
+        return top && !(mentorOnly && top.done === 0) ? <Block title="Keep going"><div className="space-y-2"><Link href={`/sheets/${top.id}`} className="font-semibold text-primary">{top.title}</Link>
           <ProgressBar done={top.done} total={top.total} label={top.title} /></div></Block>
-          : !studentClub ? <Block title="Next steps"><p className="text-sm">Bring your practice together: <Link href="/sheets" className="text-primary">upload a problem sheet</Link> or <Link href="/clubs" className="text-primary">join your club</Link>.</p></Block> : null; })()}
+          : !studentClub && !mentorOnly ? <Block title="Next steps"><p className="text-sm">Bring your practice together: <Link href="/sheets" className="text-primary">upload a problem sheet</Link> or <Link href="/clubs" className="text-primary">join your club</Link>.</p></Block> : null; })()}
     </div>
   </div>;
 }
