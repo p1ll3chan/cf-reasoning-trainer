@@ -216,8 +216,9 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
         const fitted = await studentSkill(profile, submissions, all, options.priors!);
         ranker = stretchRanker(fitted.state, options.priors!, fitted.rating, goal.targetRating);
       }
+      const { rows: [focusRow] } = await pool.query<{ focus_tags: string[] }>("select focus_tags from training_goals where user_id=$1", [userId]);
       const recommendation = recommendDay({ goal, day: today, override, currentRating: profile.rating,
-        candidates, history: all.map(past), cfSolved, cfAttempted, ranker });
+        candidates, history: all.map(past), cfSolved, cfAttempted, ranker, focusTags: focusRow?.focus_tags ?? [] });
       await db.transaction(async tx => {
         await tx.insert(trainingDays).values({ userId, day: today, capacityMinutes: recommendation.capacityMinutes,
           band: recommendation.currentBand, generatedAt: now() }).onConflictDoUpdate({ target: [trainingDays.userId, trainingDays.day],

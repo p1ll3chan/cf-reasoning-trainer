@@ -24,7 +24,7 @@ export async function startServer() {
     }
     app.use(errorHandler);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(config.PORT, config.HOST, resolve); });
-    console.log(`CF Reasoning Trainer listening on ${config.HOST}:${config.PORT}`);
+    console.log(`Let's GO CPTeam listening on ${config.HOST}:${config.PORT}`);
     let closing = false;
     return async () => {
       if (closing) return;

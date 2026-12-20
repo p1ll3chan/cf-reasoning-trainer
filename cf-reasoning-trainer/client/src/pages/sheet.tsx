@@ -13,6 +13,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { getJson, refreshClubs, send, type MyClub } from "@/lib/clubs";
 import { refreshSheets, type SheetDetail, type SheetItem } from "@/lib/sheets";
 import { ProgressBar } from "@/pages/sheets";
+import { Cover } from "@/components/sheet-look";
+import { Donut } from "@/components/charts";
 import { SHEET_LIMITS } from "@shared/sheets";
 
 function ItemRow({ sheetId, item }: { sheetId: number; item: SheetItem }) {
@@ -30,6 +32,8 @@ function ItemRow({ sheetId, item }: { sheetId: number; item: SheetItem }) {
         {item.rating && <span className="font-mono text-sm">{item.rating}</span>}
         {!item.codeforces && <Badge variant="outline">tick off yourself</Badge>}
         {auto && <Badge variant="success">solved on CF</Badge>}
+        {item.codeforces && (() => { const m = /codeforces\.com\/(?:problemset\/problem|contest)\/(\d+)(?:\/problem)?\/([A-Za-z][0-9]?)/.exec(item.url);
+          return m ? <Link href={`/practice/${encodeURIComponent(`c:${m[1]}:${m[2].toUpperCase()}`)}`} className="font-mono text-xs underline">workspace</Link> : null; })()}
       </div>
       {item.tags.length > 0 && <p className="font-mono text-xs text-muted-foreground">{item.tags.join(" · ")}</p>}
       {item.note && <p className="text-sm text-muted-foreground">{item.note}</p>}
@@ -78,10 +82,18 @@ export default function SheetPage() {
   if (sheet.isError || !sheet.data) return <div className="space-y-3"><p role="alert">This sheet isn't available. It may be private, deleted, or no longer shared with your club.</p><Link href="/sheets" className="text-primary">Back to sheets</Link></div>;
   const s = sheet.data; const done = s.items.filter(i => i.done).length;
   return <div className="space-y-8">
-    <header className="space-y-4"><p className="text-sm"><Link href="/sheets" className="text-primary">Sheets</Link></p>
-      <h1 className="page-title">{s.title}</h1>
-      <p className="club-sub">{s.items.length} problems · {s.clubName ? `shared with ${s.clubName}` : "private"}{s.mine ? "" : ` · by ${s.ownerName}`}</p>
-      <div className="max-w-md"><ProgressBar done={done} total={s.items.length} label="Your progress" /></div></header>
+    <header className="overflow-hidden border-[3px] border-foreground bg-card shadow-hard-lg">
+      <Cover look={{ color: s.color ?? "paper", wallpaper: s.wallpaper ?? "none", sticker: s.sticker ?? "" }} className="px-5 pb-6 pt-4">
+        <p className="text-sm"><Link href="/sheets" className="font-mono text-xs uppercase underline">Back to sheets</Link></p>
+        <h1 className="page-title mt-3 max-w-[80%]">{s.title}</h1>
+      </Cover>
+      <div className="flex flex-wrap items-center gap-5 p-5">
+        <Donut size={96} parts={[{ label: "done", value: done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.items.length - done), color: "hsl(var(--card))" }]}
+          label={`Your progress: ${done} of ${s.items.length} done`} center={<span className="font-mono text-lg font-bold">{s.items.length ? Math.round((done / s.items.length) * 100) : 0}%</span>} />
+        <div className="min-w-0 flex-1 space-y-2"><p className="club-sub">{s.items.length} problems · {s.clubName ? `shared with ${s.clubName}` : "private"}{s.mine ? "" : ` · by ${s.ownerName}`}</p>
+          <div className="max-w-md"><ProgressBar done={done} total={s.items.length} label="Your progress" /></div>
+          {s.sourceName && <p className="truncate font-mono text-[11px] text-muted-foreground">from {s.sourceName}</p>}</div>
+      </div></header>
     <div className={s.mine ? "grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start" : "max-w-4xl"}>
       <ol className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{s.items.map(item => <ItemRow key={item.id} sheetId={s.id} item={item} />)}</ol>
       {s.mine && <OwnerTools sheet={s} />}

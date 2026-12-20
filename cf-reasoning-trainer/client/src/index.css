@@ -110,3 +110,42 @@ a.text-primary:hover, button.text-primary:hover { text-decoration-color: hsl(var
 @keyframes sticker-settle { from { transform: rotate(0deg) translateY(6px); } to { transform: rotate(-1.5deg) translateY(0); } }
 .sticker-settle { animation: sticker-settle 400ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .sticker-settle { animation: none; } }
+
+/* U6/U7 wallpapers, shared by sheet covers and the app background. Ink at low opacity, never behind body text at full strength. */
+.wp-grid { background-image: linear-gradient(rgba(17,17,17,.10) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(17,17,17,.10) 1.5px, transparent 1.5px); background-size: 22px 22px; }
+.wp-dots { background-image: radial-gradient(rgba(17,17,17,.20) 1.6px, transparent 1.8px); background-size: 16px 16px; }
+.wp-stripes { background-image: repeating-linear-gradient(135deg, rgba(17,17,17,.09) 0 10px, transparent 10px 22px); }
+.wp-waves { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20'%3E%3Cpath d='M0 10 Q12 0 24 10 T48 10' fill='none' stroke='%23111' stroke-opacity='.16' stroke-width='2'/%3E%3C/svg%3E"); background-size: 48px 20px; }
+.wp-lambda { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='%23111' fill-opacity='.12' font-family='monospace' font-size='18' font-weight='700'%3E%3Ctext x='6' y='22'%3E%CE%BB%3C/text%3E%3Ctext x='40' y='40'%3E%CE%A3%3C/text%3E%3Ctext x='10' y='62'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E"); background-size: 72px 72px; }
+
+/* S1 Codeforces statements, inside the signed-in workspace only. */
+.cf-statement { font-size: 0.95rem; line-height: 1.65; overflow-wrap: anywhere; }
+.cf-statement p { margin: 0 0 0.75em; }
+.cf-statement ul, .cf-statement ol { margin: 0 0 0.75em 1.4em; }
+.cf-statement ul { list-style: disc; } .cf-statement ol { list-style: decimal; }
+.cf-statement .tex-font-style-it, .cf-statement .tex-font-style-sl { font-style: italic; }
+.cf-statement .tex-font-style-bf { font-weight: 700; }
+.cf-statement .tex-font-style-tt, .cf-statement tt, .cf-statement code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.9em; }
+.cf-statement .tex-font-size-small, .cf-statement .statement-footnote { font-size: 0.85em; }
+.cf-statement .statement-footnote { border-top: 2px dashed hsl(var(--foreground) / 0.3); margin-top: 1em; padding-top: 0.5em; }
+.cf-statement img { max-width: 100%; height: auto; display: inline-block; border: 2px solid hsl(var(--foreground)); background: #fff; }
+.cf-statement center { display: block; text-align: center; margin: 0.75em 0; }
+.cf-statement table { border-collapse: collapse; margin: 0.75em 0; }
+.cf-statement td, .cf-statement th { border: 2px solid hsl(var(--foreground)); padding: 0.2em 0.5em; }
+.cf-statement pre { white-space: pre; overflow-x: auto; background: hsl(var(--background)); border: 2px solid hsl(var(--foreground)); padding: 0.4em; }
+.cf-statement .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
+
+/* S3 pixel banner: stepped (frame-by-frame) motion so it reads as pixel animation, not tweening. */
+@keyframes pixel-hop { 0%, 60%, 100% { transform: translateY(0); } 70% { transform: translateY(-8px); } 80% { transform: translateY(-12px); } 90% { transform: translateY(-6px); } }
+@keyframes pixel-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes pixel-twinkle { 0%, 70%, 100% { opacity: 1; } 80% { opacity: 0.15; } }
+.pixel-hop { animation: pixel-hop 1.6s steps(1, end) infinite; transform-box: fill-box; }
+.pixel-hop > rect { transition: none; }
+.pixel-flame-a { animation: pixel-blink 0.5s steps(1, end) infinite; }
+.pixel-flame-b { animation: pixel-blink 0.5s steps(1, end) infinite reverse; }
+.pixel-star { animation: pixel-twinkle 2.4s steps(1, end) infinite; }
+.pixel-caret { animation: pixel-blink 1s steps(1, end) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pixel-hop, .pixel-star, .pixel-caret, .pixel-flame-a { animation: none; }
+  .pixel-flame-b { animation: none; opacity: 0; }
+}

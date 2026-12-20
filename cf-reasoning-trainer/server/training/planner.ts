@@ -5,6 +5,8 @@ const [LOW, HIGH] = TRAINING_RATING_RANGE;
 
 // verifiedAnalysis: a machine-verified (test-verified) analysis exists. It only
 // adds a labeled +15 to the score (CEO-16) and never reveals analysis content.
+/** Enough to beat recency and a small rating gap, not to pull a problem out of the band. */
+export const FOCUS_TAG_BONUS = 10;
 export type Candidate = { key: string; rating: number; name: string; url: string; contestStartAt: Date | null; solvedCount: number | null; verifiedAnalysis?: boolean; tags?: readonly string[] };
 export const VERIFIED_ANALYSIS_BONUS = 15;
 export type PastAssignment = { id: number; problemKey: string; day: string; rating: number; status: string; outcome: string | null;
@@ -77,6 +79,8 @@ export function recentlyAssignedKeys(history: Pick<PastAssignment, "day" | "prob
 export function recommendDay(input: {
   goal: GoalInput; day: string; override?: { minutes: number } | null; currentRating: number | null;
   candidates: Candidate[]; history: PastAssignment[]; cfSolved: Set<string>; cfAttempted: Set<string>; ranker?: Ranker;
+  /** U7: topics the student asked for; a matching problem gets FOCUS_TAG_BONUS in the rules ranking. */
+  focusTags?: readonly string[];
 }): { capacityMinutes: number; targetMinutes: number; currentBand: number; estimatedReadiness: number | null;
   assignments: Recommendation[]; deferredKeys: string[]; reason: string | null } {
   const { goal, day, candidates, history, cfSolved, cfAttempted } = input;
@@ -129,7 +133,8 @@ export function recommendDay(input: {
       const recency = ageDays <= 365 ? 12 : ageDays <= 730 ? 6 : 0;
       const preferredRating = purpose === "speed" ? lower : purpose === "growth" ? upper : currentBand + 30;
       const score = 30 - Math.abs(item.rating - preferredRating) / 5 + recency - (cfAttempted.has(item.key) ? purpose === "weakness" ? -4 : 12 : 0)
-        + (item.verifiedAnalysis ? VERIFIED_ANALYSIS_BONUS : 0);
+        + (item.verifiedAnalysis ? VERIFIED_ANALYSIS_BONUS : 0)
+        + (input.focusTags?.length && item.tags?.some(tag => input.focusTags!.includes(tag)) ? FOCUS_TAG_BONUS : 0);
       return { item, score };
     }).sort((a, b) => b.score - a.score || a.item.key.localeCompare(b.item.key));
     const item = ranked[0].item;

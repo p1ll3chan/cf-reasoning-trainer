@@ -1,3 +1,5 @@
+import { Bars, LineChart } from "@/components/charts";
+import { useAnalytics } from "@/lib/practice";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpenText, ChartNoAxesCombined } from "lucide-react";
@@ -15,6 +17,46 @@ import { useToast } from "@/hooks/use-toast";
 import { useCfProfile } from "@/lib/codeforces";
 import { Link } from "wouter";
 import { useTrainingOverview } from "@/lib/training";
+
+function ProgressCharts({ userId }: { userId: number }) {
+  const analytics = useAnalytics(userId);
+  const a = analytics.data;
+  if (analytics.isLoading) return <Skeleton className="h-72" />;
+  if (analytics.isError) return <p role="alert">Couldn't load your charts. <Button variant="outline" onClick={() => void analytics.refetch()}>Retry</Button></p>;
+  if (!a) return null;
+  const DAY = 86_400_000;
+  const points = a.history.map(h => ({ x: Date.parse(h.at) / DAY, y: h.rating, title: `${h.contest}: ${h.rating}` }));
+  const p = a.projection;
+  const projection = p && a.deadline ? { x: Date.parse(`${a.deadline}T00:00:00Z`) / DAY, expected: p.expected, low: p.low, high: p.high } : null;
+  const reach = p?.reachDays != null ? new Date(Date.now() + p.reachDays * DAY).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
+  return <section aria-label="Rating trend and projection" className="space-y-6">
+    <div className="grid gap-6 xl:grid-cols-3">
+      <div className="min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard xl:col-span-2">
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">Rating, target and projection</h2>
+        {points.length ? <LineChart points={points} target={a.target} projection={projection}
+          label={`Rating over ${points.length} contests, now ${a.rating ?? "unrated"}${a.target ? `, target ${a.target}` : ""}${p ? `, trend points to about ${p.expected} by the deadline` : ""}`} />
+          : <p className="text-sm text-muted-foreground">Your rating line starts after your first rated contest.</p>}
+        <p className="text-xs text-muted-foreground"><span className="mr-3 inline-flex items-center gap-1"><span className="h-0.5 w-5 bg-foreground" />your rating</span>
+          {a.target && <span className="mr-3 inline-flex items-center gap-1"><span className="h-0.5 w-5 border-t-2 border-dashed border-[#B91C1C]" />target</span>}
+          {projection && <span className="inline-flex items-center gap-1"><span className="h-3 w-5 bg-[#FBBF24]/60" />likely range if the trend holds</span>}</p>
+      </div>
+      <div className="min-w-0 space-y-3 border-[3px] border-foreground bg-highlight p-5 shadow-hard">
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wide">Where your trend points</h2>
+        {!a.target ? <p className="text-sm">Set a target in <Link href="/settings" className="font-semibold underline">Settings</Link> to see a projection.</p>
+          : !p ? <p className="text-sm">A projection needs at least two rated contests. Each contest you enter makes it sharper.</p>
+          : <><p className="font-mono text-5xl font-bold leading-none">{p.expected}</p>
+            <p className="text-sm">by {a.deadline} ({p.days} days), likely between <strong>{p.low}</strong> and <strong>{p.high}</strong>.</p>
+            <p className="text-sm font-semibold">{p.expected >= a.target ? `On this trend you reach ${a.target}.` : reach ? `At this pace you'd reach ${a.target} around ${reach}.` : `This trend is flat or falling; ${a.target} needs a change of pace.`}</p>
+            <p className="font-mono text-[11px] leading-relaxed">{p.basis}</p></>}
+      </div>
+    </div>
+    <div className="min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard">
+      <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">Last 30 days · {a.last30.solved} solved on {a.last30.activeDays} days</h2>
+      <Bars data={a.daily.map(d => ({ label: d.day.slice(8), value: d.solved, title: `${d.day}: ${d.solved} solved, ${d.tried} tried` }))} every={5}
+        label={`Problems solved per day over the last 30 days: ${a.last30.solved} in total`} color="#4ADE80" />
+    </div>
+  </section>;
+}
 
 export default function ProgressHistory() {
   const { user } = useAuth();
@@ -47,6 +89,7 @@ export default function ProgressHistory() {
     {profile.isLoading && <p role="status">Loading Codeforces history…</p>}
     {profile.isError && <p role="alert">Could not load Codeforces history. <Button variant="outline" onClick={() => void profile.refetch()}>Retry</Button></p>}
     {profile.data === null && <StateCard icon={<ChartNoAxesCombined className="h-5 w-5" />} title="No imported Codeforces history" description="Connect a public handle in Training Settings to import ratings, contests and submissions. Journal entries below are personal notes."><Link href="/settings" className="text-sm font-semibold text-primary hover:underline">Connect a handle</Link></StateCard>}
+    {profile.data && <ProgressCharts userId={user!.id} />}
     {profile.data && <section className="grid gap-4 lg:grid-cols-2"><Card><CardHeader><CardTitle>Rated contests</CardTitle><CardDescription>{profile.data.ratingHistory.length} official rating changes</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">{profile.data.ratingHistory.length === 0 && <p>No rated contest history is available.</p>}{profile.data.ratingHistory.slice(0, 15).map(item => <div key={item.contestId} className="border-b pb-2"><span className="font-medium">{item.contestName}</span><p className="text-muted-foreground">{new Date(item.updatedAt).toLocaleDateString()} · Rank {item.rank} · {item.oldRating} → {item.newRating}</p></div>)}</CardContent></Card><Card><CardHeader><CardTitle>Recent submissions</CardTitle><CardDescription>Public submission history, including repeated attempts and unsolved problems</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">{profile.data.recentSubmissions.length === 0 && <p>No public submissions were returned.</p>}{profile.data.recentSubmissions.map(item => <div key={item.id} className="border-b pb-2"><div className="font-medium">{item.problemUrl ? <a href={item.problemUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">{item.problemName}</a> : item.problemName}</div><p className="text-muted-foreground">{item.problemRating ?? "Unrated"} · {item.verdict ?? "Pending"} · {item.participantType} · {new Date(item.createdAt).toLocaleString()}</p></div>)}</CardContent></Card><Card className="lg:col-span-2"><CardHeader><CardTitle>Contest participation</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">{profile.data.contestParticipation.length === 0 && <p>No contest participation is available.</p>}{profile.data.contestParticipation.slice(0, 20).map(item => <p key={`${item.contestId}:${item.participantType}`}><span className="font-medium">{item.name ?? `Contest ${item.contestId}`}</span> · {item.participantType} · {item.submissions} submissions · {item.accepted} accepted{item.rated ? " · rated event" : ""}{item.firstAcceptedFromContestStartSeconds !== null ? ` · first acceptance ${Math.floor(item.firstAcceptedFromContestStartSeconds / 60)} min after contest start` : ""}</p>)}<p className="text-muted-foreground">Time from contest start is not exact problem thinking time. Acceptance does not prove independent solving.</p></CardContent></Card></section>}
     {profile.data && <Card><CardHeader><CardTitle>All submissions</CardTitle><CardDescription>Browse the stored public history in pages of 50, including ratings outside the training range.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">{submissionPage.isLoading && <p role="status">Loading submissions…</p>}{submissionPage.isError && <p role="alert">Could not load submissions. <Button variant="outline" onClick={() => void submissionPage.refetch()}>Retry</Button></p>}{submissionPage.data?.length === 0 && <p>No submissions on this page.</p>}{submissionPage.data?.map(item => <div key={item.id} className="border-b pb-2"><span className="font-medium">{item.problemName}</span><p className="text-muted-foreground">{item.problemRating ?? "Unrated"} · {item.verdict ?? "Pending"} · {item.participantType} · {new Date(item.createdAt).toLocaleString()}</p></div>)}<div className="flex gap-2"><Button variant="outline" disabled={previousPages.length === 0} onClick={() => { setSubmissionBefore(previousPages[previousPages.length - 1]); setPreviousPages(previousPages.slice(0, -1)); }}>Previous</Button><Button variant="outline" disabled={!submissionPage.data || submissionPage.data.length < 50} onClick={() => { setPreviousPages([...previousPages, submissionBefore]); setSubmissionBefore(submissionPage.data![submissionPage.data!.length - 1].id); }}>Next</Button></div></CardContent></Card>}
     {training.isLoading && <p role="status">Loading practice progress…</p>}

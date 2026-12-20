@@ -1,3 +1,6 @@
+import { practiceRouter, clubWorldRouter } from "../practice/controller";
+import type { PracticeService } from "../practice/service";
+import type { ClubWorld } from "../clubs/world";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import type { Passport } from "passport";
@@ -23,11 +26,16 @@ import type { createContactService } from "../services/contact.service";
 import { contactInput } from "../../shared/contact";
 import { asyncHandler, HttpError } from "../http";
 import { clubSheetsRouter, sheetsRouter } from "../sheets/controller";
+import { statementsRouter } from "../statements/controller";
+import { clubCoachRouter, coachRouter } from "../coach/controller";
+import type { CoachService } from "../coach/service";
+import type { StatementService } from "../statements/service";
 
 export function createRoutes(auth: AuthService, notes: NotesService, passport: InstanceType<typeof Passport>, config: Config,
   catalog: ReturnType<typeof createCatalogService>, profiles: ReturnType<typeof createProfileService>, training: ReturnType<typeof createTrainingService>,
   reasoning: ReturnType<typeof createReasoningService>, coverage: ReturnType<typeof createCoverageService>,
-  clubs: ReturnType<typeof createClubService>, sheets: ReturnType<typeof createSheetService>, contact: ReturnType<typeof createContactService>) {
+  clubs: ReturnType<typeof createClubService>, sheets: ReturnType<typeof createSheetService>, contact: ReturnType<typeof createContactService>,
+  practice: PracticeService, world: ClubWorld, statements: StatementService, coach: CoachService) {
   const router = Router();
   const authCtrl = authController(auth, passport, config);
   const notesCtrl = notesController(notes);
@@ -58,7 +66,12 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.use("/training", trainingRouter(training, createDebriefService(training.pool)));
   router.use("/reasoning", reasoningRouter(reasoning, coverage));
   router.use("/sheets", sheetsRouter(sheets));
+  router.use("/practice", practiceRouter(practice));
+  router.use("/", statementsRouter(statements));
   router.use("/clubs/:clubId/sheets", clubSheetsRouter(sheets));
+  router.use("/clubs/:clubId/world", clubWorldRouter(world, clubs.requireMembership));
+  router.use("/clubs/:clubId/coach-requests", clubCoachRouter(coach));
+  router.use("/coach", coachRouter(coach));
   router.use("/clubs", clubsRouter(clubs));
   router.use((_req, res) => { res.status(404).json({ message: "API route not found" }); });
   return router;

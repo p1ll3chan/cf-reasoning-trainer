@@ -347,3 +347,51 @@ Await user review and explicit authorization of the next scope. Do not start ano
 ### Next action
 U2 practice workspace (problem card, editor with sample-test runs, Markdown notes), after a /plan-eng-review.
 
+
+## Phases U2-U7 — Workspace, live analysis, club world, sheet gallery, focus and appearance (2026-12-20)
+
+Built from the user's 2026-12-19 feedback, all in one pass ("go strict to this plan"):
+
+- U2 Today's Training is a workspace: problem bar (tags, Read on Codeforces, Submit), C++ editor with autosave, sample tests run in the existing sandboxed runner, Markdown notes (write/preview, template), and a coach that shows verified hints or asks guiding questions one at a time. AI chat stays off until the coach spending budget is approved (D45). Also at /practice/:key, linked from sheets, Blitz and contests.
+- U3/U4 Reasoning Profile and Progress use live data: verdict donut, solved-by-difficulty bars, topic meters, rating line with target and a least-squares projection cone ("a trend, not a promise").
+- U5 Club world: dark club banner, chat (5 s polling), opt-in consistency leaderboard (active days, streak, topic spread; never rating; per club), Blitz 1v1 races between opted-in members (random untried problem, first Codeforces OK wins, decided after sync), club contests built from Codeforces problems by mentors/owners with ICPC standings, problems hidden before the start.
+- U6 Sheets gallery: per-sheet colour, wallpaper and sticker; completion donut; famous-sheet library (Blind 75, NeetCode 150, AtCoder Boot Camp for Beginners 300). Striver's SDE sheet is not included: no machine-readable list could be sourced.
+- U7 Settings: focus topics (planner bonus) and a focus-set builder (N unsolved problems in the chosen topics and rating range, as a sheet); appearance (accent colour, background wallpaper) applied app-wide for that user only.
+
+Migration 0016_u2_u7_workspace_world (additive) applied to the local DB. Tests 193/193 (tests/u2.test.ts, tests/u2-units.test.ts); browser-checked desktop and 375px. Not committed.
+
+## Phases S1-S4 — Statements, coach requests, rename and new sheets (2026-12-20)
+
+Not committed. Migration 0017 (additive: cf_statements, cf_images, coach_requests) is applied to the local DB.
+
+- **S1 Codeforces statements.** `server/statements/` has three parts:
+  - `parse.ts`, a pure parser;
+  - `service.ts`, which handles fetch, retry, caching and the image proxy;
+  - `controller.ts`, with `GET /api/problems/:contestId/:index` and `GET /api/cf-image?src=`, both behind sign-in.
+
+  On the client, `ProblemStatement` (DOMPurify, then mount, then KaTeX) sits in a resizable split with the editor on desktop and in tabs on phones. Non-truncated samples fill the runner.
+  - Selector map:
+    - problem root: `div.problemindexholder[problemindex]`, falling back to `.problem-statement`;
+    - legend: the first unclassed child div;
+    - `:scope > .input-specification`, `:scope > .output-specification`, `:scope > .note`;
+    - samples: `.sample-test .input pre` and `.sample-test .output pre`, with `test-example-line` divs joined by `\n`, `<br>` turned into `\n`, CRLF normalised, and one leading and one trailing newline stripped.
+  - Math: `$$$$$$` (display) is matched before `$$$` (inline). Older `<i>` markup gets no math pass.
+  - Fetching: contest page first (warms every problem in the contest), then the problemset page. Requests go through the shared Postgres request gate (2.2 s apart), with 3 tries, backoff and jitter, and a 10 s timeout.
+  - Caching: statements are stored permanently. NOT_FOUND is cached for 10 minutes; blocks and network errors are never cached.
+  - Error codes: OK, NOT_FOUND 404, BLOCKED 503, UPSTREAM_TIMEOUT 504, UPSTREAM_ERROR 502, PARSE_FAILED 502.
+  - **Live retrieval from Node on this machine returns BLOCKED.** Cloudflare answers 403 with `cf-mitigated: challenge` (seen 2026-12-20, logged as `cf_statement_blocked` with cfRay). There is no headless browser, proxy or fingerprinting, so nothing evades it. Parsing and rendering are verified on saved fixtures only.
+- **S2 coach requests.** The per-problem nudge coach is removed. A student sends a suggestion or request to their club's coaches (up to 10 open per club, 15 per hour). Coaches see a weekly digest: requests from weeks that have ended, with weeks closing Monday 00:00 UTC. Coaches can reply early. Students see replies in the workspace "Ask your coach" pane and on the club "Ask coach" tab.
+  - Notifications: a nav badge on Clubs and a dashboard line.
+  - Privacy: requests from former members are hidden, and only owners and mentors can read the inbox.
+  - No AI.
+- **S3 rename.** The product is now "Let's GO CPTeam" (`shared/brand.ts`). The dashboard has a pixel-art banner (SVG plus stepped CSS animation; holds still under reduced motion) with rotating power quotes.
+- **S4 sheets.** These come from public data and are stored in `shared/sheet-data/`:
+  - Striver A2Z (414, Codolio);
+  - Striver SDE (117, LeetCode list);
+  - AtCoder Typical 90 (90);
+  - AOJ PCK preliminaries (252) and finals (314), as "The Unknown Sheet".
+
+  Not added:
+  - TLE CP-31 (its list is only served to signed-in users);
+  - AtCoder NoviSteps workbooks (redirects to /login).
+- Checks: tsc clean; 214/214 tests; verify:files clean (307 files); build OK. Browser-checked at desktop and 375 px on a throwaway server with fixture statements seeded into its disposable DB.

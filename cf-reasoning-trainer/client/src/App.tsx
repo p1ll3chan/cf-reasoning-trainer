@@ -18,6 +18,7 @@ import ClubPage from "@/pages/club";
 import SheetsPage from "@/pages/sheets";
 import SheetPage from "@/pages/sheet";
 import LandingPage from "@/pages/landing";
+import PracticePage from "@/pages/practice";
 import WelcomePage from "@/pages/welcome";
 import { AboutPage, ContactPage, PrivacyPage, TermsPage } from "@/pages/site-pages";
 import NotFound from "@/pages/not-found";
@@ -57,6 +58,7 @@ export default function App() {
       <Route path="/clubs/sharing"><ProtectedArea><SharingPage /></ProtectedArea></Route>
       <Route path="/clubs/:id"><ProtectedArea><ClubPage /></ProtectedArea></Route>
       <Route path="/sheets/:id"><ProtectedArea><SheetPage /></ProtectedArea></Route>
+      <Route path="/practice/:key">{params => <ProtectedArea><PracticePage params={params as { key: string }} /></ProtectedArea>}</Route>
       {navigation.map(item => {
         const Page = pages[item.href];
         return <Route key={item.href} path={item.href}><ProtectedArea><Page /></ProtectedArea></Route>;

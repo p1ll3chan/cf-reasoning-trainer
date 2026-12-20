@@ -2,10 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { SheetRowInput } from "@shared/sheets";
 import { csvToRows, workbookToRows } from "@shared/sheet-parse";
 
-export type SheetSummary = { id: number; title: string; clubId: number | null; clubName: string | null; mine: boolean; ownerName: string; createdAt: string; total: number; done: number };
+export type SheetSummary = { id: number; title: string; color: string; wallpaper: string; sticker: string; sourceName: string; clubId: number | null; clubName: string | null; mine: boolean; ownerName: string; createdAt: string; total: number; done: number };
 export type SheetItem = { id: number; position: number; url: string; title: string; note: string | null; codeforces: boolean; rating: number | null;
   problemName: string | null; tags: string[]; checked: boolean; done: boolean };
-export type SheetDetail = { id: number; title: string; sourceName: string; clubId: number | null; clubName: string | null; ownerName: string; mine: boolean; items: SheetItem[] };
+export type SheetDetail = { id: number; title: string; sourceName: string; color?: string; wallpaper?: string; sticker?: string; clubId: number | null; clubName: string | null; ownerName: string; mine: boolean; items: SheetItem[] };
 export type ClubSheet = { id: number; title: string; ownerName: string; total: number; done: number };
 export type SheetProgress = { sheet: { id: number; title: string }; students: Array<{ userId: number; username: string; name: string; total: number; done: number }> };
 export type Consistency = { timeZone: string; timeZoneFromGoal: boolean; today: string; lastSyncedAt: string | null; streak: number; practiceDays: number;
@@ -27,3 +27,4 @@ export async function readSheetFile(file: File): Promise<SheetRowInput[]> {
 }
 
 export function sheetTitleFromFile(name: string) { return name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 120) || "Problem sheet"; }
+export type SheetTemplateSummary = { id: string; title: string; by: string; sourceUrl: string; description: string; color: string; wallpaper: string; sticker: string; count: number };

@@ -7,6 +7,8 @@ import { requireAuth } from "../middlewares/security";
 import type { createSheetService } from "./service";
 import { createSheetInput, renameSheetInput, shareSheetInput } from "../../shared/sheets";
 import { timeZone } from "../../shared/training";
+import { sheetStyleInput } from "../../shared/practice";
+import { SHEET_TEMPLATES, sheetTemplate } from "../../shared/sheet-templates";
 
 const id = z.coerce.number().int().positive();
 function input<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
@@ -29,6 +31,19 @@ export function sheetsRouter(sheets: ReturnType<typeof createSheetService>) {
     res.json(await sheets.consistency(req.user!.id, zone.success ? zone.data : undefined));
   }));
   router.post("/", writeLimiter, asyncHandler(async (req, res) => { res.status(201).json(await sheets.create(req.user!.id, input(createSheetInput, req.body))); }));
+  // U6 default sheets: the library, and a copy of one into the caller's own sheets.
+  router.get("/templates", (_req, res) => { res.json(SHEET_TEMPLATES.map(({ rows, ...t }) => ({ ...t, count: rows.length }))); });
+  router.post("/templates/:templateId", writeLimiter, asyncHandler(async (req, res) => {
+    const template = sheetTemplate(String(req.params.templateId));
+    if (!template) throw new HttpError(404, "Sheet template not found");
+    const created = await sheets.create(req.user!.id, { title: template.title, sourceName: `${template.by} · ${template.sourceUrl}`.slice(0, 200),
+      rows: template.rows.map((r, i) => ({ row: i + 1, link: r.link, title: r.title, note: r.note })) });
+    await sheets.setStyle(created.id, req.user!.id, { color: template.color, wallpaper: template.wallpaper, sticker: template.sticker });
+    res.status(201).json(created);
+  }));
+  router.patch("/:sheetId/style", asyncHandler(async (req, res) => {
+    res.json(await sheets.setStyle(id.parse(req.params.sheetId), req.user!.id, input(sheetStyleInput, req.body)));
+  }));
   router.get("/:sheetId", asyncHandler(async (req, res) => { res.json(await sheets.detail(id.parse(req.params.sheetId), req.user!.id)); }));
   router.patch("/:sheetId", asyncHandler(async (req, res) => {
     res.json(await sheets.rename(id.parse(req.params.sheetId), req.user!.id, input(renameSheetInput, req.body).title));

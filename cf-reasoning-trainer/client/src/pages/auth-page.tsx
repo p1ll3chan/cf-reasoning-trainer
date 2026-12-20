@@ -1,3 +1,4 @@
+import { BRAND } from "@shared/brand";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -43,7 +44,7 @@ export default function AuthPage() {
       <div className="flex items-center justify-center p-8 bg-background">
         <div className="w-full max-w-md space-y-8">
           <div className="space-y-4">
-            <h1 className="page-title">CF Reasoning Trainer</h1>
+            <h1 className="page-title">{BRAND.name}</h1>
             <p className="club-sub">sign in to your club's practice space</p>
           </div>
 

@@ -12,7 +12,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getJson, minutesAgo, send } from "@/lib/clubs";
-import { readSheetFile, refreshSheets, sheetTitleFromFile, type Consistency, type SheetSummary, type UploadResult } from "@/lib/sheets";
+import { readSheetFile, refreshSheets, sheetTitleFromFile, type Consistency, type SheetSummary, type SheetTemplateSummary, type UploadResult } from "@/lib/sheets";
+import { Cover, StylePicker } from "@/components/sheet-look";
+import { Donut } from "@/components/charts";
 import { SHEET_LIMITS, type SheetRowInput } from "@shared/sheets";
 
 export function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
@@ -101,20 +103,54 @@ function ConsistencyCard() {
     </CardContent></Card>;
 }
 
+function SheetCard({ s }: { s: SheetSummary }) {
+  const [styling, setStyling] = useState(false);
+  const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
+  if (styling) return <li><StylePicker sheetId={s.id} look={s} onDone={() => setStyling(false)} /></li>;
+  return <li className="group flex flex-col border-[3px] border-foreground bg-card shadow-hard transition-transform hover:-translate-y-0.5">
+    <Link href={`/sheets/${s.id}`} className="flex flex-1 flex-col">
+      <Cover look={s} className="h-24" />
+      <div className="flex flex-1 items-center gap-3 p-3">
+        <Donut size={64} parts={[{ label: "done", value: s.done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.total - s.done), color: "hsl(var(--card))" }]}
+          label={`${s.title}: ${s.done} of ${s.total} done`} center={<span className="font-mono text-xs font-bold">{pct}%</span>} />
+        <span className="min-w-0 flex-1"><span className="block font-display text-lg font-extrabold uppercase leading-tight">{s.title}</span>
+          <span className="block font-mono text-[11px] text-muted-foreground">{s.done}/{s.total} done</span>
+          <span className="mt-1 flex flex-wrap gap-1">{s.clubName ? <Badge variant="outline">{s.clubName}</Badge> : <Badge variant="outline">Private</Badge>}{!s.mine && <span className="text-xs text-muted-foreground">by {s.ownerName}</span>}</span></span>
+      </div></Link>
+    {s.mine && <button type="button" onClick={() => setStyling(true)} className="border-t-2 border-foreground px-3 py-1.5 text-left font-mono text-[11px] font-bold uppercase hover:bg-highlight">Change look</button>}
+  </li>;
+}
+
+function Library({ owned }: { owned: string[] }) {
+  const client = useQueryClient(); const [, navigate] = useLocation();
+  const templates = useQuery({ queryKey: ["/api/sheets/templates"], staleTime: Infinity, queryFn: ({ signal }) => getJson<SheetTemplateSummary[]>("/api/sheets/templates", signal) });
+  const add = useMutation({ mutationFn: (id: string) => send<{ id: number }>("POST", `/api/sheets/templates/${id}`), onSuccess: async r => { await refreshSheets(client); navigate(`/sheets/${r.id}`); } });
+  return <section aria-labelledby="library" className="space-y-3">
+    <h2 id="library" className="text-2xl">Famous sheets</h2>
+    <p className="text-sm text-muted-foreground">Add a well-known list to your sheets. Links open on the original site; you tick them off as you go.</p>
+    {templates.isLoading ? <Skeleton className="h-40" /> : <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{templates.data?.map(t => {
+      const has = owned.includes(t.title);
+      return <li key={t.id} className="flex flex-col border-[3px] border-foreground bg-card shadow-hard">
+        <Cover look={t} className="h-20" />
+        <div className="flex flex-1 flex-col gap-2 p-3"><p className="font-display text-lg font-extrabold uppercase leading-tight">{t.title}</p>
+          <p className="text-sm">{t.description}</p>
+          <p className="font-mono text-[11px] text-muted-foreground">{t.count} problems · by <a href={t.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">{t.by}</a></p>
+          <Button size="sm" className="mt-auto" disabled={add.isPending || has} onClick={() => add.mutate(t.id)}>{has ? "In your sheets" : add.isPending && add.variables === t.id ? "Adding…" : "Add to my sheets"}</Button></div></li>; })}</ul>}
+    {add.isError && <p role="alert" className="text-sm text-destructive">{(add.error as Error).message}</p>}
+  </section>;
+}
+
 export default function SheetsPage() {
   const sheets = useQuery({ queryKey: ["/api/sheets"], queryFn: ({ signal }) => getJson<SheetSummary[]>("/api/sheets", signal) });
   const mine = sheets.data?.filter(s => s.mine) ?? [], shared = sheets.data?.filter(s => !s.mine) ?? [];
-  const list = (items: SheetSummary[]) => <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{items.map(s => <li key={s.id}>
-    <Link href={`/sheets/${s.id}`} className="grid gap-2 px-4 py-3 hover:bg-accent sm:grid-cols-[1fr_12rem] sm:items-center">
-      <span className="space-y-1"><span className="block font-semibold">{s.title}</span>
-        <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{s.clubName ? <Badge variant="outline">{s.clubName}</Badge> : <Badge variant="outline">Private</Badge>}{!s.mine && `by ${s.ownerName}`}</span></span>
-      <ProgressBar done={s.done} total={s.total} label={s.title} /></Link></li>)}</ul>;
+  const gallery = (items: SheetSummary[]) => <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{items.map(s => <SheetCard key={s.id} s={s} />)}</ul>;
   return <div className="space-y-10">
-    <PageHeading eyebrow="problem sheets" title="Sheets" description="Work through problem lists from your club or your own spreadsheets, and keep a daily habit." />
-    <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0"><UploadCard /><ConsistencyCard /></div>
+    <PageHeading eyebrow="problem sheets" title="Sheets" description="Your problem lists as a gallery. Give each one its own colour, wallpaper and sticker." />
     <section aria-labelledby="my-sheets" className="space-y-3"><h2 id="my-sheets" className="text-2xl">My sheets</h2>
-      {sheets.isLoading ? <Skeleton className="h-24" /> : sheets.isError ? <p role="alert">Couldn't load your sheets.</p>
-        : mine.length ? list(mine) : <StateCard icon={<FileSpreadsheet className="h-5 w-5" />} title="No sheets yet" description="Upload a spreadsheet of problem links to start one." />}</section>
-    {shared.length > 0 && <section aria-labelledby="club-sheets" className="space-y-3"><h2 id="club-sheets" className="text-2xl">From your clubs</h2>{list(shared)}</section>}
+      {sheets.isLoading ? <Skeleton className="h-40" /> : sheets.isError ? <p role="alert">Couldn't load your sheets.</p>
+        : mine.length ? gallery(mine) : <StateCard icon={<FileSpreadsheet className="h-5 w-5" />} title="No sheets yet" description="Add a famous sheet below, upload a spreadsheet, or build a focus set in Settings." />}</section>
+    {shared.length > 0 && <section aria-labelledby="club-sheets" className="space-y-3"><h2 id="club-sheets" className="text-2xl">From your clubs</h2>{gallery(shared)}</section>}
+    <Library owned={mine.map(s => s.title)} />
+    <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0"><UploadCard /><ConsistencyCard /></div>
   </div>;
 }

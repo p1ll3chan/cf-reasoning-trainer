@@ -12,6 +12,7 @@ import { useCfProfile } from "@/lib/codeforces";
 import { useTrainingOverview } from "@/lib/training";
 import { TRAINING_RATING_RANGE } from "@shared/ratings";
 import { goalInput, type GoalInput } from "@shared/training";
+import { AppearanceCard, FocusCard } from "@/components/settings-extra";
 
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function GoalEditor({ initial, userId, skillMode }: { initial: GoalInput | null; userId: number; skillMode: boolean }) {
@@ -79,5 +80,7 @@ export default function TrainingSettings() {
     {training.isLoading && <p role="status">Loading training settings…</p>}
     {training.isError && <p role="alert">Could not load training settings. <Button variant="outline" onClick={() => void training.refetch()}>Retry</Button></p>}
     {training.data && <GoalEditor initial={training.data.goal} userId={user!.id} skillMode={training.data.recommender === "skill"} />}
+    {training.data && <FocusCard hasGoal={!!training.data.goal} rating={training.data.profile?.currentRating ?? null} target={training.data.goal?.targetRating ?? null} />}
+    <AppearanceCard />
   </div>;
 }

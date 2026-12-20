@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { navigation } from "@/lib/navigation";
 import { useCfProfile } from "@/lib/codeforces";
 import { rankOf } from "@/lib/player";
+import { useApplyAppearance } from "@/lib/appearance";
 import { BRAND } from "@shared/brand";
+import { useCoachNotifications } from "@/components/coach-requests";
 
 const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, sheets: FileSpreadsheet, progress: ChartNoAxesCombined, settings: Settings2 };
 
@@ -18,6 +20,9 @@ export default function Layout({ children }: { children: ReactNode }) {
   const sharing = useQuery({ queryKey: ["/api/clubs/sharing"], queryFn: ({ signal }) => getJson<Sharing>("/api/clubs/sharing", signal), enabled: !!user });
   const shared = sharing.data?.sharesData ? sharing.data.sharedWithMentors : 0;
   const cf = useCfProfile(user!.id);
+  const wallpaper = useApplyAppearance();
+  const coachNotes = useCoachNotifications(!!user);
+  const clubBadge = (coachNotes.data?.coachDigest ?? 0) + (coachNotes.data?.newReplies ?? 0);
   const rank = rankOf(cf.data?.rating);
   const [location] = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -32,7 +37,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return <div className="min-h-screen bg-background text-foreground md:flex">
     <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b-[3px] border-foreground bg-card px-4 md:hidden">
-      <Link href="/dashboard" className="bg-foreground px-2.5 py-1 font-display text-sm font-extrabold uppercase text-background" aria-label="CF Reasoning Trainer dashboard">
+      <Link href="/dashboard" className="bg-foreground px-2.5 py-1 font-display text-sm font-extrabold uppercase text-background" aria-label={`${BRAND.name} dashboard`}>
         {BRAND.name}
       </Link>
       <Button variant="ghost" size="icon" aria-label={isMobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={isMobileOpen} aria-controls="primary-navigation" onClick={() => setIsMobileOpen(open => !open)}>
@@ -55,6 +60,8 @@ export default function Layout({ children }: { children: ReactNode }) {
           return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} onClick={() => setIsMobileOpen(false)}
             className={`flex min-h-11 items-center gap-3 border-2 border-foreground px-3 py-2 text-[13px] font-bold uppercase tracking-[0.03em] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring ${active ? "bg-primary shadow-hard" : "bg-card hover:bg-accent"}`}>
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span>{item.label}</span>
+            {item.icon === "clubs" && clubBadge > 0 && <span className="ml-auto border-2 border-foreground bg-primary px-1.5 font-mono text-[10px]"
+              aria-label={`${clubBadge} coach update${clubBadge === 1 ? "" : "s"}`}>{clubBadge}</span>}
           </Link>;
         })}
       </nav>
@@ -70,6 +77,6 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
     </aside>
 
-    <main id="main-content" className="min-w-0 flex-1"><div className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-10">{children}</div></main>
+    <main id="main-content" className={`min-w-0 flex-1 ${wallpaper}`}><div className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-10">{children}</div></main>
   </div>;
 }

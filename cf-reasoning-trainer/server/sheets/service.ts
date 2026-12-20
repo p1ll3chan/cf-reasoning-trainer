@@ -28,7 +28,7 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     finally { client.release(); }
   }
   async function visibleSheet(sheetId: number, userId: number) {
-    const { rows: [sheet] } = await pool.query(`select s.id,s.title,s.source_name as "sourceName",s.club_id as "clubId",s.owner_id as "ownerId",
+    const { rows: [sheet] } = await pool.query(`select s.id,s.title,s.source_name as "sourceName",s.club_id as "clubId",s.owner_id as "ownerId",s.color,s.wallpaper,s.sticker,
       s.created_at as "createdAt",c.name as "clubName",u.name as "ownerName" from sheets s join users u on u.id=s.owner_id
       left join clubs c on c.id=s.club_id where s.id=$1 and ${VISIBLE("$2")}`, [sheetId, userId]);
     if (!sheet) throw new HttpError(404, "Sheet not found");
@@ -41,7 +41,7 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
   }
 
   async function list(userId: number) {
-    const { rows } = await pool.query(`select s.id,s.title,s.club_id as "clubId",c.name as "clubName",s.owner_id=$1 as mine,u.name as "ownerName",s.created_at as "createdAt",
+    const { rows } = await pool.query(`select s.id,s.title,s.color,s.wallpaper,s.sticker,s.source_name as "sourceName",s.club_id as "clubId",c.name as "clubName",s.owner_id=$1 as mine,u.name as "ownerName",s.created_at as "createdAt",
       (select count(*)::int from sheet_items i where i.sheet_id=s.id) as total,
       (select count(*)::int from sheet_items i where i.sheet_id=s.id and ${DONE("i", "$1")}) as done
       from sheets s join users u on u.id=s.owner_id left join clubs c on c.id=s.club_id
@@ -94,6 +94,13 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     await ownSheet(sheetId, userId);
     await pool.query("update sheets set title=$2 where id=$1", [sheetId, title]);
     return { id: sheetId, title };
+  }
+
+  // U6: the gallery look of a sheet the caller owns.
+  async function setStyle(sheetId: number, userId: number, style: { color: string; wallpaper: string; sticker: string }) {
+    await ownSheet(sheetId, userId);
+    await pool.query("update sheets set color=$2,wallpaper=$3,sticker=$4 where id=$1", [sheetId, style.color, style.wallpaper, style.sticker]);
+    return { id: sheetId, ...style };
   }
 
   async function remove(sheetId: number, userId: number) {
@@ -158,5 +165,5 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     return { timeZone, timeZoneFromGoal: !!goal, today, lastSyncedAt: profile?.lastSyncedAt ?? null, ...consistencyStats(rows, today) };
   }
 
-  return { list, create, detail, setCheck, rename, remove, share, clubSheets, clubProgress, consistency };
+  return { list, create, detail, setCheck, rename, setStyle, remove, share, clubSheets, clubProgress, consistency };
 }

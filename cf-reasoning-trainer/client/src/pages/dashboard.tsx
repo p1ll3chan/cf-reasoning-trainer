@@ -1,3 +1,5 @@
+import { PixelQuotes } from "@/components/pixel-quotes";
+import { useCoachNotifications } from "@/components/coach-requests";
 // The focused dashboard (U1 D48, D51, state matrix, D58): where you stand, one next action, then why.
 // Each block loads and fails on its own; copy follows DESIGN.md "effort yes, promises no".
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -66,6 +68,18 @@ function ConnectHandle() {
   </form>;
 }
 
+// S2: the weekly digest for coaches and unread coach replies for students, as one line each.
+function CoachUpdates() {
+  const n = useCoachNotifications();
+  if (!n.data || (!n.data.coachDigest && !n.data.newReplies)) return null;
+  return <div className="flex flex-wrap gap-3">
+    {n.data.coachDigest > 0 && <Link href="/clubs" className="press inline-flex min-h-11 items-center gap-2 border-[3px] border-foreground bg-highlight px-4 font-semibold shadow-hard">
+      Weekly digest: {n.data.coachDigest} student request{n.data.coachDigest === 1 ? "" : "s"} waiting</Link>}
+    {n.data.newReplies > 0 && <Link href="/clubs" className="press inline-flex min-h-11 items-center gap-2 border-[3px] border-foreground bg-primary px-4 font-semibold shadow-hard">
+      Your coach replied to {n.data.newReplies} request{n.data.newReplies === 1 ? "" : "s"}</Link>}
+  </div>;
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const profile = useCfProfile(user!.id);
@@ -112,6 +126,9 @@ export default function Dashboard() {
         </div>
       </div>
     </section>
+
+    <PixelQuotes />
+    <CoachUpdates />
 
     {p !== null && <div className="grid gap-6 md:grid-cols-3">
       <Block title="Rating" failed={profile.isError} retry={() => void profile.refetch()}>

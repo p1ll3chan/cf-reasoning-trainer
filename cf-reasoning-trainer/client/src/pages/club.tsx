@@ -1,8 +1,10 @@
+import { AskCoach, CoachInbox, useCoachNotifications } from "@/components/coach-requests";
+import { BlitzTab, ClubChat, ContestsTab, Leaderboard } from "@/components/club-world";
 // /clubs/:id — role-first club page (docs/CLUB_PLATFORM_PLAN.md D20-D32).
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -279,31 +281,43 @@ export default function ClubPage() {
   const [leaving, setLeaving] = useState(false);
   const leave = useMutation({ mutationFn: () => send("POST", `/api/clubs/${clubId}/leave`), onSuccess: async () => { await refreshClubs(client); navigate("/clubs"); } });
   const [tab, setTab] = useState<string>("");
-  useEffect(() => { if (club.data && !tab) setTab(club.data.role === "student" ? "mine" : "students"); }, [club.data, tab]);
+  useEffect(() => { if (club.data && !tab) setTab("home"); }, [club.data, tab]);
+  const { user } = useAuth();
+  const notes = useCoachNotifications();
   if (club.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
   if (club.isError || !club.data) return <div className="space-y-3"><p role="alert">{err(club.error) ?? "Club not found"}</p><Link href="/clubs" className="text-primary underline-offset-4 hover:underline">Back to clubs</Link></div>;
   const c = club.data; const staff = c.role !== "student"; const lastOwner = c.role === "owner" && c.ownerCount <= 1;
   return <div className="space-y-6">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-1"><p className="text-sm"><Link href="/clubs" className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Clubs</Link></p>
+    {/* U5: the club is its own world, so it opens with its own banner rather than the app's page heading. */}
+    <header className="hero-ink -mx-4 flex flex-col gap-4 border-y-[3px] border-foreground px-4 py-6 text-background sm:mx-0 sm:border-[3px] sm:px-6 sm:shadow-hard-lg md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0 space-y-2"><p className="text-sm"><Link href="/clubs" className="inline-flex min-h-11 items-center font-mono text-xs uppercase text-background/80 underline-offset-4 hover:underline"><ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />All clubs</Link></p>
         <h1 className="page-title">{c.name}</h1>
-        <p className="club-sub pt-3">{c.memberCount} members · you are {c.role === "owner" ? "an owner" : `a ${c.role}`}</p></div>
+        <p className="pt-2 font-mono text-sm text-background/80">// {c.memberCount} members · you are {c.role === "owner" ? "an owner" : `a ${c.role}`}</p></div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
-        {c.role === "student" && <Link href="/clubs/sharing" className="inline-flex min-h-11 items-center whitespace-nowrap text-sm text-primary underline-offset-4 hover:underline">Who can see my data</Link>}
+        {c.role === "student" && <Link href="/clubs/sharing" className="inline-flex min-h-11 items-center whitespace-nowrap text-sm text-background underline underline-offset-4">Who can see my data</Link>}
         <span title={lastOwner ? "Make another member owner first, or delete the club" : undefined}>
-          <Button variant="outline" className="min-h-11" disabled={lastOwner} onClick={() => setLeaving(true)}>Leave club</Button></span>
+          <Button variant="outline" className="min-h-11 text-foreground" disabled={lastOwner} onClick={() => setLeaving(true)}>Leave club</Button></span>
       </div>
     </header>
     {lastOwner && <p className="text-sm text-muted-foreground">You're the only owner. Make another member owner before you can leave, or delete the club.</p>}
     <Tabs value={tab} onValueChange={setTab}>
       <div className="overflow-x-auto"><TabsList className="h-auto [&>button]:min-h-11">
+        <TabsTrigger value="home">Club home</TabsTrigger>
+        <TabsTrigger value="blitz">Blitz</TabsTrigger>
+        <TabsTrigger value="contests">Contests</TabsTrigger>
         {!staff && <TabsTrigger value="mine">My assignments</TabsTrigger>}
         {staff && <TabsTrigger value="students">Students</TabsTrigger>}
         {staff && <TabsTrigger value="assignments">Assignments</TabsTrigger>}
+        {staff ? <TabsTrigger value="requests">Requests{(notes.data?.coachDigest ?? 0) > 0 ? ` (${notes.data!.coachDigest})` : ""}</TabsTrigger> : <TabsTrigger value="ask">Ask coach</TabsTrigger>}
         <TabsTrigger value="sheets">Sheets</TabsTrigger>
         {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
         {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
       </TabsList></div>
+      <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
+      <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>
+      <TabsContent value="contests" className="pt-4"><ContestsTab clubId={clubId} /></TabsContent>
+      <TabsContent value="requests" className="pt-4">{staff && <CoachInbox clubId={clubId} />}</TabsContent>
+      <TabsContent value="ask" className="pt-4"><div className="max-w-2xl border-[3px] border-foreground bg-card p-4 shadow-hard"><AskCoach clubId={clubId} /></div></TabsContent>
       <TabsContent value="sheets" className="pt-4"><SheetsTab clubId={clubId} staff={staff} /></TabsContent>
       {!staff && <TabsContent value="mine" className="pt-4"><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}
       {staff && <TabsContent value="students" className="pt-4"><StudentsTab clubId={clubId} isOwner={c.role === "owner"} /></TabsContent>}
