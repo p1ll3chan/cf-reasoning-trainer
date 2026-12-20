@@ -1,0 +1,56 @@
+# Deploying to a VPS
+
+The app runs on one Ubuntu 24.04 server. The setup is:
+
+- **Caddy** handles HTTPS, with free certificates.
+- **The app** runs as a systemd user service for an unprivileged `cpteam` user, listening on 127.0.0.1:5000.
+- **The database** is Neon PostgreSQL. Its connection string lives in `.env.production`, which git ignores.
+
+You need a full Linux machine rather than a container host. The workspace's **Run samples** feature compiles code inside a bubblewrap sandbox, under `systemd-run --user` limits.
+
+## One-time setup
+
+1. **Create a server.** Use Ubuntu 24.04 with at least 2 GB of RAM and your SSH key. Examples: Hetzner CX22, or a free Oracle Cloud Ampere VM.
+2. **Point `APP_ORIGIN` at your site.** In `.env.production`, set it to `https://<IP with dashes>.sslip.io`. For example, a server at 203.0.113.7 needs `https://203-0-113-7.sslip.io`. If you have your own domain, use `https://your.domain` instead, and point a DNS A record at the server.
+3. **Prepare the server:**
+
+   ```bash
+   ssh root@SERVER 'bash -s' < deploy/setup-server.sh
+   ```
+
+## Every deploy
+
+Run this from `cf-reasoning-trainer/`:
+
+```bash
+deploy/deploy.sh root@SERVER                    # sslip.io name from the IP
+SITE=your.domain deploy/deploy.sh root@SERVER   # own domain
+```
+
+The deploy runs these steps:
+
+1. copies `.env.production` to the server, readable only by the `cpteam` user;
+2. writes the Caddy site;
+3. resets the server's checkout to `origin/main`;
+4. runs `npm ci` and the build;
+5. applies migrations, after checking the database identity;
+6. restarts the service;
+7. waits for `https://SITE/api/csrf` to answer.
+
+**Only what is on `main` is deployed**, so merge first.
+
+## Operating
+
+- **Logs:**
+
+  ```bash
+  ssh root@SERVER 'sudo -iu cpteam journalctl --user -u cpteam -n 100'
+  ```
+
+- **Status:**
+
+  ```bash
+  ssh root@SERVER 'sudo -iu cpteam XDG_RUNTIME_DIR=/run/user/$(id -u cpteam) systemctl --user status cpteam'
+  ```
+
+- **Backups:** Neon's free plan keeps 6 hours of history. Take a Neon snapshot before risky migrations.

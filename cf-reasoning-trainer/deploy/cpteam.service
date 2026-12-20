@@ -1,0 +1,17 @@
+# systemd *user* unit for the cpteam user (installed by setup-server.sh). A user unit, so the
+# sample runner's `systemd-run --user --scope` limits work. Secrets come from .env.production (mode 600).
+[Unit]
+Description=Let's GO CPTeam
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/app/cf-reasoning-trainer
+Environment=DOTENV_CONFIG_PATH=%h/app/cf-reasoning-trainer/.env.production
+ExecStart=/usr/bin/node script/start.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
