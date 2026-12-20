@@ -6,6 +6,7 @@ import { z } from "zod";
 import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
 import type { createClubService } from "../clubs/service";
+import { timeZone } from "../../shared/training";
 import { assignmentDoneInput, assignmentInput, clubNameInput, commentInput, deleteClubInput, inviteInput, joinInput, roleInput } from "../../shared/clubs";
 
 const id = z.coerce.number().int().positive();
@@ -47,6 +48,11 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>) {
     res.json(await clubs.removeMember(await member(req, "removeStudent"), id.parse(req.params.userId)));
   }));
 
+  router.get("/:clubId/overview", asyncHandler(async (req, res) => {
+    const zone = timeZone.safeParse(typeof req.query.tz === "string" ? req.query.tz : "UTC");
+    if (!zone.success) throw new HttpError(400, "Unknown time zone");
+    res.json(await clubs.overview(await member(req, "seeStudents"), zone.data));
+  }));
   router.get("/:clubId/students", asyncHandler(async (req, res) => { res.json(await clubs.students(await member(req, "seeStudents"))); }));
   router.get("/:clubId/students/:userId/summary", asyncHandler(async (req, res) => {
     res.json(await clubs.studentSummary(await member(req, "seeStudents"), id.parse(req.params.userId)));

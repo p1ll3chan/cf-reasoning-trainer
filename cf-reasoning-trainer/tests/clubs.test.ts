@@ -27,6 +27,10 @@ test("C1 clubs: roles, invites, privacy, assignments and limits", { timeout: 240
       ('c:1850:D',1850,'D','Balanced Round','PROGRAMMING',900,true,'https://codeforces.com/problemset/problem/1850/D')`);
     const owner = await account("Olive Owner"), mentor = await account("Milo Mentor"), student = await account("Sam Student"),
       other = await account("Ola Other"), outsider = await account("Out Sider");
+    // A private daily pick with a skill reason (C2 R7): no club route may ever return it.
+    const privateReason = "dp skill 1111 (from 9 attempts) vs problem 900: private-reason-marker";
+    await pool.query(`insert into training_assignments(user_id,day,problem_key,rating,purpose,priority,planned_minutes,thinking_budget_minutes,strategy,reason)
+      values($1,'2026-12-01','c:1850:D',900,'growth',1,30,20,'skill',$2)`, [student.id, privateReason]);
     let clubId = 0, code = "";
 
     await t.test("create a club; the creator is its owner", async () => {
@@ -192,6 +196,10 @@ test("C1 clubs: roles, invites, privacy, assignments and limits", { timeout: 240
       assert.equal(Number((await pool.query("select count(*)::int as n from club_assignments where club_id=$1", [clubId])).rows[0].n), 0, "club rows cascade");
       assert.equal(Number((await pool.query("select count(*)::int as n from user_cf_submissions")).rows[0].n), 1, "personal Codeforces data untouched");
       assert.equal((await call(student, "GET", "/api/clubs/sharing")).data.sharesData, false);
+    });
+
+    await t.test("no training reason appears in any club response (C2 R7)", () => {
+      assert.equal(responses.some(text => text.includes("private-reason-marker") || text.includes('"reason"')), false);
     });
 
     await t.test("no email address appears in any club response (D15)", () => {

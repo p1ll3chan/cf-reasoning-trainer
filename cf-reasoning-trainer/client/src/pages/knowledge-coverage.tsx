@@ -18,7 +18,7 @@ export default function KnowledgeCoverage() {
     {data && data.cataloged === 0 && <StateCard icon={<DatabaseZap className="h-5 w-5" />} title="No catalog metadata yet"
       description={data.catalogError ? "The last catalog synchronization failed. No problem metadata is available." : "The official problem metadata catalog has not been synchronized in this database."} />}
     {data && data.cataloged > 0 && <>
-      {data.catalogError && <p role="alert" className="rounded-lg border border-destructive/40 p-4 text-sm">The last catalog synchronization failed; these counts use the previously saved catalog.</p>}
+      {data.catalogError && <p role="alert" className="border-[3px] border-destructive bg-card p-4 text-sm">The last catalog synchronization failed; these counts use the previously saved catalog.</p>}
       <Card><CardHeader><CardTitle>Catalog and statements</CardTitle><CardDescription>Published ratings and operator-registered source grants are separate measures.</CardDescription></CardHeader><CardContent className="grid gap-4 text-sm sm:grid-cols-3">
         <Metric label="Cataloged in problemset" value={data.cataloged} />
         <Metric label="Eligible rated 1200–2000" value={data.eligible} />
@@ -54,5 +54,5 @@ export default function KnowledgeCoverage() {
 }
 
 function Metric({ label, value }: { label: string; value: number }) {
-  return <div className="rounded-lg border p-3"><span className="text-muted-foreground">{label}</span><p className="text-xl font-semibold tabular-nums">{value}</p></div>;
+  return <div className="border-2 border-foreground bg-card p-3"><span className="text-muted-foreground">{label}</span><p className="text-xl font-semibold tabular-nums">{value}</p></div>;
 }

@@ -4,6 +4,9 @@ import type { Database } from "../db";
 import { cfCatalogState, cfContests, cfProblems } from "../db/schema";
 import type { CodeforcesClient } from "./client";
 import { atSeconds, problemKey, problemUrl } from "./types";
+import { TRAINING_RATING_RANGE } from "../../shared/ratings";
+
+const [LOW, HIGH] = TRAINING_RATING_RANGE;
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 export function createCatalogService(db: Database, pool: Pool, client: CodeforcesClient) {
@@ -11,7 +14,8 @@ export function createCatalogService(db: Database, pool: Pool, client: Codeforce
     const [state] = await db.select().from(cfCatalogState).where(eq(cfCatalogState.id, 1));
     const [counts] = await db.select({
       total: sql<number>`count(*)::integer`,
-      eligible: sql<number>`count(*) filter (where ${cfProblems.inProblemset} and ${cfProblems.rating} between 1200 and 2000)::integer`,
+      eligible: sql<number>`count(*) filter (where ${cfProblems.inProblemset} and ${cfProblems.rating} between ${LOW} and ${HIGH})::integer`,
+      untagged: sql<number>`count(*) filter (where ${cfProblems.inProblemset} and cardinality(${cfProblems.tags}) = 0)::integer`,
       unrated: sql<number>`count(*) filter (where ${cfProblems.inProblemset} and ${cfProblems.rating} is null)::integer`,
     }).from(cfProblems).where(eq(cfProblems.inProblemset, true));
     return { refreshedAt: state?.refreshedAt ?? null, lastError: state?.lastError ?? null, ...counts };
@@ -19,7 +23,7 @@ export function createCatalogService(db: Database, pool: Pool, client: Codeforce
   async function list(limit = 30, offset = 0) {
     return db.select({ key: cfProblems.key, contestId: cfProblems.contestId, index: cfProblems.index, name: cfProblems.name,
       rating: cfProblems.rating, solvedCount: cfProblems.solvedCount, url: cfProblems.url })
-      .from(cfProblems).where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, 1200), lte(cfProblems.rating, 2000)))
+      .from(cfProblems).where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, LOW), lte(cfProblems.rating, HIGH)))
       .orderBy(cfProblems.rating, cfProblems.key).limit(limit).offset(offset);
   }
   async function refresh(force = false) {
@@ -41,7 +45,7 @@ export function createCatalogService(db: Database, pool: Pool, client: Codeforce
         if (!key) continue;
         seen.set(key, { key, contestId: problem.contestId ?? null, problemsetName: problem.problemsetName ?? null,
           index: problem.index, name: problem.name, type: problem.type, rating: problem.rating ?? null,
-          points: problem.points ?? null, solvedCount: stat.get(key) ?? null, url: problemUrl(problem),
+          points: problem.points ?? null, solvedCount: stat.get(key) ?? null, url: problemUrl(problem), tags: problem.tags,
           inProblemset: true, lastSeenAt: now, updatedAt: now });
       }
       if (seen.size === 0) throw new Error("Empty Codeforces catalog");
@@ -58,7 +62,7 @@ export function createCatalogService(db: Database, pool: Pool, client: Codeforce
         for (let i = 0; i < values.length; i += 300) await tx.insert(cfProblems).values(values.slice(i, i + 300))
           .onConflictDoUpdate({ target: cfProblems.key, set: { contestId: sql`excluded.contest_id`, problemsetName: sql`excluded.problemset_name`,
             index: sql`excluded.problem_index`, name: sql`excluded.name`, type: sql`excluded.type`, rating: sql`excluded.rating`,
-            points: sql`excluded.points`, solvedCount: sql`excluded.solved_count`, url: sql`excluded.url`,
+            points: sql`excluded.points`, solvedCount: sql`excluded.solved_count`, url: sql`excluded.url`, tags: sql`excluded.tags`,
             inProblemset: true, lastSeenAt: now, updatedAt: now } });
         await tx.update(cfCatalogState).set({ refreshedAt: now, lastError: null }).where(eq(cfCatalogState.id, 1));
       });

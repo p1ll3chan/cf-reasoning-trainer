@@ -1,8 +1,10 @@
+import { AskCoach, CoachInbox, useCoachNotifications } from "@/components/coach-requests";
+import { BlitzTab, ClubChat, ContestsTab, Leaderboard } from "@/components/club-world";
 // /clubs/:id — role-first club page (docs/CLUB_PLATFORM_PLAN.md D20-D32).
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +21,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
   type Assignment, type ClubDetail, type Comment, type Invite, type Member, type StudentRow, type Summary } from "@/lib/clubs";
 import { parseProblemRef, type ClubRole } from "@shared/clubs";
+import type { ClubSheet, SheetProgress } from "@/lib/sheets";
+import { ProgressBar } from "@/pages/sheets";
 
 const err = (error: unknown) => (error as Error | null)?.message;
 // Same rule as the server's overdue count: due before today (local date).
@@ -65,7 +69,7 @@ function AssignForm({ clubId, students }: { clubId: number; students: StudentRow
   const assign = useMutation({ mutationFn: () => send<{ assigned: number }>("POST", `/api/clubs/${clubId}/assignments`,
       { problemKey: lookup.data!.key, students: target === "all" ? "all" : [Number(target)], ...(dueOn ? { dueOn } : {}), ...(note.trim() ? { note } : {}) }),
     onSuccess: async ({ assigned }) => { setQuery(""); setNote(""); setDueOn(""); toast({ title: `Assigned to ${assigned} ${assigned === 1 ? "student" : "students"}` }); await refreshClubs(client); } });
-  return <form onSubmit={e => { e.preventDefault(); if (lookup.data) assign.mutate(); }} className="grid gap-3 rounded-lg border p-4 md:grid-cols-2" aria-labelledby="assign-heading">
+  return <form onSubmit={e => { e.preventDefault(); if (lookup.data) assign.mutate(); }} className="grid gap-3 border-2 border-foreground bg-card p-4 md:grid-cols-2" aria-labelledby="assign-heading">
     <h3 id="assign-heading" className="font-semibold md:col-span-2">Assign a problem</h3>
     <div className="space-y-1"><Label htmlFor="problem">Problem</Label>
       <Input id="problem" value={query} onChange={e => setQuery(e.target.value)} placeholder="1850C or a Codeforces link" aria-describedby="problem-status" />
@@ -95,8 +99,8 @@ function AssignmentList({ clubId, role }: { clubId: number; role: ClubRole }) {
   const items = data.data!.assignments;
   return <div className="space-y-2">
     {role === "student" && <p className="text-sm text-muted-foreground">Solved on Codeforces? It's marked done after your next sync{data.data!.lastSyncedAt ? ` (last synced ${minutesAgo(data.data!.lastSyncedAt)})` : ""}.</p>}
-    {!items.length ? <p className="rounded-lg border border-dashed p-6 text-muted-foreground">{role === "student" ? "No assignments yet." : "No assignments yet. Assign a problem above."}</p>
-      : <ul className="divide-y rounded-lg border">{items.map(a => <li key={a.id}>
+    {!items.length ? <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{role === "student" ? "No assignments yet." : "No assignments yet. Assign a problem above."}</p>
+      : <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{items.map(a => <li key={a.id}>
           <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
             {role === "student" && <label className="-ml-3 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
               <input type="checkbox" checked={a.done} disabled={a.autoDone || toggle.isPending} onChange={() => toggle.mutate(a)}
@@ -104,7 +108,7 @@ function AssignmentList({ clubId, role }: { clubId: number; role: ClubRole }) {
             <div className="min-w-0 flex-1"><p><Problem a={a} />{role !== "student" && <span className="text-muted-foreground"> · {a.studentName}</span>}</p>
               <p className="text-sm text-muted-foreground">{a.done ? (a.autoDone ? "Done · solved on Codeforces" : "Done") : a.dueOn ? (isOverdue(a.dueOn) ? <span className="font-medium text-destructive">Overdue · was due {shortDate(a.dueOn)}</span> : `Due ${shortDate(a.dueOn)}`) : "No due date"}{a.note ? ` · ${a.note}` : ""}</p></div>
             <Button variant="ghost" size="sm" className="min-h-11" aria-expanded={open === a.id} aria-controls={`thread-${a.id}`} onClick={() => setOpen(open === a.id ? null : a.id)}>
-              Comments{a.hasNew && <Badge variant="default" className="ml-2">new</Badge>}</Button>
+              Comments{a.hasNew && <Badge variant="secondary" className="ml-2">new</Badge>}</Button>
           </div>
           {open === a.id && <div id={`thread-${a.id}`}><Thread clubId={clubId} assignmentId={a.id} /></div>}
         </li>)}</ul>}
@@ -117,7 +121,7 @@ function SummaryPanel({ clubId, userId }: { clubId: number; userId: number }) {
   if (data.isLoading) return <Skeleton className="h-32" />;
   if (data.isError) return <p role="alert" className="text-muted-foreground">{err(data.error)}</p>;
   const { student, ratingHistory, recentSubmissions } = data.data!;
-  return <section aria-label={`${student.name} summary`} className="space-y-3 rounded-lg border p-4">
+  return <section aria-label={`${student.name} summary`} className="space-y-3 border-[3px] border-foreground bg-card p-4 shadow-hard">
     <h3 className="font-semibold">{student.name} <span className="font-normal text-muted-foreground">@{student.username}</span></h3>
     {!student.handle ? <p className="text-muted-foreground">No Codeforces handle connected yet.</p> : <>
       <p>Rating <span className="font-semibold tabular-nums">{student.rating ?? "unrated"}</span>{student.maxRating ? <span className="text-muted-foreground"> · max {student.maxRating}</span> : null}
@@ -137,7 +141,7 @@ function StudentsTab({ clubId, isOwner }: { clubId: number; isOwner: boolean }) 
   if (data.isLoading) return <Skeleton className="h-40" />;
   if (data.isError) return <p role="alert">Couldn't load students. <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => void data.refetch()}>Try again</button></p>;
   const rows = data.data!;
-  if (!rows.length) return <p className="rounded-lg border border-dashed p-6 text-muted-foreground">{isOwner ? "No students yet. Share an invite code from the Invite codes tab." : "No students yet."}</p>;
+  if (!rows.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{isOwner ? "No students yet. Share an invite code from the Invite codes tab." : "No students yet."}</p>;
   const choose = (id: number) => setSelected(selected === id ? null : id);
   return <div className="space-y-4">
     <Table className="hidden md:table"><TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Rating</TableHead><TableHead>Open</TableHead><TableHead>Overdue</TableHead></TableRow></TableHeader>
@@ -147,7 +151,7 @@ function StudentsTab({ clubId, isOwner }: { clubId: number; isOwner: boolean }) 
         <TableCell className="tabular-nums">{s.hasHandle ? s.rating ?? "unrated" : "No Codeforces handle"}</TableCell>
         <TableCell className="tabular-nums">{s.open}</TableCell><TableCell className="tabular-nums">{s.overdue ? <Badge variant="destructive">{s.overdue} overdue</Badge> : "0"}</TableCell>
       </TableRow>)}</TableBody></Table>
-    <ul className="divide-y rounded-lg border md:hidden">{rows.map(s => <li key={s.userId}>
+    <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard md:hidden">{rows.map(s => <li key={s.userId}>
       <button type="button" className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left" aria-expanded={selected === s.userId} onClick={() => choose(s.userId)}>
         <span><span className="block font-medium">{s.name}</span><span className="block text-sm text-muted-foreground">{s.hasHandle ? s.rating ?? "unrated" : "No handle"} · {s.open} open</span></span>
         {s.overdue ? <Badge variant="destructive">{s.overdue} overdue</Badge> : null}</button></li>)}</ul>
@@ -173,17 +177,17 @@ function MembersTab({ club }: { club: ClubDetail }) {
     : p.role === "mentor" ? `Make ${p.member.name} a mentor? Mentors see every student's Codeforces data in this club.`
     : `Make ${p.member.name} a student? They stop seeing other students' data.`;
   return <div className="space-y-6">
-    <ul className="divide-y rounded-lg border">{data.data!.map(m => <li key={m.userId} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
+    <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{data.data!.map(m => <li key={m.userId} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
       <div className="min-w-0"><p className="truncate font-medium">{m.name} {m.userId === user?.id && <span className="text-muted-foreground">(you)</span>}</p>
         <p className="text-sm text-muted-foreground">@{m.username} · {m.rating ?? "no rating"}</p></div>
-      <div className="flex items-center gap-2"><Badge>{roleLabel[m.role]}</Badge>
+      <div className="flex items-center gap-2"><Badge variant={m.role}>{roleLabel[m.role]}</Badge>
         {m.userId !== user?.id && <DropdownMenu><DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Actions for ${m.name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {(["owner", "mentor", "student"] as const).filter(r => r !== m.role).map(role => <DropdownMenuItem key={role} onSelect={() => setPending({ kind: "role", member: m, role })}>Make {roleLabel[role].toLowerCase()}</DropdownMenuItem>)}
             <DropdownMenuItem className="text-destructive" onSelect={() => setPending({ kind: "remove", member: m })}>Remove from club</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>}</div></li>)}</ul>
-    <section aria-labelledby="danger-heading" className="space-y-2 rounded-lg border border-destructive/40 p-4">
+    <section aria-labelledby="danger-heading" className="space-y-2 border-[3px] border-destructive bg-card p-4">
       <h3 id="danger-heading" className="font-semibold">Delete club</h3>
       <p className="text-sm text-muted-foreground">Deletes every club assignment, comment and invite code. Members' own Codeforces and training data is not touched.</p>
       <Button variant="outline" className="border-destructive text-destructive" onClick={() => setDeleting(true)}>Delete club…</Button></section>
@@ -224,7 +228,7 @@ function InvitesTab({ clubId }: { clubId: number }) {
       {data.data && <p className="text-sm text-muted-foreground">{data.data.active} of {data.data.limit} active{atLimit ? ". Revoke one first." : ""}</p>}
       {create.isError && <p role="alert" className="text-sm text-destructive">{err(create.error)}</p>}
     </div>
-    {revealed && <section aria-label="New invite code" className="space-y-2 rounded-lg border-2 border-primary p-4">
+    {revealed && <section aria-label="New invite code" className="space-y-2 border-[3px] border-foreground bg-highlight shadow-hard p-4">
       <p className="font-mono text-2xl tracking-widest">{revealed}</p>
       <p className="text-sm">You won't see this code again. Copy it now.</p>
       <div className="flex flex-wrap gap-2">
@@ -235,11 +239,37 @@ function InvitesTab({ clubId }: { clubId: number }) {
     </section>}
     {data.isLoading ? <Skeleton className="h-24" /> : data.isError ? <p role="alert">Couldn't load codes.</p>
       : !data.data!.invites.length ? <p className="text-muted-foreground">No codes yet. Create one and share it with your students.</p>
-      : <ul className="divide-y rounded-lg border">{data.data!.invites.map(i => <li key={i.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
+      : <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{data.data!.invites.map(i => <li key={i.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
           <div><p className="text-sm">Created {shortDate(i.createdAt)}{i.createdByName ? ` by ${i.createdByName}` : ""}</p>
             <p className="text-sm text-muted-foreground">{i.revokedAt ? "Revoked" : !i.active ? "Expired" : i.expiresAt ? `Expires ${shortDate(i.expiresAt)}` : "Never expires"}</p></div>
           {i.active ? <Button variant="outline" size="sm" className="min-h-11" disabled={revoke.isPending} onClick={() => revoke.mutate(i.id)}>Revoke</Button>
             : <Badge>{i.revokedAt ? "Revoked" : "Expired"}</Badge>}</li>)}</ul>}
+  </div>;
+}
+
+// Sheets shared with this club (C3 D39): everyone sees their own progress; staff can open each student's.
+function SheetsTab({ clubId, staff }: { clubId: number; staff: boolean }) {
+  const data = useQuery({ queryKey: [`/api/clubs/${clubId}/sheets`], queryFn: ({ signal }) => getJson<ClubSheet[]>(`/api/clubs/${clubId}/sheets`, signal) });
+  const [open, setOpen] = useState<number | null>(null);
+  const progress = useQuery({ queryKey: [`/api/clubs/${clubId}/sheets/${open}/progress`], enabled: staff && open !== null,
+    queryFn: ({ signal }) => getJson<SheetProgress>(`/api/clubs/${clubId}/sheets/${open}/progress`, signal) });
+  if (data.isLoading) return <Skeleton className="h-24" />;
+  if (data.isError) return <p role="alert">Couldn't load club sheets.</p>;
+  if (!data.data?.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{staff
+    ? "No sheets shared yet. Upload one on the Sheets page and share it with this club." : "Your mentors haven't shared a sheet yet."}</p>;
+  return <div className="space-y-4">
+    <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{data.data.map(s => <li key={s.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[1fr_12rem_auto] sm:items-center">
+      <span><Link href={`/sheets/${s.id}`} className="font-semibold text-primary">{s.title}</Link><span className="block text-xs text-muted-foreground">by {s.ownerName}</span></span>
+      {staff ? <span className="font-mono text-xs text-muted-foreground">{s.total} problems</span> : <ProgressBar done={s.done} total={s.total} label={`${s.title}, your progress`} />}
+      {staff && <Button variant="outline" size="sm" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? "Hide students" : "Students"}</Button>}
+    </li>)}</ul>
+    {staff && open !== null && <section aria-label="Student progress on this sheet" className="border-[3px] border-foreground bg-card p-4 shadow-hard">
+      {progress.isLoading ? <Skeleton className="h-20" /> : progress.isError ? <p role="alert">Couldn't load student progress.</p>
+        : !progress.data?.students.length ? <p className="text-muted-foreground">No students in this club yet.</p>
+        : <Table><TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Done</TableHead></TableRow></TableHeader>
+          <TableBody>{progress.data.students.map(st => <TableRow key={st.userId}><TableCell><b>{st.name}</b><span className="block font-mono text-xs text-muted-foreground">@{st.username}</span></TableCell>
+            <TableCell className="w-48"><ProgressBar done={st.done} total={st.total} label={st.name} /></TableCell></TableRow>)}</TableBody></Table>}
+    </section>}
   </div>;
 }
 
@@ -251,30 +281,44 @@ export default function ClubPage() {
   const [leaving, setLeaving] = useState(false);
   const leave = useMutation({ mutationFn: () => send("POST", `/api/clubs/${clubId}/leave`), onSuccess: async () => { await refreshClubs(client); navigate("/clubs"); } });
   const [tab, setTab] = useState<string>("");
-  useEffect(() => { if (club.data && !tab) setTab(club.data.role === "student" ? "mine" : "students"); }, [club.data, tab]);
+  useEffect(() => { if (club.data && !tab) setTab("home"); }, [club.data, tab]);
+  const { user } = useAuth();
+  const notes = useCoachNotifications();
   if (club.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
   if (club.isError || !club.data) return <div className="space-y-3"><p role="alert">{err(club.error) ?? "Club not found"}</p><Link href="/clubs" className="text-primary underline-offset-4 hover:underline">Back to clubs</Link></div>;
   const c = club.data; const staff = c.role !== "student"; const lastOwner = c.role === "owner" && c.ownerCount <= 1;
   return <div className="space-y-6">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="space-y-1"><p className="text-sm"><Link href="/clubs" className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline">Clubs</Link></p>
-        <h1 className="text-2xl font-semibold tracking-tight">{c.name}</h1>
-        <p className="text-muted-foreground">{c.memberCount} members · you are {c.role === "owner" ? "an owner" : `a ${c.role}`}</p></div>
-      <div className="flex gap-2">
-        {c.role === "student" && <Link href="/clubs/sharing" className="inline-flex min-h-11 items-center text-sm text-primary underline-offset-4 hover:underline">Who can see my data</Link>}
+    {/* U5: the club is its own world, so it opens with its own banner rather than the app's page heading. */}
+    <header className="hero-ink -mx-4 flex flex-col gap-4 border-y-[3px] border-foreground px-4 py-6 text-background sm:mx-0 sm:border-[3px] sm:px-6 sm:shadow-hard-lg md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0 space-y-2"><p className="text-sm"><Link href="/clubs" className="inline-flex min-h-11 items-center font-mono text-xs uppercase text-background/80 underline-offset-4 hover:underline"><ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />All clubs</Link></p>
+        <h1 className="page-title">{c.name}</h1>
+        <p className="pt-2 font-mono text-sm text-background/80">// {c.memberCount} members · you are {c.role === "owner" ? "an owner" : `a ${c.role}`}</p></div>
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
+        {c.role === "student" && <Link href="/clubs/sharing" className="inline-flex min-h-11 items-center whitespace-nowrap text-sm text-background underline underline-offset-4">Who can see my data</Link>}
         <span title={lastOwner ? "Make another member owner first, or delete the club" : undefined}>
-          <Button variant="outline" className="min-h-11" disabled={lastOwner} onClick={() => setLeaving(true)}>Leave club</Button></span>
+          <Button variant="outline" className="min-h-11 text-foreground" disabled={lastOwner} onClick={() => setLeaving(true)}>Leave club</Button></span>
       </div>
     </header>
     {lastOwner && <p className="text-sm text-muted-foreground">You're the only owner. Make another member owner before you can leave, or delete the club.</p>}
     <Tabs value={tab} onValueChange={setTab}>
       <div className="overflow-x-auto"><TabsList className="h-auto [&>button]:min-h-11">
+        <TabsTrigger value="home">Club home</TabsTrigger>
+        <TabsTrigger value="blitz">Blitz</TabsTrigger>
+        <TabsTrigger value="contests">Contests</TabsTrigger>
         {!staff && <TabsTrigger value="mine">My assignments</TabsTrigger>}
         {staff && <TabsTrigger value="students">Students</TabsTrigger>}
         {staff && <TabsTrigger value="assignments">Assignments</TabsTrigger>}
+        {staff ? <TabsTrigger value="requests">Requests{(notes.data?.coachDigest ?? 0) > 0 ? ` (${notes.data!.coachDigest})` : ""}</TabsTrigger> : <TabsTrigger value="ask">Ask coach</TabsTrigger>}
+        <TabsTrigger value="sheets">Sheets</TabsTrigger>
         {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
         {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
       </TabsList></div>
+      <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
+      <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>
+      <TabsContent value="contests" className="pt-4"><ContestsTab clubId={clubId} /></TabsContent>
+      <TabsContent value="requests" className="pt-4">{staff && <CoachInbox clubId={clubId} />}</TabsContent>
+      <TabsContent value="ask" className="pt-4"><div className="max-w-2xl border-[3px] border-foreground bg-card p-4 shadow-hard"><AskCoach clubId={clubId} /></div></TabsContent>
+      <TabsContent value="sheets" className="pt-4"><SheetsTab clubId={clubId} staff={staff} /></TabsContent>
       {!staff && <TabsContent value="mine" className="pt-4"><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}
       {staff && <TabsContent value="students" className="pt-4"><StudentsTab clubId={clubId} isOwner={c.role === "owner"} /></TabsContent>}
       {staff && <TabsContent value="assignments" className="space-y-4 pt-4"><AssignForm clubId={clubId} students={students.data ?? []} /><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}

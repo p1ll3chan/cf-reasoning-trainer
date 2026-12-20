@@ -1,7 +1,10 @@
 import { sql } from "drizzle-orm";
 import { pgTable, serial, text, integer, bigint, boolean, doublePrecision, timestamp, varchar, json, jsonb, uuid, date, check, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { customType, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { CLUB_ROLES } from "../../shared/clubs";
+import { TRAINING_RATING_RANGE } from "../../shared/ratings";
+
+const [TRAINING_LOW, TRAINING_HIGH] = TRAINING_RATING_RANGE.map(value => sql.raw(String(value)));
 
 export const projectIdentity = pgTable("project_identity", {
   id: integer("id").primaryKey(), app: text("app").notNull(), instanceId: uuid("instance_id").notNull(),
@@ -12,6 +15,8 @@ export const users = pgTable("users", {
   name: varchar("name", { length: 80 }).notNull(),
   email: varchar("email", { length: 254 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
+  // U7 appearance: accent and wallpaper names from shared/appearance.ts, validated on write.
+  appearance: jsonb("appearance").$type<{ accent?: string; wallpaper?: string }>().default({}).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 export const sessions = pgTable("sessions", {
@@ -41,6 +46,8 @@ export const cfProblems = pgTable("cf_problems", {
   type: varchar("type", { length: 32 }).notNull(), rating: integer("rating"),
   points: doublePrecision("points"), solvedCount: integer("solved_count"),
   url: text("url"), inProblemset: boolean("in_problemset").default(false).notNull(),
+  // Codeforces tags (C2): used by the skill model and mentor views, never as LLM analysis input.
+  tags: text("tags").array().default(sql`'{}'::text[]`).notNull(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
@@ -114,10 +121,12 @@ export const trainingGoals = pgTable("training_goals", {
   dailyMinutes: integer("daily_minutes").notNull(), trainingDays: jsonb("training_days").$type<number[]>().notNull(),
   intensity: varchar("intensity", { length: 16 }).notNull(), focus: varchar("focus", { length: 24 }).notNull(),
   progression: varchar("progression", { length: 16 }).notNull(), timeZone: varchar("time_zone", { length: 64 }).notNull(),
+  // U7: Codeforces tags the student wants more of; the planner and focus sets prefer them.
+  focusTags: jsonb("focus_tags").$type<string[]>().default([]).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
-  check("training_target_range", sql`${table.targetRating} between 1200 and 2000`),
+  check("training_target_range", sql`${table.targetRating} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
   check("training_daily_minutes_range", sql`${table.dailyMinutes} between 15 and 600`),
   check("training_intensity_valid", sql`${table.intensity} in ('light','standard','intense')`),
   check("training_focus_valid", sql`${table.focus} in ('growth','speed','weakness','balanced')`),
@@ -143,7 +152,7 @@ export const trainingDays = pgTable("training_days", {
   primaryKey({ columns: [table.userId, table.day] }),
   index("training_days_user_day_idx").on(table.userId, table.day),
   check("training_day_capacity_range", sql`${table.capacityMinutes} between 0 and 600`),
-  check("training_day_band_range", sql`${table.band} between 1200 and 2000`),
+  check("training_day_band_range", sql`${table.band} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
 ]);
 
 // C1 clubs (docs/CLUB_PLATFORM_PLAN.md D9-D32). Roles live only on memberships, never on
@@ -157,6 +166,8 @@ export const clubMemberships = pgTable("club_memberships", {
   clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   role: varchar("role", { length: 8 }).notNull(),
+  // U5: members choose to appear on their club's consistency leaderboard (off until they opt in).
+  onLeaderboard: boolean("on_leaderboard").default(false).notNull(),
   joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
   primaryKey({ columns: [table.clubId, table.userId] }),
@@ -199,6 +210,46 @@ export const clubAssignmentReads = pgTable("club_assignment_reads", {
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
 }, table => [primaryKey({ columns: [table.assignmentId, table.userId] })]);
 
+// C3 problem sheets (docs/CLUB_PLATFORM_PLAN.md D36-D43). A sheet belongs to one account; sharing
+// sets club_id. Who may see it is decided at read time (the sharer must still be staff of that club),
+// so leaving or demotion needs no cleanup writes (A3, OV5). Items are fixed after upload (D42).
+export const sheets = pgTable("sheets", {
+  id: serial("id").primaryKey(),
+  ownerId: integer("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: varchar("title", { length: 120 }).notNull(),
+  sourceName: varchar("source_name", { length: 200 }).default("").notNull(),
+  clubId: integer("club_id").references(() => clubs.id, { onDelete: "set null" }),
+  // U6 gallery look: names from shared/sheet-style.ts.
+  color: varchar("color", { length: 16 }).default("paper").notNull(),
+  wallpaper: varchar("wallpaper", { length: 16 }).default("none").notNull(),
+  sticker: varchar("sticker", { length: 16 }).default("").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("sheets_owner_idx").on(table.ownerId), index("sheets_club_idx").on(table.clubId)]);
+
+// Codeforces items keep contest id and index and are resolved against cf_problems when read (OV9).
+export const sheetItems = pgTable("sheet_items", {
+  id: serial("id").primaryKey(),
+  sheetId: integer("sheet_id").notNull().references(() => sheets.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  url: varchar("url", { length: 500 }).notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  note: varchar("note", { length: 500 }),
+  contestId: integer("contest_id"),
+  problemIndex: varchar("problem_index", { length: 8 }),
+}, table => [
+  uniqueIndex("sheet_items_position_idx").on(table.sheetId, table.position),
+  uniqueIndex("sheet_items_url_idx").on(table.sheetId, table.url),
+  check("sheet_item_position_range", sql`${table.position} between 1 and 500`),
+  check("sheet_item_cf_pair", sql`(${table.contestId} is null) = (${table.problemIndex} is null)`),
+]);
+
+// A student's own tick-off; the first tick time is kept (OV14).
+export const sheetItemChecks = pgTable("sheet_item_checks", {
+  itemId: integer("item_id").notNull().references(() => sheetItems.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [primaryKey({ columns: [table.itemId, table.userId] }), index("sheet_item_checks_user_idx").on(table.userId, table.checkedAt)]);
+
 export const trainingAssignments = pgTable("training_assignments", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -218,12 +269,15 @@ export const trainingAssignments = pgTable("training_assignments", {
   implementationMs: bigint("implementation_ms", { mode: "number" }).default(0).notNull(),
   segmentStartedAt: timestamp("segment_started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
+  // C2 (R10, R17): which recommender chose the problem and, for skill picks, why. Shown to the student only (R7).
+  strategy: varchar("strategy", { length: 8 }).default("rules").notNull(), reason: varchar("reason", { length: 300 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
   uniqueIndex("training_assignments_user_day_problem_idx").on(table.userId, table.day, table.problemKey),
   index("training_assignments_user_status_idx").on(table.userId, table.status, table.day),
   index("training_assignments_user_problem_idx").on(table.userId, table.problemKey, table.day),
-  check("training_assignment_rating_range", sql`${table.rating} between 1200 and 2000`),
+  check("training_assignment_rating_range", sql`${table.rating} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
+  check("training_assignment_strategy_valid", sql`${table.strategy} in ('rules','skill')`),
   check("training_assignment_budget_range", sql`${table.plannedMinutes} between 1 and 600 and ${table.thinkingBudgetMinutes} between 1 and ${table.plannedMinutes}`),
   check("training_assignment_time_nonnegative", sql`${table.thinkingMs} >= 0 and ${table.pausedMs} >= 0 and ${table.implementationMs} >= 0`),
   check("training_independent_help_exclusive", sql`not (${table.independent} = true and (${table.hintUsed} = true or ${table.editorialUsed} = true))`),
@@ -484,3 +538,112 @@ export const evaluationReviews = pgTable("math_evaluation_reviews", {
   reviewer: varchar("reviewer", { length: 128 }).notNull(), artifactHash: varchar("artifact_hash", { length: 64 }).notNull(),
   review: jsonb("review").notNull(), createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [uniqueIndex("evaluation_review_identity").on(t.caseId, t.reviewer, t.artifactHash)]);
+
+// U1 contact form (D54). Stored for the team to read with `npm run contact`; no outbound email.
+export const contactMessages = pgTable("contact_messages", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  email: varchar("email", { length: 254 }).notNull(),
+  role: varchar("role", { length: 16 }).notNull(),
+  organization: varchar("organization", { length: 120 }).default("").notNull(),
+  message: varchar("message", { length: 4000 }).notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("contact_messages_created_idx").on(table.createdAt),
+  check("contact_role_valid", sql`${table.role} in ('student','mentor','club_owner','other')`),
+]);
+
+// U2 practice workspace: one row per student and problem (code draft, Markdown notes, the samples they pasted).
+export const practiceWorkspaces = pgTable("practice_workspaces", {
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  problemKey: varchar("problem_key", { length: 128 }).notNull(),
+  source: text("source").default("").notNull(),
+  notes: text("notes").default("").notNull(),
+  samples: jsonb("samples").$type<Array<{ input: string; output: string }>>().default([]).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.problemKey] }),
+  check("practice_source_size", sql`length(${table.source}) <= 65536`),
+  check("practice_notes_size", sql`length(${table.notes}) <= 20000`),
+]);
+
+// U5 club world: chat, Blitz 1v1 races and club contests. Members only (access.ts).
+export const clubMessages = pgTable("club_messages", {
+  id: serial("id").primaryKey(),
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  body: varchar("body", { length: 1000 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("club_messages_club_idx").on(table.clubId, table.id), check("club_message_nonempty", sql`length(trim(${table.body})) > 0`)]);
+
+export const blitzMatches = pgTable("blitz_matches", {
+  id: serial("id").primaryKey(),
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  challengerId: integer("challenger_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  opponentId: integer("opponent_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rating: integer("rating").notNull(), minutes: integer("minutes").notNull(),
+  problemKey: varchar("problem_key", { length: 128 }),
+  status: varchar("status", { length: 12 }).default("pending").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }), endsAt: timestamp("ends_at", { withTimezone: true }),
+  winnerId: integer("winner_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("blitz_club_idx").on(table.clubId, table.id),
+  check("blitz_status_valid", sql`${table.status} in ('pending','active','finished','declined','cancelled')`),
+  check("blitz_minutes_valid", sql`${table.minutes} between 10 and 120`),
+  check("blitz_rating_valid", sql`${table.rating} between ${TRAINING_LOW} and ${TRAINING_HIGH}`),
+  check("blitz_two_players", sql`${table.challengerId} <> ${table.opponentId}`),
+]);
+
+export const clubContests = pgTable("club_contests", {
+  id: serial("id").primaryKey(),
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  title: varchar("title", { length: 120 }).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  durationMinutes: integer("duration_minutes").notNull(),
+  problemKeys: jsonb("problem_keys").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [
+  index("club_contests_club_idx").on(table.clubId, table.startsAt),
+  check("club_contest_duration", sql`${table.durationMinutes} between 15 and 600`),
+]);
+
+// S1 Codeforces statements. A parsed statement of a finished problem never changes, so it is cached
+// permanently (no TTL); steady-state traffic to Codeforces approaches zero. Images likewise.
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+export const cfStatements = pgTable("cf_statements", {
+  contestId: integer("contest_id").notNull(),
+  problemIndex: varchar("problem_index", { length: 2 }).notNull(),
+  payload: jsonb("payload").notNull(),
+  retrievedAt: timestamp("retrieved_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [primaryKey({ columns: [table.contestId, table.problemIndex] }),
+  check("cf_statement_index", sql`${table.problemIndex} ~ '^[A-Z][0-9]?$'`)]);
+
+export const cfImages = pgTable("cf_images", {
+  url: varchar("url", { length: 600 }).primaryKey(),
+  contentType: varchar("content_type", { length: 100 }).notNull(),
+  body: bytea("body").notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [check("cf_image_size", sql`octet_length(${table.body}) <= 3145728`),
+  check("cf_image_type", sql`${table.contentType} like 'image/%'`)]);
+
+// S2 coach requests: a student sends a suggestion or request to their club's coaches; coaches get
+// it in a weekly digest (the week it was sent ends) and answer it.
+export const coachRequests = pgTable("coach_requests", {
+  id: serial("id").primaryKey(),
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  studentId: integer("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 16 }).notNull(),
+  problemKey: varchar("problem_key", { length: 128 }),
+  body: varchar("body", { length: 2000 }).notNull(),
+  reply: varchar("reply", { length: 4000 }),
+  repliedBy: integer("replied_by").references(() => users.id, { onDelete: "set null" }),
+  repliedAt: timestamp("replied_at", { withTimezone: true }),
+  studentSeenAt: timestamp("student_seen_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("coach_requests_club_idx").on(table.clubId, table.createdAt), index("coach_requests_student_idx").on(table.studentId, table.createdAt),
+  check("coach_request_kind", sql`${table.kind} in ('suggestion','request')`),
+  check("coach_request_nonempty", sql`length(trim(${table.body})) > 0`),
+  check("coach_request_reply", sql`(${table.reply} is null) = (${table.repliedAt} is null)`)]);

@@ -18,16 +18,17 @@ function renderRoute(path: string, signedIn: boolean, coverage?: unknown) {
   return renderToStaticMarkup(createElement(Router, { hook, children: createElement(App) }));
 }
 
-test("all six primary routes render their real empty state and the same accessible navigation", () => {
+test("all seven primary routes render their real empty state and the same accessible navigation", () => {
   const headings = new Map([
-    ["/dashboard", "Welcome, Synthetic User"],
+    ["/dashboard", "Welcome, <span class=\"normal-case\">Synthetic User</span>"],
     ["/today", "Today&#x27;s Training"],
     ["/reasoning", "Reasoning Profile"],
     ["/clubs", "Clubs"],
+    ["/sheets", "Sheets"],
     ["/progress", "Progress and History"],
     ["/settings", "Training Settings"],
   ]);
-  assert.equal(navigation.length, 6);
+  assert.equal(navigation.length, 7);
   for (const item of navigation) {
     const html = renderRoute(item.href, true);
     assert.ok(html.includes(headings.get(item.href)!), `${item.href} page did not render`);
@@ -44,6 +45,8 @@ test("all six primary routes render their real empty state and the same accessib
   assert.match(renderRoute("/settings", true), /Training goal not set/);
   assert.match(renderRoute("/clubs", true), /Join with a code/);
   assert.match(renderRoute("/clubs", true), /Private account/, "no club, so the account label stays private (D21)");
+  assert.match(renderRoute("/sheets", true), /Upload a sheet/);
+  assert.match(renderRoute("/sheets", true), /The file is read in your browser/, "D37: uploads are parsed client-side");
 });
 
 test("shared coverage view is protected and renders persisted values or a clear empty state", () => {
@@ -68,9 +71,23 @@ test("private pages do not render for signed-out users; auth page does not show 
   assert.doesNotMatch(renderRoute("/auth", true), /Sign In/);
 });
 
+test("public site: front page, About, Contact, Privacy and Terms render for visitors with one primary action (U1 D49, D53)", () => {
+  const home = renderRoute("/", false);
+  assert.match(home, /Run your school&#x27;s competitive programming club/);
+  assert.match(home, /href="\/auth\?mode=register&amp;next=%2Fclubs"[^>]*>Start a club/);
+  assert.match(home, /Free for students and clubs during the beta/, "D50 cost answer");
+  assert.doesNotMatch(home, /aria-label="Training areas"/, "the public site has its own header, not the app sidebar");
+  assert.match(renderRoute("/", true), /Open dashboard/, "signed-in visitors see the front page with a way in (D53)");
+  assert.match(renderRoute("/about", false), /How it works with Codeforces/);
+  assert.match(renderRoute("/contact", false), /Send message/);
+  assert.match(renderRoute("/privacy", false), /bcrypt hash of your password/);
+  assert.match(renderRoute("/terms", false), /not affiliated with Codeforces/);
+  for (const path of ["/", "/about", "/contact", "/privacy", "/terms"]) assert.doesNotMatch(renderRoute(path, false), /reach \d{3,4} in|guarantee(s|d)? (a|your) rating/i, "D55: no rating promises");
+});
+
 test("removed product paths render the not-found page with no legacy navigation", () => {
-  // /clubs is a real page since the 2026-12-12 pivot (D5).
-  for (const path of ["/sheets", "/kanban", "/mentors", "/leaderboard", "/contest-hosting"]) {
+  // /clubs (D5) and /sheets (C3) are real pages since the club pivot.
+  for (const path of ["/kanban", "/mentors", "/leaderboard", "/contest-hosting"]) {
     const html = renderRoute(path, true);
     assert.match(html, /Page not found/);
     assert.doesNotMatch(html, /aria-label="Training areas"/);

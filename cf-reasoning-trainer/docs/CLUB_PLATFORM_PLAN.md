@@ -67,12 +67,95 @@ Build one phase at a time. Each phase gets an eng review before code, and lands 
 ### C5. Mentor dashboard
 - **Club overview:** rating trend, activity, consistency and inactive-student alerts.
 - **Per-student view:** weak and strong tags from the skill model, recent contests, sheet progress and assignment status.
+- **Privacy decision first (from C2 R7):** daily-pick reasons and skill numbers are student-only today, and the sharing page says "Daily plan: never shared". Showing them to mentors needs a decision, new consent text and a sharing-page update.
 - **Done when:** every number on the dashboard traces to a tested query, and the privacy rule from C1 holds.
 
 ### C6. AI resource recommendations for mentors
 - **Catalog:** a curated, versioned list of books, camps and online courses, each tagged by topic and level. Upcoming contests come from the Codeforces `contest.list` API.
 - **Recommendation:** the first version is rule-based, matching weak tags and level to catalog entries. An LLM layer then ranks and explains picks for a student or the club. It uses only the curated catalog and the student's stats, behind the existing spend gates.
 - **Done when:** recommendations cite only catalog entries (no invented books or camps), and the LLM step is optional and gated.
+
+## Product redesign (user feedback, 2026-12-19)
+
+**The feedback:** the app reads like a text-heavy single page. It doesn't feel like a club's own space, and it doesn't tell a student where they stand or what to work on. The goal is a production-grade product the user plans to run as a startup.
+
+**Decisions (user, 2026-12-19):**
+
+| # | Decision | Rejected |
+|---|---|---|
+| D44 | Start with the landing site (front page, About, Contact) and a focused dashboard ("Welcome, <CF handle>", status, what to work on next) | Practice workspace first; club world first |
+| D45 | An AI coach (Socratic, like INDEX_0's "Coach / Ask Zero") is planned as its own phase on the Claude API, with a per-user daily limit and a hard monthly dollar cap. No paid call happens until the user approves that phase's budget | Leave the AI coach out |
+| D46 | Codeforces statements stay on Codeforces. CF sends `X-Frame-Options: SAMEORIGIN` and answers automated requests with a Cloudflare 403 (checked 2026-12-19), and copying statements would republish CF content. The practice screen shows a problem card (name, rating, tags, notes, timers) and "Open on Codeforces" | Club-written problems only |
+| D47 | The in-app editor runs code on sample tests, through the existing sandboxed runner (`server/reasoning/runner.ts`: bwrap, CPU/memory caps), with rate limits. The real verdict still comes from submitting on Codeforces | Editor only |
+
+**Phases:** each phase gets its own review before it is built.
+- **U1. Landing and dashboard** (D44).
+  - Public front page, About and Contact with production copy.
+  - The dashboard: greets the student by CF handle, then shows rating vs target, streak, the weakest topics from the C2 skill model, today's plan and one clear next action. Short text, big numbers.
+- **U2. Practice workspace** (D46, D47). One screen holds:
+  - a problem card;
+  - a code editor (C++/Python/Java, Vim mode) that runs sample tests;
+  - Markdown notes;
+  - the existing thinking and implementation timers.
+- **U3. AI coach** (D45), once its budget is approved. It works inside U2 and gives hints from the student's code and notes without revealing a solution.
+- **U4. Analytics.** Reasoning Profile and Progress become charts from live data:
+  - a rating line;
+  - a topic radar or pie of skill;
+  - solves per tag;
+  - a projection to the target date, with its evidence.
+- **U5. Club world.** A club home with its own look:
+  - club chat;
+  - an in-club leaderboard by streak and per-tag consistency, not rating (cross-club boards stay excluded per AGENTS.md);
+  - blitz 1v1 and virtual contests (this absorbs C4).
+- **U6. Sheets gallery.** Sheets become Notion-style cards:
+  - a colour, wallpaper and sticker per sheet;
+  - a completion pie, like AtCoder Problems' training view.
+  - **Built-in lists:**
+    - **Auto-tracked:** AtCoder Beginners Bootcamp, and Codeforces-based lists.
+    - **Manual tick-off only:** Blind 75, NeetCode, and Striver's sheet. These are LeetCode-based, so they can't be auto-tracked. Each list's licence is checked before it's bundled.
+- **U7. Settings.**
+  - Focus topics: pick tags (e.g. graphs, dp) and get a 50–60 problem plan at the target rating, through the C2 recommender.
+  - Appearance: accent colour and background wallpaper, like Theme Studio for Codeforces.
+
+### U1 design review (2026-12-20)
+- **Starting score:** 2/10 for design completeness.
+- **Mockups:** none, because no image API key is set.
+- **Outside voice:** a Claude subagent completed with 19 findings. Each was adopted below or folded into required work. Codex was unavailable.
+- **How this was decided:** D48–D57 were answered one by one. The user then said "go as you recommend" (2026-12-20), so D58 was auto-decided on that instruction.
+
+**Decisions:**
+
+| # | Decision |
+|---|---|
+| D48 | **Dashboard order:** (1) greeting strip: sticker "WELCOME, <CF handle>", then one mono line: rating → target by date · streak; (2) one "Do this next" block; (3) three different status blocks: rating trend sparkline, focus topics (3 weakest tags from the skill model, computed in any recommender mode), consistency (streak plus the last 7 days); (4) smaller row: next club assignment, top sheet progress. The journal moves to Progress. |
+| D49 | **Front page:** ink hero ("Run your school's competitive programming club", "Start a club", "Join with an invite code"); "How a day looks" (the real Today card with demo data); For students / For mentors; real proof only (7.7M attempts, AUC 0.80 vs 0.74); FAQ (password, data, judging, cost); a closing CTA; footer with About, Contact, Privacy, Terms, GitHub. Indexed, with FAQ JSON-LD. |
+| D50 | **Cost:** "Free for students and clubs during the beta. No card needed." |
+| D51 | **Next-action rule**, first match wins: no handle → connect; sync failed → retry; no goal → set target; not planned → build today's plan; in progress → resume; problems left → start the next one; all done → "Done for today. Streak is safe." plus an extra problem on the weakest tag; rest day → "Rest day. Back <next day>". |
+| D52 | **Onboarding:** a 3-step /welcome after sign-up (handle with a live rating preview, target presets, first plan); every step skippable, with "1/3" progress. |
+| D53 | **Routes:** /, /about, /contact, /privacy and /terms are public, with their own header and footer. Signed-in users see the front page with "Open dashboard". Sign-in goes to the `?next=` page or /dashboard; sign-up goes to /welcome. |
+| D54 | **Contact:** messages are stored in `contact_messages`, rate-limited, with a honeypot field. An operator command reads them. No email server. |
+| D55 | **Copy rule:** "effort yes, promises no". Disclaimers move into an (i) tooltip. |
+| D56 | **Navigation:** Home, Today, Profile, Clubs, Sheets, Progress, Settings. The handle sits at the top of the sidebar in its CF rank colour. |
+| D57 | **Brand:** one constant (`shared/brand.ts`), still "CF Reasoning Trainer" until renamed. |
+| D58 | **Responsive and accessibility:** at 375px, one column, the CTA full width above the fold, and numbers at 36px; three blocks per row from 768px; front-page CTAs stacked at 48px; the public header collapses to a menu; targets ≥ 44px; contrast ≥ 4.5:1; landmarks and a skip link; text alternatives for charts. |
+| — | **State matrix (adopted):** loading, no handle, first sync, sync failed, partial history, unrated, no goal, goal reached, deadline passed, zero solves, per-block errors; Contact form states; signed-in front page. |
+| — | **DESIGN.md amended (adopted):** Persuade surfaces, the hero pattern, display ≤ 4.5rem, width ≤ 1100px, one sticker-settle motion, big-number tiles, the copy rule. |
+
+**Required work for these decisions** (from the outside voice):
+- the consistency time zone falls back to the browser's zone when there is no goal (F17);
+- greet with the handle in its real case (F14);
+- the rating sparkline uses the existing `ratingHistory` in the profile snapshot (F12).
+
+**Implementation Tasks (U1):**
+- [x] **U1-T1:** brand constant, DESIGN.md amendment, public header/footer layout, and the routes for /, /about, /contact, /privacy, /terms.
+- [x] **U1-T2:** front page per D49 and D50, About, Privacy, Terms copy.
+- [x] **U1-T3:** contact API (migration 0015, rate limit, honeypot) and the operator command.
+- [x] **U1-T4:** `GET /api/training/skill` (owner-only; computed in any recommender mode) and the consistency `?tz=` fallback.
+- [x] **U1-T5:** dashboard per D48, D51 and the state matrix; nav per D56.
+- [x] **U1-T6:** /welcome onboarding per D52; auth redirects per D53.
+- [x] **U1-T7:** tests, then a browser check at desktop and 375 px.
+
+**U1 build notes (2026-12-20).** Built as planned. Two findings from the browser check changed the rules: a generated plan with no problems in it now shows "Open today's plan" instead of "Done for today. Streak is safe." (it is not a finished day), and the dashboard hero stacks below 1280 px because the greeting broke mid-word beside the action at laptop widths. The contact rate limit counts rejected attempts too, so a bot cannot probe the validator. 178/178 tests, verify:files clean, browser-checked at desktop and 375 px on a throwaway database. Not committed; migration 0015 not applied to the local database.
 
 ## Rule changes this pivot needs (AGENTS.md)
 - **Club features are in scope:** mentors, clubs, Excel sheets, contests and blitz are no longer excluded.
@@ -550,17 +633,810 @@ Pass 5 stays at 6/10 until DESIGN.md exists (the existing TODO, via /design-cons
 
 Unresolved design decisions: none.
 
+## C2 eng review (2026-12-14)
+
+Target: Phase C2 of this plan (the skill model and daily recommendations), checked against the existing code at c4ee59d. The C2 plan text above is unchanged; approved amendments are recorded in the decision ledger below.
+
+### C2 scope record
+
+- **Feature answers:** no feature cuts proposed. Every C2 item is needed for its "Done when" line.
+- **Structure:** smaller arrangement (D33, answered 2026-12-14).
+- **Accepted scope:**
+  - `shared/` holds two named ranges: `TRAINING_RATING_RANGE` (800–3500) and `REASONING_RATING_RANGE` (1200–2000).
+  - These switch to the training range: training paths, catalog summary and list, goal input, the three training DB checks, and client text.
+  - The five reasoning files (backfill, coverage, knowledge, service, dataset) stay untouched, per D8.
+  - `lookahead.ts` clamps its window to the reasoning range.
+  - There is one new model module, `server/training/skill-model.ts`, and one script, `script/skill.ts`, with `fit` and `eval` subcommands.
+  - About 18 files, 2 new modules.
+- **Pending remedies:** R5–R11 (F1–F7).
+- **Scope Challenge result:** scope accepted as-is. The smaller arrangement keeps every feature.
+
+### C2 Scope Challenge findings
+
+1. **F1** [CRITICAL] (confidence: 9/10) `server/training/planner.ts:120`. "Beat today's rule-based planner on log loss / AUC" can't be measured as written.
+   - The planner emits a ranking score, not a probability: `const score = 30 - Math.abs(item.rating - preferredRating) / 5 + recency - ...`.
+   - The score depends on training-timer history (`bandPerformance`, planner.ts:31), which public submission data does not have.
+2. **F2** [CRITICAL] (confidence: 9/10) `server/codeforces/profile.ts:45`. There's no data source for the global priors or for a meaningful evaluation.
+   - Submissions exist only for handles connected in this app (`sync(userId, rawHandle)`), which is a handful of users locally.
+   - A public dataset exists: `denkCF/UsersCodeforcesSubmissionsEnd2024`. It has about 15k anonymized users, with verdict, problem rating and time, under CC BY 4.0. [Layer 2, web search 2026-12-14; schema not yet verified locally]
+3. **F3** [CRITICAL] (confidence: 9/10) `client/src/pages/clubs.tsx:102`. The plan's "a reason a mentor can read" contradicts the C1 privacy promise (D31): `<li>Daily plan</li>` is listed under "Never shared".
+4. **F4** [INFORMATIONAL] (confidence: 8/10) The plan doesn't say where θ lives.
+   - All submissions are already stored per profile (`server/codeforces/profile.ts:97`), so θ can be recomputed deterministically.
+   - A persisted table adds a second owner of derived state (red flag 5).
+5. **F5** [INFORMATIONAL] (confidence: 9/10) Tags never get filled for existing rows, for two reasons:
+   - The catalog refresh skips for a week (`server/codeforces/catalog.ts:27`: `Date.now() - state.refreshedAt.getTime() < WEEK) return summary();`).
+   - Submission sync inserts problems with `onConflictDoNothing()` (`server/codeforces/profile.ts:109`).
+   - Tags are also dropped at parse time: `cfProblemSchema` has no `tags` (`server/codeforces/types.ts:6`).
+6. **F6** [INFORMATIONAL] (confidence: 7/10) The plan doesn't define the "flag" (C2 "Done when"). The config has no feature flags today (`server/config.ts`).
+7. **F7** [INFORMATIONAL] (confidence: 7/10) Independent per-tag θ is sparse for beginners, who have a few attempts per tag. The plan's "combines its tag skills" leaves the combination rule open.
+
+### C2 reality rows
+
+| Premise | Claim | Receipt | Verdict |
+|---|---|---|---|
+| P1 | Tags are not stored | server/db/schema.ts (cfProblems has no tags column); server/codeforces/types.ts:6 | true |
+| P2 | Range 1200–2000 is enforced in DB checks | server/db/schema.ts:120,146,226; migrations/0002_training_engine.sql:26,50 | true |
+| P3 | Goal input caps target at 2000 | shared/training.ts:13 | true |
+| P4 | Planner time budget is reusable as is | server/training/planner.ts:75-107 | true |
+| P5 | Reasoning paths hard-code 1200–2000 | server/reasoning/backfill.ts:45, coverage.ts:40, knowledge.ts:7, service.ts:52, dataset.ts:151 | true |
+| P6 | Lookahead derives its window from the planner band | server/training/lookahead.ts:23-24 | true |
+| P7 | A public anonymized submissions dataset exists | dataset card read by the outside voice 2026-12-14: one CSV, 17.6M rows, 135 MB zip, no tags | true (local schema check in T0) |
+
+unverified=0
+
+- REALITY: premise-table pass 7 premises, 0 unverified (P7 settled by the dataset card) cf-reasoning-trainer/server/training/lookahead.ts:24
+- REALITY: already-done pass origin/main has no C2 work since 2026-12-12 (git log origin/main -- server shared) cf-reasoning-trainer/server/training/planner.ts:120
+- REALITY: surface-check pass Named routes and scripts exist or are proposed: planToday (server/training/service.ts:113), problemset.problems via client.problemset (server/codeforces/catalog.ts:35); script/skill.ts proposed cf-reasoning-trainer/server/codeforces/catalog.ts:35
+- REALITY: binding-decisions finding The plan's mentor-readable reasons conflict with D31's "Daily plan never shared"; D8 is kept by D33 cf-reasoning-trainer/client/src/pages/clubs.tsx:102
+- REALITY: numbers pass The file counts (~25 vs ~18) are [estimated] from the grep of range literals; stretch band 0.4–0.7 is a plan input, not measured cf-reasoning-trainer/server/training/planner.ts:83
+- REALITY: deferred-asks pass No linked issue; the plan's C2 bullets are all kept (no cuts) cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:40
+- REALITY: pr-count pass Default one PR per wave (no .gstack/ship-policy.json); C2 is one PR on top of PR #5 cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:29
+
+### C2 decision ledger
+
+#### R5: what "beats the baseline" means (F1)
+Finding: F1, CRITICAL, 9/10, server/training/planner.ts:120, reviewer: Claude (this review)
+Plan baseline: "the model must beat today's rule-based planner on log loss / AUC for predicting solves" (C2 Evaluation bullet)
+Runtime evidence: planner.ts:116-123 produces an additive ranking score with no probability. Its band input needs training-timer history (planner.ts:31-56), which public data lacks.
+Comparison grid:
+
+| Choice | Current | A | B |
+|---|---|---|---|
+| R5 prediction baseline | rule-based planner (not a probability) | rating-only Elo, P = 1/(1+10^((b−r)/400)), r = the user's rating at the attempt, plus a constant base rate | planner score calibrated by a logistic fit on the train split |
+| R5 pass bar | beat planner on log loss/AUC | skill model beats rating-only Elo on both log loss and AUC on a time-split held-out set | skill model beats the calibrated planner score on both |
+| R5 planner comparison | — | separate pick-level check: on held-out days, the solve rate of planner picks vs model picks among attempted problems (reported, not a gate) | none beyond B |
+| R6–R11 | pending | pending | pending |
+
+Question D34:
+D34 — What should the C2 model have to beat?
+
+Project: cf-reasoning-trainer, Phase C2.
+ELI10: The plan says the new model must beat "today's planner" at predicting solves. The planner never predicts a chance of solving. It only sorts problems by a points score that partly comes from timer data that public data doesn't have. So we need a fair yardstick that actually outputs a probability.
+Stakes: a yardstick that can't be computed makes the "Done when" line impossible to check, or quietly redefined later.
+Recommendation: A, because rating-only Elo is the strongest simple baseline. Codeforces defines problem ratings on that scale, so beating it shows the tag skills add real signal.
+Header: Baseline
+Options:
+A) Rating-only Elo baseline (Recommended)
+Gate: the skill model beats rating-only Elo (and a constant rate) on log loss and AUC on later, held-out submissions. The planner's picks get a separate solve-rate comparison in the report, as information, not a gate. CC ~15 min extra. Low risk.
+B) Calibrated planner score
+Fit a logistic curve to the planner's score and use that as the yardstick. The timer-history part of the score is missing in public data, so it degrades to "distance from the band". It is weaker and harder to explain. CC ~30 min.
+
+State: approved
+Actual answer: A) Rating-only Elo baseline. An authorized auto-decision: on 2026-12-14 the user answered D34 with "continue without asking me anything", so the recommended option is taken.
+Accepted scope: The gate is that the skill model beats rating-only Elo (and a constant base rate) on both log loss and AUC, on a time-split held-out set. The planner's picks get a solve-rate comparison in the report, as information, not a gate.
+History: none
+
+#### R6: data for global priors and evaluation (F2)
+Finding: F2, CRITICAL, 9/10, server/codeforces/profile.ts:45, reviewer: Claude
+Plan baseline: "Global priors are fitted offline on public submission data"; "on held-out later submissions" (no source named)
+Runtime evidence: only handles connected in this app have submissions. The public dataset's schema and size are unverified (P7).
+Comparison grid:
+
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R6 source | unnamed | `denkCF/UsersCodeforcesSubmissionsEnd2024` (CC BY 4.0), joined to tags from `cf_problems` | the CF API `user.status` for a sampled handle list, throttled to 1 call per 2 s |
+| R6 storage | — | raw files in a gitignored `data/` folder; only `server/training/skill-priors.json` (tag offsets and fit metadata) and `docs/SKILL_MODEL_EVAL.md` are committed | same |
+| R6 download gate | — | the download needs the user's explicit yes at build time, stating file name, source and size | same |
+
+Question D35 (not sent: the user asked for no questions, 2026-12-14). Header: Data source. Options: A) Public dataset (Recommended): the dataset is anonymized, licensed and already collected, so there is no API load and no handle list to build. B) CF API sample: live, but rate-limited, and it stores third-party handles.
+State: approved
+Actual answer: A) Public dataset, an authorized auto-decision (same user instruction).
+Accepted scope:
+- `script/skill.ts fit` reads the dataset from `data/`, fits the tag offsets and writes `skill-priors.json`.
+- `eval` writes the report.
+- If the schema check at build time finds no usable verdict, problem or time columns, stop and report back. Do not fall back silently.
+History: none
+
+#### R7: who sees a pick's reason (F3)
+Finding: F3, CRITICAL, 9/10, client/src/pages/clubs.tsx:102, reviewer: Claude
+Plan baseline: "Every pick carries a reason a mentor can read"; C1 D31: daily plan "Never shared"
+Runtime evidence: the clubs controller exposes no training data to mentors.
+
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R7 reason visibility | mentor-readable (plan) vs never shared (D31) | student only in C2; mentor visibility decided in C5, together with new consent and sharing-page text | expose reasons to mentors now and rewrite D31 |
+
+State: approved
+Actual answer: A) Student only, an authorized auto-decision.
+Accepted scope: the reason is stored on `training_assignments.reason` and shown on Today's training. Nothing new goes on any `/api/clubs` route. The C5 plan gets a note.
+History: none
+
+#### R8: where θ lives (F4)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R8 θ storage | unspecified | a pure function recomputes θ on demand from stored submissions (`skill-model.ts: fitStudent(attempts, priors)`) | a persisted `user_skills` table updated on every sync |
+
+State: approved
+Actual answer: A) Recompute on demand, an authorized auto-decision.
+Accepted scope: no new table. The same function serves the planner, the eval script and later the C5 views. Persisting is revisited only if a measured club view is slow.
+History: none
+
+#### R9: tags storage and backfill (F5)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R9 storage | none | `cf_problems.tags text[] not null default '{}'` | a join table `problem_tags` |
+| R9 backfill | refresh skipped for 7 days | migration 0013 sets `cf_catalog_state.refreshed_at = null`, so the next refresh is unconditional; submission upsert updates tags when they are non-empty | manual forced refresh |
+
+State: approved
+Actual answer: A, an authorized auto-decision.
+Accepted scope:
+- `cfProblemSchema` gains `tags: z.array(z.string().max(64)).max(32).default([])`.
+- The catalog upsert sets tags.
+- Submission persistence changes from do-nothing to update-tags-when-the-incoming-list-is-non-empty.
+History: none
+
+#### R10: the flag (F6)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R10 flag | undefined | server config `RECOMMENDER=rules|skill`, default `rules`, read in `readConfig` | per-user toggle in goal settings |
+| R10 audit | — | `training_assignments.strategy` (`rules`|`skill`) and `reason` are recorded per pick | none |
+
+State: superseded by the reopened record under "C2 Outside voice"
+Actual answer: A, an authorized auto-decision.
+Accepted scope: as in column A. Existing rows default to `rules`.
+History: none
+
+#### R11: model shape (F7)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R11 shape | per-tag θ, combination open | θ_tag = θ_global + δ_tag. δ_tag starts at the global prior offset and is shrunk by n/(n+k); k is fitted. A multi-tag problem uses the mean δ of its tags; `*special` is ignored; an untagged problem uses θ_global | independent θ per tag, min over tags |
+| R11 start | — | θ_global starts at the student's earliest known CF rating, else 800 | same |
+| R11 update | Elo-style | K-factor Elo over attempts in time order. One attempt is the first submission per (student, problem): solved if any OK, otherwise failed | same |
+
+State: superseded by the reopened record under "C2 Outside voice"
+Actual answer: A) Global plus shrunk tag offsets (multi-concept Elo, Pelánek), an authorized auto-decision.
+Accepted scope: as in column A, with K and k fitted by `skill fit` and stored in `skill-priors.json`.
+History: none
+
+#### R12: how the skill model plugs into the planner (A1)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R12 seam | — | `recommendDay` takes an optional `rank` strategy for the new-problem loop (planner.ts:109-130). Capacity, carry-over and minutes are unchanged | a separate `recommendSkillDay` that copies the carry and capacity logic |
+
+State: approved
+Actual answer: A) Injected ranker, an authorized auto-decision.
+Accepted scope: as in column A, plus the A2 eligibility and fallback rules below.
+History: none
+
+### C2 1. Architecture review
+
+**Two shapes.**
+- **Shape A (picked, R12):** `skill-model.ts` exposes `fitStudent(attempts, priors) → Skills`, `predict(skills, problem) → p` and `explain(skills, problem) → string`. The planner gets a `rank` callback.
+- **Shape B:** a second planner, `recommendSkillDay`, with its own capacity and carry logic. B duplicates about 60 lines of carry and capacity rules (red flag 6, two ways to do one task).
+- A hides the whole model behind three functions and leaves one owner for time budgets.
+
+**Flow.**
+```
+planToday (service.ts)
+  ├─ load goal, profile, assignments, submissions, candidates (rating in TRAINING_RATING_RANGE, has url)
+  ├─ config.RECOMMENDER === "skill"?
+  │    ├─ no  → recommendDay(input)                      strategy=rules
+  │    └─ yes → attempts = firstAttemptPerProblem(submissions)
+  │             skills = fitStudent(attempts, priors)
+  │             recommendDay(input, rank = stretchRanker(skills))
+  │               ├─ eligible: not solved (CF or training), not recently assigned, rating known
+  │               ├─ p in [0.4,0.7] → score by purpose target p, weak-tag weight, target-rating pull
+  │               ├─ none → widen to [0.3,0.8]
+  │               └─ none → rules ranking for that slot, strategy=rules, reason "no problem in stretch band"
+  └─ insert assignments with strategy + reason
+script/skill.ts fit  : dataset (data/, gitignored) → tag offsets, K, k → server/training/skill-priors.json
+script/skill.ts eval : time split → constant | rating-only Elo | skill model → docs/SKILL_MODEL_EVAL.md
+```
+
+Findings:
+- **A1** [INFORMATIONAL] (confidence: 8/10), server/training/planner.ts:109-130. The ranking is the only part to replace. Approved through R12.
+- **A2** [INFORMATIONAL] (confidence: 8/10), server/training/planner.ts:111-113. In skill mode the band window `lower`..`upper` must not filter candidates, because P(solve) selects instead. The model also needs a known rating, since b comes from it.
+  - Approved (auto): skill mode uses the TRAINING range as its window.
+  - Fallback ladder as in the flow above. Every fallback is visible in `strategy` and `reason`.
+- **A3** [INFORMATIONAL] (confidence: 9/10), server/training/lookahead.ts:24. `bandOf` widens with the training range, so the lookahead must clamp to `REASONING_RATING_RANGE` or it will send keys outside 1200–2000 into the frozen pipeline. Covered by D33.
+- **Red flags:**
+  - Hand-synced range list (flag 8): fixed by D33.
+  - Elo formula in two places (flag 2): the eval script imports `predict` from `skill-model.ts`, and the baseline uses the same function with tag offsets turned off.
+  - No other flags.
+- **Security:** reasons contain only the student's own data and stay off club routes (R7). No new route. The dataset holds anonymized handles; none are stored in the DB.
+- **Production failure:** a student with no submissions gets θ_global = CF rating or 800, so picks fall at b ≈ θ. Tested.
+
+Dispositions: A1 approved (R12), A2 approved (auto), A3 approved (D33).
+
+### C2 2. Code quality review
+- **Q1** [INFORMATIONAL] (confidence: 9/10), client/src/pages/progress-history.tsx:54, `Array.from({ length: 9 }, (_, i) => 1200 + i * 100)`. 800–3500 would make 28 tiles. Show only bands with attempts plus the current band.
+- **Q2** [INFORMATIONAL] (confidence: 9/10), client/src/pages/training-settings.tsx:36, `min={1200} max={2000}` and the "covers 1200–2000" text. Take both from `TRAINING_RATING_RANGE`.
+- **Q3** [INFORMATIONAL] (confidence: 9/10), client/src/pages/todays-training.tsx:44, the "rated 1200–2000 problems available" text. Take it from the constant.
+- **Q4** [INFORMATIONAL] (confidence: 7/10), server/training/planner.ts:11. Skill picks keep the purpose enum so the UI and the history keep working:
+  - growth targets p ≈ 0.45;
+  - speed targets p ≈ 0.70;
+  - weakness targets the most negative δ tag at p ≈ 0.55.
+- **Q5** [INFORMATIONAL] (confidence: 8/10), server/training/planner.ts:83. The carry-over `catalog` filter also hard-codes 1200–2000, so it switches to the training range. Otherwise carried 900-rated work would be dropped.
+
+Dispositions: Q1–Q5 approved (authorized auto-decision).
+
+### C2 3. Test review
+Framework: Node test runner with real disposable Postgres (`tests/helpers.ts`).
+
+```
+CODE PATHS                                              USER FLOWS
+[+] server/training/skill-model.ts (new)                [+] Today's training, RECOMMENDER=skill
+  ├── fitStudent()                                        ├── [GAP] picks carry strategy=skill + reason text
+  │   ├── [GAP] no attempts → θ = rating or 800           ├── [GAP] 900-rated beginner gets 800–1100 picks
+  │   ├── [GAP] solve raises θ_tag, fail lowers it        └── [GAP] reason not exposed on /api/clubs routes
+  │   └── [GAP] shrinkage: 1 attempt moves δ less than 20 [+] Goal settings
+  ├── predict()                                           ├── [GAP] target 800 and 3500 accepted, 799/3501 rejected
+  │   ├── [GAP] untagged → global; *special ignored       └── [GAP] progress tiles show only bands with data
+  │   └── [GAP] multi-tag uses mean δ                    [+] RECOMMENDER=rules (default)
+  └── explain() [GAP] "DP skill 1380 vs problem 1500: 52%"  └── [★★★ TESTED] tests/training.test.ts (regression)
+[+] planner.ts recommendDay(rank)
+  ├── [★★★ TESTED] rules path unchanged — tests/training*.test.ts
+  ├── [GAP] stretch band → widen → rules fallback with reason
+  └── [GAP] never picks a CF-solved or recently assigned problem in skill mode
+[+] catalog/profile tags
+  ├── [GAP] refresh stores tags; migration forces next refresh
+  └── [GAP] submission upsert fills tags of an existing tagless row
+[+] lookahead clamp [GAP] band 900 → window stays inside 1200–2000
+[+] script/skill.ts
+  ├── [GAP] fit on a 3-user fixture writes valid priors JSON
+  └── [GAP] eval time split: no attempt in test precedes train cutoff; report has 3 rows
+COVERAGE: 1/19 paths tested | QUALITY: ★★★:1 | GAPS: 18 (0 E2E, 0 eval)
+```
+
+Planned tests (all fast behavior tests; LLM eval scope is none, because the pipeline is frozen):
+- `tests/skill-model.test.ts`:
+  - Value: protects=fitStudent/predict/explain contract; fails_when=Elo sign, shrinkage or tag mean breaks; why_new=no model exists; seam=none; no_claim=real-data calibration (fixture only).
+- Extend `tests/training.test.ts` with skill-mode planToday cases:
+  - Value: protects=skill picks exclude solved and recent problems, carry strategy and reason, and fall back; fails_when=eligibility or fallback regresses; why_new=only rules mode is covered; seam=config flag (a production caller needs it); no_claim=pick quality.
+- Extend `tests/codeforces.test.ts`:
+  - Value: protects=tags parse, store and backfill; fails_when=tags dropped or never refreshed; why_new=tags are new; seam=none; no_claim=live CF API (mock client).
+- Extend `tests/security.test.ts`:
+  - Value: protects=migration pin 14, DB checks 800–3500, and the reason absent from club responses; fails_when=check or privacy regresses; why_new=new range and column; seam=none; no_claim=none beyond protects.
+- `tests/skill-script.test.ts`:
+  - Value: protects=time-split integrity and report shape; fails_when=leakage across the split; why_new=new script; seam=none; no_claim=real dataset results.
+- Lookahead clamp: extend `tests/lookahead-verification.test.ts`:
+  - Value: protects=the frozen pipeline range; fails_when=the window leaves 1200–2000; why_new=the band can now be below 1200; seam=none; no_claim=none.
+- Regression (CRITICAL): rules mode is unchanged. The existing training tests stay green untouched apart from range text.
+
+Tests made obsolete: none. `tests/ui.test.ts` range text assertions are updated, not retired.
+
+### C2 4. Performance review
+- **P1** [INFORMATIONAL] (confidence: 6/10, scale estimated), server/training/service.ts:131-140. Widening to 800–3500 grows candidate rows from about 6k to about 9k [estimated]. The model then fits over all of a student's submissions (up to a few thousand). Both run once per planToday under the user advisory lock, which is acceptable. No index needed.
+- **P2** [INFORMATIONAL] (confidence: 7/10), script/skill.ts. The dataset may be several GB [estimated, size unverified]. `fit` and `eval` must stream rows and keep only per-user running state, never load the file whole. If the format is Parquet, one small reader devDependency is allowed for the script only, named at build time.
+
+Dispositions: P1 accepted as is; P2 approved (auto).
+
+### C2 Outside voice (native fallback, 2026-12-14)
+Codex was skipped because of a known pin to an unavailable model (learning codex-model-unusable). A Claude Plan subagent completed within the five-minute window, with VERDICT: FINDINGS (12 findings). It read the dataset card, which settles P7:
+- one CSV, 17.6M rows, 135 MB zipped;
+- columns `handle` (anonymized), `rating_at_submission`, `problem_rating`, `id_of_submission_task` (e.g. `2034G1`), `verdict`, `time`;
+- no tags and no participant type.
+
+All of the dispositions below are authorized auto-decisions: the user said "continue without asking me anything" on 2026-12-14. Reopened choices keep their earlier values in History.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| OV1 | Critical | The skill model starts cold, while the baseline uses `rating_at_submission`, so the model can lose by construction | Accepted: reopens R11 (below) |
+| OV2 | High | One "attempt" is undefined (4 WA + AC = 4 losses?) | Accepted, R13 |
+| OV3 | High | The model learns P(solve \| submitted), not P(solve \| assigned) | Accepted, R14 |
+| OV4 | High | The dataset has no participant type | Accepted, R13 (all participant types, online too) |
+| OV5 | High | The join and the baseline are unproven, and there's no plan if the gate fails | Accepted, R15 and task T0 |
+| OV6 | High | Band, purpose and progression semantics in skill mode; the UI band tells a different story from the picks | Accepted, R16 |
+| OV7 | Medium | One global offset per tag likely ≈ 0 | Accepted: R11 priors per (tag, 200-point rating bucket); the "start sensibly" claim stands only if eval shows the gain |
+| OV8 | Medium | Eval leakage | Accepted, R15 |
+| OV9 | Medium | Streaming and toolchain for 17.6M rows | Accepted: Node, streaming `unzip -p` into a line reader, per-user compact state; no new dependency (CSV, not Parquet) |
+| OV10 | Medium | The lookahead window is empty outside 1200–2000 | Accepted: the lookahead returns `{ status: "out_of_reasoning_range" }` with no keys, and the CLI prints it |
+| OV11 | Medium | A server-wide flag can't compare strategies | Accepted: reopens R10 (below) |
+| OV12 | Low | Reason wording; CF-failed problems; narrow tag upsert; silent tag backfill; unused `trainingEligible` | Accepted, R17 |
+
+#### R11 (reopened by OV1, OV7)
+History: the first approval (2026-12-14) started θ_global at the earliest CF rating and updated it by Elo from submissions, with one global prior offset per tag.
+State: approved
+Actual answer: an authorized auto-decision (OV1, OV7).
+Accepted scope:
+- θ_global(t) = the student's rating at time t plus a learned per-user residual ρ. Locally the rating comes from `cf_rating_changes`; offline from `rating_at_submission`. With no rating, use 800.
+- ρ is updated Elo-style.
+- θ_tag = θ_global + δ_tag, shrunk by n/(n+k) toward a prior δ per (tag, 200-point rating bucket).
+- A multi-tag problem uses the mean δ, `*special` is ignored, and an untagged problem uses θ_global.
+- With ρ = δ = 0 the model equals the baseline, so the gate measures what tags and residuals add.
+
+#### R10 (reopened by OV11)
+History: the first approval was a server-wide `RECOMMENDER=rules|skill` flag, default `rules`.
+State: approved
+Actual answer: an authorized auto-decision (OV11).
+Accepted scope:
+- `RECOMMENDER=rules|skill|split`, default `rules`.
+- `split` assigns a user to a strategy by a deterministic hash of the user id.
+- `strategy` and `reason` are stored per pick, so the report can compare live solve rates per strategy once data exists.
+
+#### R13: one attempt (OV2, OV4)
+State: approved
+Actual answer: an authorized auto-decision.
+Accepted scope:
+- One event per (user, problem), dated by its first counted submission. The outcome is solved if any OK arrives within 30 days of that date, otherwise failed.
+- Verdicts COMPILATION_ERROR, SKIPPED, TESTING and null are dropped.
+- All participant types count, offline and online alike, so training matches serving. Upsolve inflation is a documented limit.
+- Problems without a rating are dropped.
+- The same `toAttempts()` function in `skill-model.ts` serves the script and the server.
+
+#### R14: training outcomes as evidence (OV3)
+State: approved
+Actual answer: an authorized auto-decision.
+Accepted scope:
+- Online, finished `training_assignments` are merged into the attempt stream:
+  - solved independently with no hint or editorial is a win;
+  - solved with assistance, or unsolved, is a loss;
+  - unfinished is ignored.
+- A training row supersedes the CF event for the same problem.
+- The report states that P is conditional on submitting, and that the stretch band will run harder than nominal.
+
+#### R15: spike first, no leakage, pre-committed failure path (OV5, OV8)
+State: approved
+Actual answer: an authorized auto-decision.
+Accepted scope:
+- **T0 spike** runs before any schema work: download (with the user's yes), parse IDs with `^(\d+)([A-Z][0-9]?)$`, and report the tag match rate against `cf_problems` and the baseline log loss and AUC.
+- **Splits:** a time cutoff, with priors, K and k fitted only before it; plus a user-disjoint 20% holdout.
+- Rows with a missing or zero `rating_at_submission` are dropped from both arms, and the count is reported.
+- **If the gate fails:** ship with `RECOMMENDER=rules` and commit the report showing the loss. C2 still counts as done for the data, ranges and model code, and the "beats the baseline" line is reported as not met.
+
+#### R16: skill mode and the band UI (OV6)
+State: approved
+Actual answer: an authorized auto-decision.
+Accepted scope:
+- In skill mode the band filter is not applied (A2).
+- `progression` is ignored, and the settings page says so.
+- `purpose` maps to target p (Q4).
+- `training_days.band` and the overview's current band are the 100-point bucket of θ_global.
+- `bandPerformance` stats are still shown as history.
+
+#### R17: small fixes (OV12)
+State: approved
+Actual answer: an authorized auto-decision.
+Accepted scope:
+- **Reason text:** names the tag with the lowest δ among the problem's tags and its evidence count, e.g. "dp: 1380 from 7 attempts vs problem 1500, 52%". With fewer than 3 attempts it says "mostly from your rating".
+- **CF-failed unsolved problems:** stay eligible with their own p and get no extra penalty.
+- **Submission tag upsert:** sets only `tags`, and only when the incoming list is non-empty.
+- **Catalog summary:** gains `untagged` (count of in-problemset rows with empty tags), and Today's training shows a notice when that count is above 0 after a refresh.
+- **`trainingEligible`:** deleted (unused: `grep` finds no callers).
+
+### C2 T0 spike results (2026-12-14)
+Dataset: `denkCF/UsersCodeforcesSubmissionsEnd2024@94ac693b`, downloaded with the user's approval. The zip's sha256 is `384c8280…846d`; the raw file is in gitignored `data/`. Command: `npm run skill -- spike` (cutoff 2024-01-01); it takes 50 s and peaks at 1.4 GB RSS [measured]. Output: `data/spike.json`.
+
+- **Coverage:**
+  - 17,607,999 rows; 14,957 users; 7,734,535 attempts after R13 collapsing.
+  - Task-ID parse rate 99.63%. The unparsed IDs are bare numbers, `GP` and `Z*` indexes, which are not problemset problems.
+  - Catalog match 89.27%; tag match 89.01%. That passes the 80% bar.
+  - `rating_at_submission` varies for 14,934 of 14,957 users, so it is a true at-submission rating.
+- **Selection bias, now measured:** among attempts the student submitted to, 92.4% are solved within 30 days (train set). Even 1000+ points above the student's rating, 77% are solved.
+
+  | rating − problem | −1000 | −500 | −200 | 0 | +200 | +500 | +1000 |
+  |---|---|---|---|---|---|---|---|
+  | solve rate | 0.773 | 0.811 | 0.882 | 0.919 | 0.952 | 0.979 | 0.993 |
+
+- **Baselines on held-out attempts:**
+
+  | | by time (2.27M) log loss | AUC | by user (1.42M) log loss | AUC |
+  |---|---|---|---|---|
+  | constant rate | 0.2264 | 0.500 | 0.2466 | 0.500 |
+  | raw rating Elo | 0.9025 | 0.742 | 0.8632 | 0.749 |
+  | calibrated rating (σ(2.538 + 0.168·gap/100)) | **0.2083** | **0.742** | **0.2242** | **0.749** |
+
+**What the spike changes (D35, approved by the user 2026-12-14: "Yes, adopt both"):**
+1. **The R5 gate is too easy as written.** Raw Elo loses to a constant on log loss, so "beat rating-only Elo on log loss" is met by any calibrated model. Proposed gate: beat the *calibrated* rating-only baseline on both log loss and AUC, on both splits.
+2. **The 0.4–0.7 stretch band can't exist on the data's own scale.** The data measures P(solve | the student chose to submit), and that never falls below about 0.77. Proposed:
+   - Keep the stretch band on the Codeforces scale (raw Elo P 0.4–0.7, i.e. problems from about 150 above to 70 below the student's skill for the tag).
+   - Label it in reasons as "Codeforces-scale", not "you will solve this X% of the time".
+   - Use the calibrated model only for evaluation and ranking quality.
+
+#### R5 (reopened by T0, D35)
+History: D34 approved "beat rating-only Elo (and a constant rate) on log loss and AUC". T0 showed raw Elo loses to a constant on log loss (0.90 vs 0.23), so that gate was trivially met.
+State: approved
+Actual answer: D35 "Yes, adopt both" (user, 2026-12-14).
+Accepted scope:
+- **Gate:** the skill model beats the calibrated rating-only baseline σ(a + b·(rating − problem)/100), fitted on the train split, on both log loss and AUC, for both the time split and the user-disjoint split.
+- **Today's numbers to beat:** time 0.2083 / 0.742; user 0.2242 / 0.749.
+- **Stretch band:** stays on the Codeforces scale, raw Elo P 0.4–0.7 between the student's tag skill and the problem rating (about +150 to −70 points). The reasons say "Codeforces-scale chance", never a promise of a personal solve rate.
+- **Calibrated probabilities:** used for evaluation only.
+
+### C2 build notes (2026-12-14)
+T2–T7 are built, but not yet committed. All 157 tests pass, and the 375 px layout was checked in a browser against a throwaway database.
+
+- **Gate (D35): passed.** `docs/SKILL_MODEL_EVAL.md`, using priors fitted on train data only (`server/training/skill-priors.json`, 513 tag/bucket cells; learning rates 160/160, shrink 1).
+
+  | Test set | Baseline log loss / AUC | Skill model |
+  |---|---|---|
+  | Later attempts | 0.2083 / 0.742 | 0.1888 / 0.799 |
+  | Unseen users | 0.2242 / 0.749 | 0.2033 / 0.809 |
+
+- **Honest ablation:** most of the gain is the per-student residual, which with tags off scores 0.1899 / 0.795 and 0.2046 / 0.805. Tags add about +0.004 AUC.
+- **Found in the browser check and fixed:**
+  - Low-evidence reasons said "mostly from your rating", although the population tag prior moves the number. They now say "estimated from your rating and similar students".
+  - The dashboard showed the rule-based band while Today's training showed the skill band. In skill mode, the planned day's band now drives both.
+- **Default:** `RECOMMENDER` stays `rules`. Set `RECOMMENDER=skill` or `split` to turn the model on.
+
+### C2 NOT in scope
+- Mentor-visible reasons and skill charts: C5, with a privacy decision (R7).
+- Persisted skill table: only if a measured C5 view needs it (R8).
+- Changing the frozen reasoning pipeline's range: D8 and D33.
+- Per-user A/B of strategies: the flag is server-wide (R10).
+
+### C2 What already exists
+- Capacity, carry-over and minutes: `recommendDay` (reused through R12).
+- Submission store and sync: `profile.ts` (reused; the upsert gains tags).
+- Catalog refresh with advisory lock: `catalog.ts` (reused; gains tags).
+- Open-r1 dataset tags are stored for editorials (`dataset.ts:214`), but they cover only dataset problems, so the CF API catalog stays the tag source.
+
+### C2 Failure modes
+| Path | Failure | Covered by | User sees |
+|---|---|---|---|
+| fitStudent | no submissions | test (θ = rating or 800) | normal picks near their rating |
+| skill ranker | empty stretch band | test (widen, then rules) | picks with reason "no problem in stretch band" |
+| tags backfill | refresh fails after migration | existing lastError path | "Last refresh failed"; model uses θ_global |
+| priors JSON | missing or corrupt at boot | test: readConfig rejects RECOMMENDER=skill without valid priors | server refuses to start in skill mode (loud) |
+| eval | dataset schema mismatch | stop and report (R6) | build stops; no silent fallback |
+No critical gaps.
+
+### C2 Worktree parallelization strategy
+| Step | Modules touched | Depends on |
+|---|---|---|
+| S1 ranges, tags, migration | shared/, server/db, server/codeforces, migrations, client pages | — |
+| S2 skill model + script | server/training (new file), script/ | — (uses fixtures) |
+| S3 planner wiring and flag | server/training, server/config | S1, S2 |
+T0 runs first, alone. Then Lane A: S1 and Lane B: S2. Launch A and B, merge both, then S3. Conflict flag: both touch `server/training` (B adds a new file only).
+
+### C2 Implementation Tasks
+- [x] **T0 (P1, human: ~3h / CC: ~20min)**: spike before schema work, per R15. Done 2026-12-14; see "C2 T0 spike results".
+  - Ask the user to approve the download: denkCF/UsersCodeforcesSubmissionsEnd2024, one CSV zip, ~135 MB, from Hugging Face.
+  - Report the ID parse rate, the tag match rate and the baseline log loss and AUC.
+  - Surfaced by: OV5.
+  - Files: script/skill.ts (spike subcommand), data/ (gitignored).
+  - Verify: numbers printed and recorded in the plan. Stop if the tag match rate is below 80%.
+- [x] **T1 (P1, human: ~3h / CC: ~20min)** (done 2026-12-14, uncommitted; 142/142 tests): ranges — add `TRAINING_RATING_RANGE`/`REASONING_RATING_RANGE`; migration 0013 relaxes 3 checks, adds tags and `strategy`/`reason`, nulls `refreshed_at`.
+  - Surfaced by: D33, R9, R10.
+  - Files: shared/ratings.ts, server/db/schema.ts, migrations/0013_*, shared/training.ts, server/codeforces/*, server/training/service.ts, server/training/lookahead.ts.
+  - Verify: `npm run check && npm test`.
+- [x] **T2 (P1, human: ~2h / CC: ~10min)**: client range text and band tiles.
+  - Surfaced by: Q1–Q3.
+  - Files: client/src/pages/training-settings.tsx, todays-training.tsx, progress-history.tsx.
+  - Verify: tests/ui.test.ts; browser check at 375 px.
+- [x] **T3 (P1, human: ~1d / CC: ~30min)**: `skill-model.ts` with fitStudent/predict/explain.
+  - Surfaced by: R8, R11.
+  - Files: server/training/skill-model.ts, tests/skill-model.test.ts.
+  - Verify: `node --test tests/skill-model.test.ts`.
+- [x] **T4 (P1, human: ~1d / CC: ~30min)**: `script/skill.ts` fit and eval, streaming.
+  - Surfaced by: R5, R6, P2.
+  - Files: script/skill.ts, package.json script, .gitignore data/, tests/skill-script.test.ts.
+  - Verify: fixture test. The real run waits for the user's approval of the dataset download.
+- [x] **T5 (P1, human: ~4h / CC: ~20min)**: planner rank seam, stretch ranker, fallback ladder and `RECOMMENDER` flag.
+  - Surfaced by: R10, R12, A2, Q4, Q5.
+  - Files: server/training/planner.ts, server/training/service.ts, server/config.ts, tests/training.test.ts.
+  - Verify: `npm test`.
+- [x] **T6 (P1, human: ~1h / CC: ~10min)**: Today's training shows the reason; club routes don't.
+  - Surfaced by: R7.
+  - Files: client/src/components/training-assignment.tsx, tests/security.test.ts.
+  - Verify: tests plus a browser check.
+- [x] **T7 (P1, human: ~2h / CC: ~15min)**: run fit and eval on the real dataset and commit `skill-priors.json` and `docs/SKILL_MODEL_EVAL.md`.
+  - Surfaced by: R5, R6.
+  - Files: those two.
+  - Verify: the report shows the skill model beating rating-only Elo on log loss and AUC. If it doesn't, the flag stays `rules` and the result is reported.
+
+Approval readiness: PASS
+- Checked: D33 (structure), R5 (D34 answer), R6–R9, R10 (reopened), R11 (reopened), R12–R17, A2, Q1–Q5 and P2. All except D33 and R5 are authorized auto-decisions under the user's 2026-12-14 instruction "continue without asking me anything".
+- Regression contract: rules mode unchanged, with the existing training tests green (Test review, CRITICAL).
+- The dataset download is not pre-approved: T0 asks for it.
+
+### C2 Completion summary
+- Step 0: Scope Challenge: scope accepted as-is (smaller arrangement, D33).
+- Reality rows: 7/7 tier-1 rows emitted; 0 unverified premises.
+- Architecture Review: 3 issues found.
+- Code Quality Review: 5 issues found.
+- Test Review: diagram produced, 18 gaps identified.
+- Performance Review: 2 issues found.
+- NOT in scope: written.
+- What already exists: written.
+- TODOS.md updates: 0 items proposed (all follow-ups live in C5 and T0).
+- Failure modes: 0 critical gaps flagged.
+- Unresolved decisions: 0 in this review.
+- Outside voice: codex unavailable (pinned model); Claude Plan subagent completed, 12 findings, all accepted.
+- Parallelization: 2 lanes after T0, 2 parallel / 1 sequential.
+- Lake Score: 1/1 (D34 picked the complete option; the auto-decisions are not scored).
+
+## C3 eng review (2026-12-14)
+
+Target: Phase C3 of this plan (problem sheets from Excel), checked against the code at 74cd997 and the demo in `my-code-sheet/` (commit db1f5c9). The C3 plan text above is unchanged; approved amendments are recorded in the ledger below.
+
+### C3 scope record
+- **Feature answers:** no cuts proposed. Every C3 bullet is needed for its "Done when" line.
+- **Structure:** smaller arrangement (D36, answered 2026-12-14).
+- **Accepted scope:**
+  - **Server:** one new module, `server/sheets/service.ts` plus `server/sheets/controller.ts`. It holds sheets, items and the consistency query, and uses `server/clubs/access.ts` for club sharing.
+  - **Client:** `client/src/lib/sheets.ts`, `pages/sheets.tsx` (list and upload) and `pages/sheet.tsx` (items, progress, consistency).
+  - About 14 files.
+- **Pending remedies:** R18–R21.
+- **Scope Challenge result:** scope accepted as-is.
+
+### C3 Scope Challenge findings
+1. **F8** [CRITICAL] (confidence: 9/10) `my-code-sheet/server/controllers/sheets.controller.ts:130`.
+   - The demo parses uploads on the server: `const workbook = xlsx.read(req.file.buffer, { type: "buffer" });`
+   - It uses npm `xlsx@^0.18.5` (`my-code-sheet/package.json:79`), a version with published prototype-pollution and ReDoS advisories. Fixed releases ship only from the SheetJS CDN.
+   - The trainer has no spreadsheet parser today (`package.json` has none).
+2. **F9** [CRITICAL] (confidence: 9/10) The demo has no ownership check on sheets and no row limits.
+   - `sheets.controller.ts:23`: `const sheet = await sheetService.getSheet(sheetId);`, with no user filter, so any account reads any sheet.
+   - Links pass with only `link.startsWith('http')` (`:139`). Title and notes have no length cap, and the row count has no cap.
+3. **F10** [CRITICAL] (confidence: 8/10) Sheet sharing meets the C1 privacy promise.
+   - The C1 join consent text lists only "Codeforces rating, rating history and recent submissions" (`client/src/pages/clubs.tsx:38`).
+   - Manual check-offs on non-Codeforces links are new student data, so showing their progress to mentors needs a privacy rule.
+4. **F11** [INFORMATIONAL] (confidence: 8/10) The plan doesn't define consistency.
+   - It says "streak, problems per week, calendar heatmap" (C3 Progress bullet) but not which events count, which day boundary applies, or how many weeks are shown.
+5. **F12** [INFORMATIONAL] (confidence: 8/10) Codeforces link matching isn't specified.
+   - Links come in several forms: `/problemset/problem/1850/C`, `/contest/1850/problem/C`, mirrors and gym.
+   - `parseProblemRef` in `shared/clubs.ts` already parses one problem reference for C1 assignments. It can be reused.
+
+### C3 reality rows
+| Premise | Claim | Receipt | Verdict |
+|---|---|---|---|
+| P1 | Demo parses xlsx on the server with npm xlsx 0.18.5 | my-code-sheet/server/controllers/sheets.controller.ts:130; my-code-sheet/package.json:79 | true |
+| P2 | Demo has no sheet ownership check | my-code-sheet/server/controllers/sheets.controller.ts:23 | true |
+| P3 | A "done from an accepted submission" query already exists | cf-reasoning-trainer/server/clubs/service.ts:182 | true |
+| P4 | Club role checks live in one guard | cf-reasoning-trainer/server/clubs/access.ts:31 | true |
+| P5 | The join consent text omits sheets | cf-reasoning-trainer/client/src/pages/clubs.tsx:38 | true |
+unverified=0
+
+- REALITY: premise-table pass 5 premises, 0 unverified cf-reasoning-trainer/server/clubs/access.ts:31
+- REALITY: already-done pass no sheet code exists in cf-reasoning-trainer (grep sheet in server/db/schema.ts finds none) cf-reasoning-trainer/server/db/schema.ts:1
+- REALITY: surface-check pass the proposed routes live under /api/sheets; existing /api/clubs routes are reused only through access.ts cf-reasoning-trainer/server/clubs/access.ts:31
+- REALITY: binding-decisions finding the C1 privacy rule (D23 consent text) must extend to sheet progress (F10) cf-reasoning-trainer/client/src/pages/clubs.tsx:38
+- REALITY: numbers pass the file counts (~14 vs ~18) are [estimated] from the proposed module list cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:54
+- REALITY: deferred-asks pass no linked issue; every C3 bullet is kept cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:54
+- REALITY: pr-count pass one PR for C3 (default policy) cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md:29
+
+### C3 decision ledger
+
+#### R18: where the spreadsheet is parsed (F8)
+Plan baseline: "an .xlsx or .csv of problem links becomes a sheet (port of the demo)"
+Runtime evidence: the demo parses server-side with npm xlsx 0.18.5 (P1).
+
+| Choice | Current | A | B | C |
+|---|---|---|---|---|
+| R18 parse place | server (demo) | browser parses the file; the server receives JSON rows and validates them | server parses with exceljs and a size-limited multer upload | server accepts CSV only; users save as CSV |
+| R18 library | npm xlsx 0.18.5 | SheetJS 0.20.x pinned from the official SheetJS CDN tarball, client bundle only | exceljs plus multer (2 new server deps) | none |
+
+Question D37: Where should an uploaded spreadsheet be read? Options: A) Browser parses (Recommended), B) Server parses (exceljs), C) CSV only.
+State: approved
+Actual answer: A) Browser parses (user, 2026-12-14).
+Accepted scope:
+- The page reads .xlsx and .csv with SheetJS 0.20.x, pinned from the official SheetJS CDN tarball (client bundle only). The download is approved at build time.
+- The page sends at most 500 rows as JSON, and the server validates every row.
+- There is no upload middleware and no server-side binary parsing.
+History: none
+
+#### R19: the row contract (F9, F12)
+| Choice | Current | A (taken) | B |
+|---|---|---|---|
+| R19 links | demo: `startsWith('http')` | parsed with URL, http/https only, ≤ 500 chars | same |
+| R19 sizes | none | title ≤ 200, note ≤ 500, 1–500 rows per sheet, ≤ 50 sheets per account | 2000 rows, no account cap |
+| R19 matching | none | /problemset/problem/N/X, /contest/N/problem/X, plain 1850C, m1–m3 mirrors → cf_problems; gym and unknown links stay manual | same |
+| R19 bad rows | demo: silently dropped | skipped and reported by row number, never stored | same |
+| R19 access | demo: any account reads any sheet | owner, or a member of a club it is shared with | same |
+
+Question D38: What does the server accept in a sheet row? Options: A) Strict contract (Recommended), B) Looser limits.
+State: approved
+Actual answer: A) Strict contract (user, 2026-12-14).
+Accepted scope: as in column A. The matcher reuses `parseProblemRef` (shared/clubs.ts), extended with mirrors and plain IDs.
+History: none
+
+#### R20: sharing and privacy (F10)
+Question D39: Who sees a sheet and its progress? Options: A) Club sheets only (Recommended), B) Also assign with a due date.
+State: approved
+Actual answer: A) Club sheets only (user, 2026-12-14).
+Accepted scope:
+- Personal sheets are private to their owner.
+- An owner or mentor shares a sheet they own with a club. This adds a new access.ts action, `shareSheet`, for owner and mentor.
+- Members see a shared sheet read-only and track their own progress.
+- Staff see each current student's progress on that sheet only: Codeforces solves plus tick-offs on that sheet.
+- The join notice (clubs.tsx) and the 'Who can see my data' page add "progress on club sheets".
+- Leaving the club hides the student's progress, as in C1 (D18).
+- Assigning a sheet with a due date is not in C3.
+History: none
+
+#### R21: consistency definition (F11)
+Question D40: What counts toward the consistency view? Options: A) Solves in your time zone (Recommended), B) Any submission counts.
+State: approved
+Actual answer: A) Solves in your time zone (user, 2026-12-14).
+Accepted scope:
+- A practice day has at least one distinct problem first-accepted on Codeforces that day, or at least one sheet tick-off.
+- Days follow the training goal's time zone, else UTC.
+- The streak counts consecutive days ending today or yesterday.
+- The view shows the last 12 weeks of problems per week and a 26-week heatmap.
+- A repeat AC of the same problem doesn't count twice.
+History: none
+
+### C3 1. Architecture review
+
+**Data model** (storage follows the queries):
+- **`sheets`:** `id`, `owner_id → users (cascade)`, `title ≤ 120`, `source_name ≤ 200`, `club_id → clubs (on delete set null)`, `shared_by → users`, `created_at`. Indexes on `(owner_id)` and `(club_id)`.
+- **`sheet_items`:** `id`, `sheet_id → sheets (cascade)`, `position`, `url ≤ 500`, `title ≤ 200`, `note ≤ 500`, `contest_id`/`problem_index` (nullable; resolved to `cf_problems` when read, OV9). Unique on `(sheet_id, position)`.
+- **`sheet_item_checks`:** `item_id → sheet_items (cascade)`, `user_id → users (cascade)`, `checked_at`. Primary key on `(item_id, user_id)`.
+- **Progress:** a Codeforces item is done when the viewer's active profile has an OK submission for its `problem_key` (the C1 `doneSql` shape). Any item is also done when the viewer has a check row.
+
+**Flow:**
+```
+pages/sheets.tsx ─ file input ─▶ SheetJS (browser) ─▶ rows[] (≤500) ─POST /api/sheets─▶ service.create
+                                                                         ├─ zod row contract (R19); bad rows → {row, reason}[]
+                                                                         ├─ match CF refs → cf_problems.key or manual
+                                                                         └─ tx: insert sheet + items (≤50 sheets/account)
+GET /api/sheets ──────────▶ own sheets + sheets shared with my clubs (sharer still staff)
+GET /api/sheets/:id ──────▶ canView(owner | member of club_id while sharer is staff) ─▶ items + my done flags
+PUT/DELETE /api/sheets/:id/items/:itemId/check ─▶ canView ─▶ upsert/delete my check
+POST /api/sheets/:id/share {clubId|null} ─▶ owner only + requireMembership(clubId,"shareSheet")
+GET /api/clubs/:clubId/sheets/:id/progress ─▶ requireMembership(seeStudents) ─▶ per current student: done/total
+GET /api/sheets/consistency ─▶ my practice days in my goal's time zone ─▶ streak, 12 weekly counts, 26-week heatmap
+```
+
+**Findings:**
+- **A3** [INFORMATIONAL] (confidence: 8/10) A shared sheet must stop being visible when the sharer is no longer owner or mentor of that club. The membership rows live in `server/clubs/service.ts` (removeMember/changeRole).
+  - Approved (auto, follows D39): visibility is computed in SQL ("sharer is still owner or mentor of club_id"). Nothing is written on leave or demotion.
+- **A4** [INFORMATIONAL] (confidence: 8/10) `access.ts` gains one action, `shareSheet: ["owner","mentor"]`. The sheet routes check club access only through `requireMembership`, so `access.ts` stays the single guard (D9).
+
+**Two shapes:**
+- **Picked:** a sheets module with `canView` inside its service.
+- **Alternative:** sheets inside `server/clubs`. Rejected, because personal sheets have no club.
+
+**Red flags:**
+- Hand-synced lists: the row limits live in `shared/sheets.ts`, used by client and server.
+- Duplicate logic: the problem-reference parser is shared with C1, never copied.
+
+### C3 2. Code quality review
+- **Q6** [INFORMATIONAL] (confidence: 8/10) `parseProblemRef` in `shared/clubs.ts` handles one form today. Superseded by OV2: a strict host-checked parser in `shared/sheets.ts`. The C1 parser keeps its narrower job, single assignment input.
+- **Q7** [INFORMATIONAL] (confidence: 7/10) UI follows DESIGN.md:
+  - sheet progress is a mono `done/total` with a 2px ink bar;
+  - the heatmap uses ink-outlined squares filled with green intensity;
+  - no colour without a label.
+
+### C3 3. Test review
+```
+CODE PATHS                                            USER FLOWS
+[+] shared/sheets.ts rowContract + parseProblemRef     [+] Upload .xlsx / .csv
+  ├── [GAP] each CF link form → key; gym/unknown → manual ├── [GAP] fixture xlsx parsed in a browser test of the parser module
+  ├── [GAP] javascript:, data:, ftp:, 501-char URL rejected├── [GAP] malformed rows reported by row number, good rows kept
+  └── [GAP] 0 rows / 501 rows rejected                   └── [GAP] 51st sheet refused
+[+] server/sheets/service                              [+] Share with club
+  ├── [GAP] canView: owner yes, stranger 404, member yes  ├── [GAP] student sees shared sheet; staff sees per-student progress
+  ├── [GAP] sharer demoted or removed → hidden            └── [GAP] student leaves → progress hidden from staff
+  ├── [GAP] done from OK submission, else check row      [+] Consistency
+  ├── [GAP] check toggles idempotent                     ├── [GAP] 23:30 IST solve counts for that IST day, not UTC
+  └── [GAP] share requires owner + staff role (403/404)   ├── [GAP] repeat AC same problem counts once
+[+] privacy copy                                          └── [GAP] streak ends today or yesterday, breaks on a gap
+  └── [GAP] join notice + sharing page mention club sheets (ui test)
+COVERAGE: 0/17 paths tested | GAPS: 17 (0 E2E, 0 eval)
+```
+- **Planned tests:**
+  - `tests/sheets.test.ts`: service and routes against a real disposable Postgres, including the privacy cases.
+  - `tests/sheet-rows.test.ts`: pure row contract and link matcher.
+  - Fixture `.xlsx` and `.csv` files under `tests/fixtures/sheets/`, parsed by the same client parser module in a Node test (SheetJS runs in Node).
+  - The `tests/ui.test.ts` text assertions extend to the new consent copy.
+- **Regression (CRITICAL):** the C1 club tests stay green. The new access action must not widen any existing action.
+
+### C3 4. Performance review
+- **P3** [INFORMATIONAL] (confidence: 6/10, scale estimated) The staff progress view is computed per sheet: up to 500 items × 200 students. That is one grouped query with an `exists` on submissions, which needs the existing `(profile_id, problem_key)` access path. Add an index on `user_cf_submissions(problem_key)` only if `EXPLAIN` shows a sequential scan.
+- **P4** [INFORMATIONAL] (confidence: 7/10) Consistency covers one user's OK submissions (thousands of rows), once per page view. Acceptable.
+
+### C3 build notes (2026-12-19)
+T8–T12 are built, but not committed. All 170 tests pass, and the pages were browser-checked at desktop and 375 px against a throwaway database.
+
+- **SheetJS 0.20.3:** installed from the official CDN tarball with the user's approval. The lockfile holds its integrity hash, and it builds as a separate lazily loaded chunk (`xlsx-*.js`, 500 KB, 163 KB gzip).
+- **Fixtures:** the `.xlsx` fixtures, including hyperlinked titles and malformed rows, are generated inside `tests/sheet-rows.test.ts` with SheetJS rather than committed as binaries. They exercise the same `workbookToRows` the page uses.
+- **Gate edits (disclosed):**
+  - `tests/ui.test.ts`: 6 → 7 nav routes, and `/sheets` removed from the removed-paths list.
+  - `tests/security.test.ts`: `/api/sheets` moved from "removed, 404" to "requires sign-in"; migration count 14 → 15.
+- **Found in the browser check and fixed:**
+  - "Skipped 1 rows" wording.
+  - Non-owners saw the item list squeezed into the owner's two-column layout.
+  - Staff saw their own meaningless 0/5 bar on the club Sheets tab.
+  - `/sheets` overflowed to 457 px at a 375 px viewport, because the heatmap widened its grid item; fixed with `min-w-0`.
+
+### C3 NOT in scope
+- Assigning a sheet with a due date (D39 option B): later, through C1's planned `sheet_id`.
+- Editing items after upload: re-upload replaces the sheet.
+- Exporting sheets.
+- Non-Codeforces auto-judging (LeetCode and others stay manual).
+
+### C3 What already exists
+- `access.ts` (guard), `doneSql` (solved from submissions), `parseProblemRef` (one link form), `cf_problems` (catalog).
+- The demo's column-name heuristics ("Problem Link", "Link", "URL", "Title", "Notes") are ported into the client parser.
+
+### C3 Failure modes
+| Path | Failure | Covered by | User sees |
+|---|---|---|---|
+| upload | crafted .xlsx | parsed in the uploader's browser only | the page's own error, nothing sent |
+| upload | all rows bad | 400 with the row list | "No valid problems; row 3: not a link…" |
+| share | sharer demoted | SQL visibility rule | the sheet disappears for members |
+| consistency | no goal time zone | falls back to UTC | days in UTC, labelled |
+No critical gaps.
+
+### C3 Implementation Tasks
+- [x] **T8 (P1, human: ~3h / CC: ~20min)**: migration 0014 (sheets, sheet_items, sheet_item_checks), `shared/sheets.ts` row contract, `parseProblemRef` extension.
+  - Files: server/db/schema.ts, migrations, shared/sheets.ts, shared/clubs.ts, tests/sheet-rows.test.ts.
+- [x] **T9 (P1, human: ~1d / CC: ~40min)**: `server/sheets` service and controller covering create, list, view, check, share, staff progress and consistency; plus the `access.ts` `shareSheet` action.
+  - Files: server/sheets/*, server/clubs/access.ts, server/routes/index.ts, server/app.ts, tests/sheets.test.ts.
+- [x] **T10 (P1, human: ~3h / CC: ~20min)**: the client SheetJS parser (download approved at build time), fixtures and the parser test.
+  - Files: package.json, client/src/lib/sheets.ts, tests/fixtures/sheets/*.
+- [x] **T11 (P1, human: ~1d / CC: ~40min)**: pages for the sheets list with upload, a sheet with progress, the consistency view and the club share/progress tab, per DESIGN.md; nav entry; consent copy.
+  - Files: client/src/pages/sheets.tsx, sheet.tsx, club.tsx, clubs.tsx, lib/navigation.ts, App.tsx, tests/ui.test.ts.
+- [x] **T12 (P1, human: ~2h / CC: ~15min)**: browser check at desktop and 375 px on a throwaway database.
+
+### C3 Outside voice (native fallback, 2026-12-14)
+Codex was skipped because of a known pin to an unavailable model. A Claude Plan subagent completed in about 93 s, with VERDICT: FINDINGS (14 findings). Items 1 and 2 were verified in code: `server/app.ts:52` has `express.json({ limit: "16kb" ...})`, and `shared/clubs.ts:35` matches `gym`.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| OV1 | Critical | The 16 KB global JSON limit rejects sheet uploads | Required work for D37/D38: the sheets create route gets its own `express.json({ limit: "1mb" })`, mounted before the global parser. Tests: a body at the limit is accepted, one over it gets 413. |
+| OV2 | High | `parseProblemRef` accepts gym links and any URL containing `codeforces.com/` | Required work for D38: a separate strict parser checks the URL host (`codeforces.com`, `www.`, `m1`–`m3.`) and the path. Gym is negative-tested. The C1 parser is left as is. |
+| OV3 | High | Excel cells often hold a title with the link stored as a hyperlink | Required work for D37: the client reads the cell hyperlink when the text isn't a URL. A hyperlinked .xlsx fixture is added. |
+| OV4 | High | Consistency includes private activity | Decided by D41: only the student sees it. |
+| OV5 | High | A sheet stays shared after the sharer is demoted or leaves | Already A3: visibility checks at read time that the sharer is still staff; `shareSheet` is in the MATRIX. The share rows clear on club or sheet delete (on delete set null / cascade). |
+| OV6 | Medium | Editing rules undefined | Decided by D42: rename only; items are fixed; deleting warns that tick-offs go. |
+| OV7 | Medium | "Today" and time zone details | Required work for D40: today is computed in the student's time zone, not with `current_date`. Tick-off days use the same conversion, and the UI labels the UTC fallback. |
+| OV8 | Medium | Streaks drift with a stale sync | Accepted: the last-sync time shows beside the streak. First-accepted means the earliest OK on that problem in the student's whole history. |
+| OV9 | Medium | Matching frozen at upload | Accepted: items store `contest_id`/`index` and resolve to `cf_problems` when read. `problem_key` is not frozen. |
+| OV10 | Medium | CF items can't be ticked | Decided by D43: every item can be ticked, as in C1. |
+| OV11 | Medium | Parser tests can't run in the browser | Accepted: the parser lives in `shared/sheet-parse.ts`, runs in Node tests with SheetJS as a dependency, and sends each row's original spreadsheet row number. |
+| OV12 | Low | SheetJS weight | Accepted: dynamic `import()` on the upload page only. CSV is parsed without SheetJS. The lockfile integrity is checked. |
+| OV13 | Low | Mentor progress cost | Accepted: one solved-set query per student, not one per item. |
+| OV14 | Low | Duplicates, rate limit, untick, re-tick | Accepted: duplicate links within a sheet are reported and skipped; share/unshare uses the existing createLimiter; unticking removes the day; re-ticking keeps the first `checked_at`. |
+
+#### R22–R24: outside-voice policy choices
+- **R22** (OV4, D41): approved by the user (2026-12-14), "Only the student". Consistency is shown only on the student's own Sheets page and served by `/api/sheets/consistency` for the caller only. A test proves no club route returns it.
+- **R23** (OV6, D42): approved by the user (2026-12-14), "Rename only". Items are fixed once uploaded. The owner can rename, share or unshare, or delete; the delete confirm says tick-offs are removed.
+- **R24** (OV10, D43): approved by the user (2026-12-14), "Yes, like C1". Every item can be ticked, and a CF item is also done automatically from an accepted submission.
+
+Approval readiness: PASS
+- Checked: D36 (structure), D37–D43 (R18–R24), A3, A4, Q6, Q7, P3, P4, OV1–OV14.
+- Regression contract: the C1 club tests stay green, and the new `shareSheet` action widens no existing action.
+- The SheetJS download is approved at build time.
+
+### C3 Completion summary
+- Step 0: Scope Challenge: scope accepted as-is (smaller arrangement, D36).
+- Reality rows: 7/7 emitted; 0 unverified premises.
+- Architecture Review: 2 issues.
+- Code Quality Review: 2 issues.
+- Test Review: diagram produced, 17 gaps.
+- Performance Review: 2 issues.
+- NOT in scope: written.
+- What already exists: written.
+- TODOS.md updates: 0 proposed.
+- Failure modes: 0 critical gaps.
+- Unresolved decisions: 0.
+- Outside voice: codex unavailable; Claude Plan subagent completed, 14 findings, all resolved.
+- Parallelization: sequential (T8 → T9 → T10/T11 → T12).
+- Lake Score: 8/8.
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
 | CEO Review | `/plan-ceo-review` | Scope & strategy | 0 | — | — |
-| Outside Review | codex via `/plan-eng-review` and `/plan-design-review` (native fallbacks) | Independent 2nd opinion | 6 | unavailable (Claude subagent fallbacks completed) | eng: 12 findings (6 decided D14–D19); design: 10 findings, folded into D20–D32 |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | ISSUES OPEN (all mapped to approved work) | 4 issues, 0 critical gaps |
-| Design Review | `/plan-design-review` | UI/UX gaps | 2 | ISSUES OPEN (Pass 5 at 6/10 until DESIGN.md) | score: 1/10 → 6/10, 13 decisions |
-| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | earlier run covers the single-player trainer, not C1 | — |
+| Outside Review | codex via `/plan-eng-review` and `/plan-design-review` (native fallbacks) | Independent 2nd opinion | 9 | unavailable (Claude subagent fallbacks completed) | U1 design: 19 findings, all adopted or folded into tasks; C3: 14; C2: 12; C1: 22 |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 4 | ISSUES OPEN (mapped to approved tasks) | C3: 23 issues, 0 critical gaps |
+| Design Review | `/plan-design-review` | UI/UX gaps | 3 | ISSUES OPEN (mapped to U1-T1..T7) | U1: 2/10 → 9/10, 11 decisions (D48–D58) |
+| DX Review | `/plan-devex-review` | Developer experience gaps | 1 | earlier run covers the single-player trainer | — |
 
-- **OUTSIDE COVERAGE:** Codex was unavailable in both phases: the configured model `gpt-6.2-astra` isn't available on the ChatGPT account. A Claude subagent fallback completed in both (eng: Plan agent, 12 findings; design: general-purpose, 10 findings, `[single-model]`). A fallback doesn't count as outside coverage.
-- **VERDICT:** no review is CLEAR. C1 has 0 unresolved decisions. Eng tasks T1–T5 and design tasks DT1–DT5 are approved and ready to implement. Design stays at 6/10 until DESIGN.md exists (an existing TODO, via /design-consultation).
+- **OUTSIDE COVERAGE:** Codex was unavailable (pinned model). A Claude subagent completed the U1 design review with 19 findings. A fallback doesn't count as outside coverage.
+- **VERDICT:** no review is CLEAR. U1 has 0 unresolved decisions (D48–D57 from the user; D58 auto-decided on the user's "go as you recommend"). Ready to build.
 
 NO UNRESOLVED DECISIONS

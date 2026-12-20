@@ -1,4 +1,4 @@
-# CF Reasoning Trainer
+# Let's GO CPTeam (repository: cf-reasoning-trainer)
 
 Single-player foundation: React 18, TypeScript, Vite, Express, Passport Local, Drizzle and PostgreSQL. The application has five areas: Dashboard, Today's Training, Reasoning Profile, Progress and History, and Training Settings. Phase 2 imports the shared Codeforces problem catalog and each account's public handle, rating changes, contests and complete available submission history. Phase 3 adds private rating goals, deterministic daily assignments, a persisted practice timer and transparent training-progress heuristics. Phase 4B adds a server-side, disabled-by-default mathematical analysis pipeline; the UI has not been connected to it and no real problem has been analyzed. Gamification remains outside the implementation.
 
@@ -63,6 +63,22 @@ npm run dataset:import -- import $DIR/codeforces.jsonl --dataset-ref $REV
 The import runs in one transaction and prints a report with a count and the first 20 keys for each skip reason. It refuses to start unless the manifest's revision equals `--dataset-ref`, and rolls back if the row count or sha256 differs from the manifest. A row with wrong field types, null characters, unpaired surrogates, malformed JSON, an oversized line or a revoked problem is skipped with a reason. Revoking any dataset statement for a problem blocks later revisions of it, and a skipped problem loses its current test set. A malformed or zero-byte test suite leaves the problem with no test set (counted as `testsIncomplete`; suites the converter dropped for exceeding 8 MB are counted as `testsOversize`), and out-of-range limits are stored as null. Problems with a checker, interaction or file I/O are recorded as checker-required and get no current test set. Each problem has at most one current test set (`problem_test_sets.is_current`); older sets stay for history.
 
 A problem that already has an operator-approved or fixture statement is skipped (`other_source_present`), so the import never replaces one. `licensed-dataset` statements can only come from this import; `npm run reasoning register` refuses them. On failure the CLI prints only the Postgres error code and constraint name, never row content.
+
+## Skill model and daily picks (Phase C2, operator-only fitting)
+
+The skill-model recommender is fitted offline on the public Hugging Face dataset [`denkCF/UsersCodeforcesSubmissionsEnd2024`](https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024) (revision `94ac693b`), licensed CC BY 4.0 and published with anonymized handles. Problem tags come from the public Codeforces API. The committed priors (`server/training/skill-priors.json`) and the evaluation report ([docs/SKILL_MODEL_EVAL.md](docs/SKILL_MODEL_EVAL.md)) are derived from that dataset. No dataset row is stored in the app's database.
+
+```bash
+# 1. Download the pinned zip (one CSV, ~135 MB) into the gitignored data folder.
+mkdir -p data/denkcf && curl -sSL --fail -o data/denkcf/users.zip \
+  "https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024/resolve/94ac693b96ef3ad0e1e0070a38e0c97b98d92738/usersCodeforcesSubmissionsEnd2024.zip"
+# 2. Coverage and baselines, then fit the priors and write the evaluation report.
+npm run skill -- spike
+npm run skill -- fit
+npm run skill -- eval
+```
+
+The server uses the model only when `RECOMMENDER=skill` (or `split`, a stable half of users); the default is `rules`. Each skill pick stores a short reason. Students see it on their card, and club mentors never do.
 
 ## Machine-verified analyses and the lookahead (Phases 5A-R and 5A-0)
 

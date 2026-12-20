@@ -1,3 +1,6 @@
+import { practiceRouter, clubWorldRouter } from "../practice/controller";
+import type { PracticeService } from "../practice/service";
+import type { ClubWorld } from "../clubs/world";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import type { Passport } from "passport";
@@ -18,11 +21,21 @@ import type { createReasoningService } from "../reasoning/service";
 import type { createCoverageService } from "../reasoning/coverage";
 import { clubsRouter } from "../controllers/clubs.controller";
 import type { createClubService } from "../clubs/service";
+import type { createSheetService } from "../sheets/service";
+import type { createContactService } from "../services/contact.service";
+import { contactInput } from "../../shared/contact";
+import { asyncHandler, HttpError } from "../http";
+import { clubSheetsRouter, sheetsRouter } from "../sheets/controller";
+import { statementsRouter } from "../statements/controller";
+import { clubCoachRouter, coachRouter } from "../coach/controller";
+import type { CoachService } from "../coach/service";
+import type { StatementService } from "../statements/service";
 
 export function createRoutes(auth: AuthService, notes: NotesService, passport: InstanceType<typeof Passport>, config: Config,
   catalog: ReturnType<typeof createCatalogService>, profiles: ReturnType<typeof createProfileService>, training: ReturnType<typeof createTrainingService>,
   reasoning: ReturnType<typeof createReasoningService>, coverage: ReturnType<typeof createCoverageService>,
-  clubs: ReturnType<typeof createClubService>) {
+  clubs: ReturnType<typeof createClubService>, sheets: ReturnType<typeof createSheetService>, contact: ReturnType<typeof createContactService>,
+  practice: PracticeService, world: ClubWorld, statements: StatementService, coach: CoachService) {
   const router = Router();
   const authCtrl = authController(auth, passport, config);
   const notesCtrl = notesController(notes);
@@ -31,6 +44,14 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false,
     message: { message: "Too many authentication attempts; try again later" },
   });
+  // Public contact form (U1 D54): a few messages per hour per address is plenty for people and costly for bots.
+  const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false,
+    message: { message: "Too many messages from here. Try again in an hour." } });
+  router.post("/contact", contactLimiter, asyncHandler(async (req, res) => {
+    const parsed = contactInput.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "Invalid request data");
+    res.status(201).json(await contact.submit(parsed.data, req.user?.id ?? null));
+  }));
   router.get("/csrf", authCtrl.csrf);
   router.post("/register", authLimiter, authCtrl.register);
   router.post("/login", authLimiter, authCtrl.login);
@@ -44,6 +65,13 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.use("/codeforces", codeforcesRouter(catalog, profiles));
   router.use("/training", trainingRouter(training, createDebriefService(training.pool)));
   router.use("/reasoning", reasoningRouter(reasoning, coverage));
+  router.use("/sheets", sheetsRouter(sheets));
+  router.use("/practice", practiceRouter(practice));
+  router.use("/", statementsRouter(statements));
+  router.use("/clubs/:clubId/sheets", clubSheetsRouter(sheets));
+  router.use("/clubs/:clubId/world", clubWorldRouter(world, clubs.requireMembership));
+  router.use("/clubs/:clubId/coach-requests", clubCoachRouter(coach));
+  router.use("/coach", coachRouter(coach));
   router.use("/clubs", clubsRouter(clubs));
   router.use((_req, res) => { res.status(404).json({ message: "API route not found" }); });
   return router;

@@ -13,7 +13,7 @@ export type CfProfile = {
     participantType: string; createdAt: string; problemUrl: string | null }[];
   ratingHistory: { contestId: number; contestName: string; rank: number; oldRating: number; newRating: number; updatedAt: string }[];
 };
-export type Catalog = { total: number; eligible: number; unrated: number; refreshedAt: string | null; lastError: string | null;
+export type Catalog = { total: number; eligible: number; unrated: number; untagged: number; refreshedAt: string | null; lastError: string | null;
   problems: { key: string; name: string; rating: number; solvedCount: number | null; url: string | null }[] };
 export function useCfProfile(userId: number) {
   return useQuery({ queryKey: ["/api/codeforces/profile", userId], queryFn: async ({ signal }) =>

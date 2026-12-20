@@ -1,3 +1,4 @@
+import { BRAND } from "@shared/brand";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -22,40 +23,39 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BrainCircuit, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export default function AuthPage() {
   const { user, isLoading, error, retry, loginMutation, registerMutation } = useAuth();
+  const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  // Only same-site paths: "/x" but never "//host" or a full URL (open-redirect guard).
+  const raw = params.get("next") ?? "";
+  const next = raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") ? raw : null;
 
   if (isLoading) return <p className="p-8" role="status">Loading your account…</p>;
   if (error) return <div className="space-y-3 p-8"><p role="alert">Unable to load your account.</p><Button onClick={() => void retry()}>Retry</Button></div>;
 
-  if (user) {
-    return <Redirect to="/" />;
-  }
+  // Sign-up starts onboarding (D52); sign-in returns to the page asked for, else the dashboard (D53).
+  if (user) return <Redirect to={registerMutation.isSuccess ? "/welcome" : next ?? "/dashboard"} />;
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
       {/* Left side - Form */}
       <div className="flex items-center justify-center p-8 bg-background">
         <div className="w-full max-w-md space-y-8">
-          <div className="text-center lg:text-left">
-            <h1 className="text-4xl font-bold font-display tracking-tight text-primary mb-2">
-              CF Reasoning Trainer
-            </h1>
-            <p className="text-muted-foreground text-lg">
-              Build your reasoning. Track your personal progress.
-            </p>
+          <div className="space-y-4">
+            <h1 className="page-title">{BRAND.name}</h1>
+            <p className="club-sub">sign in to your club's practice space</p>
           </div>
 
-          <Tabs defaultValue="login" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-8 h-12">
+          <Tabs defaultValue={params.get("mode") === "register" ? "register" : "login"} className="w-full">
+            <TabsList className="grid w-full grid-cols-2 mb-6">
               <TabsTrigger value="login" className="text-base">Login</TabsTrigger>
               <TabsTrigger value="register" className="text-base">Register</TabsTrigger>
             </TabsList>
 
             <TabsContent value="login">
-              <Card className="border-border/50 shadow-lg">
+              <Card className="shadow-hard-lg">
                 <CardHeader>
                   <CardTitle>Welcome back</CardTitle>
                   <CardDescription>
@@ -73,7 +73,7 @@ export default function AuthPage() {
             </TabsContent>
 
             <TabsContent value="register">
-              <Card className="border-border/50 shadow-lg">
+              <Card className="shadow-hard-lg">
                 <CardHeader>
                   <CardTitle>Create an account</CardTitle>
                   <CardDescription>
@@ -93,11 +93,14 @@ export default function AuthPage() {
         </div>
       </div>
 
-      <div className="relative hidden flex-col items-center justify-center overflow-hidden bg-primary/5 p-12 lg:flex">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-background to-background" />
-        <div className="relative z-10 max-w-md space-y-7 text-center">
-          <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-3xl border border-primary/20 bg-card text-primary shadow-sm"><BrainCircuit className="h-12 w-12" aria-hidden="true" /></span>
-          <div className="space-y-3"><h2 className="text-3xl font-bold font-display">Structured Practice</h2><p className="text-lg leading-relaxed text-muted-foreground">Keep your practice reflections private and build a consistent learning habit.</p></div>
+      <div className="hidden flex-col justify-center border-l-[3px] border-foreground bg-foreground p-12 text-background lg:flex">
+        <div className="max-w-md space-y-8">
+          <h2 className="inline-block -rotate-[1.5deg] bg-primary px-4 py-2 text-4xl text-foreground shadow-[6px_6px_0_hsl(var(--background))]">Your club's practice space</h2>
+          <ul className="space-y-3 font-mono text-sm leading-6">
+            <li>// daily Codeforces problems picked for your rating and weak topics</li>
+            <li>// assignments and comments from your club's mentors</li>
+            <li>// your journal and training timer stay private</li>
+          </ul>
         </div>
       </div>
     </div>

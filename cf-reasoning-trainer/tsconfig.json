@@ -5,7 +5,7 @@
     "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
     "strict": true, "noEmit": true, "skipLibCheck": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
-    "esModuleInterop": true, "allowImportingTsExtensions": true,
+    "esModuleInterop": true, "allowImportingTsExtensions": true, "resolveJsonModule": true,
     "types": ["node", "vite/client"], "baseUrl": ".",
     "paths": { "@/*": ["./client/src/*"], "@shared/*": ["./shared/*"] }
   }

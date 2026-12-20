@@ -8,9 +8,12 @@ import type { Database } from "../db";
 import { cfProfiles, cfSubmissions, trainingAssignments, trainingGoals } from "../db/schema";
 import { knowledgeCtes } from "../reasoning/knowledge-sql";
 import { bandPerformance, localDay, recentlyAssignedKeys, trainingSolved } from "./planner";
+import { REASONING_RATING_RANGE } from "../../shared/ratings";
 
 export const LOOKAHEAD_SIZE = 50;
-export type Lookahead = { userId: number; day: string; band: number; window: [number, number]; keys: string[]; eligible: number;
+// The reasoning pipeline is frozen at REASONING_RATING_RANGE (D8, C2 D33). A training band whose
+// window misses that range gets an explicit out_of_reasoning_range result, never keys outside it.
+export type Lookahead = { status: "ok" | "out_of_reasoning_range"; userId: number; day: string; band: number; window: [number, number]; keys: string[]; eligible: number;
   excluded: { solved: number; recentlyAssigned: number; alreadyVerified: number } };
 
 export async function selectLookahead(db: Database, pool: Pool, userId: number, day?: string, limit = LOOKAHEAD_SIZE): Promise<Lookahead> {
@@ -21,7 +24,9 @@ export async function selectLookahead(db: Database, pool: Pool, userId: number, 
   const history = await db.select().from(trainingAssignments).where(eq(trainingAssignments.userId, userId));
   // The band exactly as the planner derives it.
   const band = bandPerformance(history, profile?.rating ?? null, goal.targetRating).currentBand;
-  const window: [number, number] = [Math.max(1200, band - 100), Math.min(2000, band + 199)];
+  const window: [number, number] = [Math.max(REASONING_RATING_RANGE[0], band - 100), Math.min(REASONING_RATING_RANGE[1], band + 199)];
+  const excluded = { solved: 0, recentlyAssigned: 0, alreadyVerified: 0 };
+  if (window[0] > window[1]) return { status: "out_of_reasoning_range", userId, day: today, band, window, keys: [], eligible: 0, excluded };
   const submissions = profile ? await db.select({ key: cfSubmissions.problemKey, verdict: cfSubmissions.verdict }).from(cfSubmissions).where(eq(cfSubmissions.profileId, profile.id)) : [];
   const solved = new Set([...submissions.filter(s => s.verdict === "OK" && s.key).map(s => s.key!), ...trainingSolved(history)]);
   const recent = recentlyAssignedKeys(history, today);
@@ -33,7 +38,6 @@ export async function selectLookahead(db: Database, pool: Pool, userId: number, 
     where p.in_problemset and p.rating between $1 and $2 and not dp.checker_required and dp.official_tests_complete
       and exists(select 1 from problem_test_sets ts where ts.problem_key=p.key and ts.is_current and ts.complete)
     order by abs(p.rating-($3::int+30)),p.key`, [window[0], window[1], band]);
-  const excluded = { solved: 0, recentlyAssigned: 0, alreadyVerified: 0 };
   const keys: string[] = [];
   for (const row of rows) {
     if (solved.has(row.key)) { excluded.solved++; continue; }
@@ -41,5 +45,5 @@ export async function selectLookahead(db: Database, pool: Pool, userId: number, 
     if (row.verified) { excluded.alreadyVerified++; continue; }
     if (keys.length < limit) keys.push(row.key);
   }
-  return { userId, day: today, band, window, keys, eligible: rows.length, excluded };
+  return { status: "ok", userId, day: today, band, window, keys, eligible: rows.length, excluded };
 }

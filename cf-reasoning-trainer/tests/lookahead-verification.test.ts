@@ -198,6 +198,10 @@ test("Phase 5A-0: solution stage, machine-verified tier, debrief, spoiler lock a
       await pool.query(`insert into training_goals(user_id,target_rating,deadline,daily_minutes,training_days,intensity,focus,progression,time_zone)
         values($1,1400,'2027-06-01',60,'[1,2,3,4,5]','standard','balanced','adaptive','UTC')`, [userId]);
       await assert.rejects(selectLookahead(db, pool, userId + 1000), /goal/);
+      // C2: with no Codeforces rating the band starts at 800, below the frozen reasoning range, so nothing is selected.
+      const unrated = await selectLookahead(db, pool, userId, "2026-11-28");
+      assert.deepEqual([unrated.status, unrated.band, unrated.keys], ["out_of_reasoning_range", 800, []]);
+      await pool.query(`insert into user_cf_profiles(user_id,handle,handle_lower,active,rating) values($1,'look_cf','look_cf',true,1250)`, [userId]);
       const first = await selectLookahead(db, pool, userId, "2026-11-28");
       assert.deepEqual([first.band, first.window], [1200, [1200, 1399]]);
       // A is machine-verified, C needs a checker, D has incomplete tests, G is out of the window.

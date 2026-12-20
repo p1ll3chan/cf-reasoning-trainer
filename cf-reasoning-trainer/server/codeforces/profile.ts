@@ -102,11 +102,14 @@ export function createProfileService(db: Database, pool: Pool, client: Codeforce
       if (key) problems.set(key, { key, contestId: item.problem.contestId ?? null,
         problemsetName: item.problem.problemsetName ?? null, index: item.problem.index,
         name: item.problem.name, type: item.problem.type, rating: item.problem.rating ?? null,
-        points: item.problem.points ?? null, url: problemUrl(item.problem), updatedAt: now });
+        points: item.problem.points ?? null, url: problemUrl(item.problem), tags: item.problem.tags, updatedAt: now });
     }
     await db.transaction(async tx => {
       const problemValues = [...problems.values()];
-      for (let i = 0; i < problemValues.length; i += 300) await tx.insert(cfProblems).values(problemValues.slice(i, i + 300)).onConflictDoNothing();
+      // Catalog-owned fields stay as they are; only missing tags are filled in (C2 R17).
+      for (let i = 0; i < problemValues.length; i += 300) await tx.insert(cfProblems).values(problemValues.slice(i, i + 300))
+        .onConflictDoUpdate({ target: cfProblems.key, set: { tags: sql`excluded.tags` },
+          where: sql`cardinality(excluded.tags) > 0 and cardinality(${cfProblems.tags}) = 0` });
       const unique = [...new Map(page.map(item => [item.id, item])).values()];
       for (let i = 0; i < unique.length; i += 250) {
         await tx.insert(cfSubmissions).values(unique.slice(i, i + 250).map(item => ({ profileId, submissionId: item.id,

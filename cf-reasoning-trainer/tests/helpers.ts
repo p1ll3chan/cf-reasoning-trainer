@@ -40,9 +40,10 @@ export async function testDatabase() {
     await rm(resolved, { recursive: true });
   } };
 }
-export async function testApi(config: Config, database: ReturnType<typeof createDatabase>, cfClient?: CodeforcesClient) {
+export async function testApi(config: Config, database: ReturnType<typeof createDatabase>, cfClient?: CodeforcesClient,
+  statementOptions?: Parameters<typeof createApp>[5]) {
   const logs: LogEvent[] = [];
-  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient);
+  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions);
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

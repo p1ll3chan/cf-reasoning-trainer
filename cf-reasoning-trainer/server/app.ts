@@ -1,4 +1,9 @@
+import { createPracticeService } from "./practice/service";
+import { createClubWorld } from "./clubs/world";
 import { createClubService } from "./clubs/service";
+import { createSheetService } from "./sheets/service";
+import { createContactService } from "./services/contact.service";
+import { SHEET_BODY_LIMIT } from "../shared/sheets";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -13,9 +18,12 @@ import { mutationProtection } from "./middlewares/security";
 import { createRoutes } from "./routes";
 import { errorHandler } from "./http";
 import { createCodeforcesClient, postgresRequestGate, type CodeforcesClient } from "./codeforces/client";
+import { createStatementService } from "./statements/service";
+import { createCoachService } from "./coach/service";
 import { createCatalogService } from "./codeforces/catalog";
 import { createProfileService } from "./codeforces/profile";
 import { createTrainingService } from "./training/service";
+import { loadSkillPriors } from "./training/skill-priors";
 import { createReasoningService } from "./reasoning/service";
 import { createCoverageService } from "./reasoning/coverage";
 import { createConfiguredReasoningModel } from "./reasoning/default-model";
@@ -23,7 +31,7 @@ import type { ModelAdapter } from "./reasoning/model";
 
 export type LogEvent = { method: string; route: string; status: number; durationMs: number };
 export async function createApp(config: Config, database: { pool: Pool; db: Database }, log: (event: LogEvent) => void = event => console.log(JSON.stringify(event)), cfClient?: CodeforcesClient,
-  reasoningModel?: ModelAdapter) {
+  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>) {
   await assertDatabaseIdentity(database.pool, config.DATABASE_ID);
   const app = express();
   app.disable("x-powered-by");
@@ -48,14 +56,28 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false,
     message: { message: "Too many requests" },
   }));
+  // Sheet uploads carry up to 500 rows of JSON, so only that route gets a larger body limit (C3 OV1).
+  // Once a body is parsed, the general 16 KB parser below skips it.
+  const sheetBody = express.json({ limit: SHEET_BODY_LIMIT, strict: true });
+  app.use("/api/sheets", (req, res, next) => req.method === "POST" && req.path === "/" ? sheetBody(req, res, next) : next());
+  // The practice workspace saves code (64 KB) and up to ten samples, so its problem routes get their own limit (U2).
+  const workspaceBody = express.json({ limit: "512kb", strict: true });
+  app.use("/api/practice/problems", (req, res, next) => req.method === "PUT" || req.method === "POST" ? workspaceBody(req, res, next) : next());
   app.use("/api", express.json({ limit: "16kb", strict: true }));
   const auth = await createAuthService(database.db);
   const { passport, store } = setupPassport(app, database.pool, auth, config);
   const client = cfClient ?? createCodeforcesClient({ gate: postgresRequestGate(database.pool) });
+  const clubService = createClubService(database.pool), sheetService = createSheetService(database.pool);
+  const profileService = createProfileService(database.db, database.pool, client);
   app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
-    createCatalogService(database.db, database.pool, client), createProfileService(database.db, database.pool, client),
-    createTrainingService(database.db, database.pool), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
-    createCoverageService(database.pool), createClubService(database.pool)));
+    createCatalogService(database.db, database.pool, client), profileService,
+    createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
+    createCoverageService(database.pool), clubService, sheetService, createContactService(database.pool), createPracticeService(database.pool),
+    createClubWorld(database.pool, { consistency: userId => sheetService.consistency(userId), syncUser: async userId => {
+      const { rows: [p] } = await database.pool.query<{ handle: string }>("select handle from user_cf_profiles where user_id=$1 and active", [userId]);
+      if (p) await profileService.sync(userId, p.handle);
+    } }),
+    createStatementService(database.pool, { gate: postgresRequestGate(database.pool), ...statementOptions }), createCoachService(database.pool)));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

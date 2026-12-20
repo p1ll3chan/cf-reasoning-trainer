@@ -18,6 +18,7 @@ const MATRIX = {
   removeStudent: ["owner", "mentor"],
   removeStaff: ["owner"],                 // remove a mentor or an owner
   deleteClub: ["owner"],
+  shareSheet: ["owner", "mentor"],        // share a sheet you own with the club (C3 D39)
 } as const satisfies Record<string, readonly ClubRole[]>;
 export type ClubAction = keyof typeof MATRIX;
 

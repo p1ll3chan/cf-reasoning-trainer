@@ -9,7 +9,7 @@ export default function NotFound() {
         <CardContent className="pt-6">
           <div className="flex mb-4 gap-2">
             <AlertCircle className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-            <h1 className="text-2xl font-bold">Page not found</h1>
+            <h1 className="text-2xl">Page not found</h1>
           </div>
 
           <p className="mt-4 text-sm text-muted-foreground">This page is not part of your training workspace.</p>

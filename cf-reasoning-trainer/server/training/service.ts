@@ -1,12 +1,16 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, lt, sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import type { GoalInput, TrainingEvent } from "../../shared/training";
+import { createHash } from "node:crypto";
 import { daysBetween, bandPerformance, capacityForDay, localDay, recommendDay, type Candidate, type PastAssignment } from "./planner";
+import { EVIDENCE_FOR_REASON, fitStudent, ratingAt, stretchRanker, tagOffset, toAttempts, type Priors, type SkillAttempt } from "./skill-model";
+import { loadSkillPriors } from "./skill-priors";
 import { applyTimerEvent, projectTimer } from "./timer";
 import type { Database } from "../db";
-import { cfContests, cfProblems, cfProfiles, cfSubmissions, trainingAssignments, trainingDayOverrides, trainingDays, trainingGoals } from "../db/schema";
+import { cfContests, cfProblems, cfProfiles, cfRatingChanges, cfSubmissions, trainingAssignments, trainingDayOverrides, trainingDays, trainingGoals } from "../db/schema";
 import { HttpError } from "../http";
 import { knowledgeCtes } from "../reasoning/knowledge-sql";
+import { TRAINING_RATING_RANGE } from "../../shared/ratings";
 
 type Assignment = typeof trainingAssignments.$inferSelect;
 function goalDto(row: typeof trainingGoals.$inferSelect): GoalInput {
@@ -15,7 +19,73 @@ function goalDto(row: typeof trainingGoals.$inferSelect): GoalInput {
     progression: row.progression as GoalInput["progression"], timeZone: row.timeZone };
 }
 function past(row: Assignment): PastAssignment { return row; }
-export function createTrainingService(db: Database, pool: Pool, now: () => Date = () => new Date()) {
+export type Recommender = "rules" | "skill" | "split";
+/** Tags too broad to be a useful "focus on" suggestion (U1 outside voice F11). */
+export const NOISY_TAGS = new Set(["*special", "implementation", "brute force"]);
+/** The strategy that plans new problems for this user (R10): split is a stable 50/50 by user id. */
+export function strategyFor(userId: number, recommender: Recommender): "rules" | "skill" {
+  if (recommender !== "split") return recommender;
+  return createHash("sha256").update(`recommender:${userId}`).digest()[0] % 2 ? "skill" : "rules";
+}
+/** A student's skill attempts (R13, R14): their Codeforces attempts, with finished training outcomes
+ * replacing the Codeforces attempt for the same problem. Ratings come from the student's rating history. */
+export function skillAttempts(input: {
+  submissions: { problemKey: string | null; verdict: string | null; createdAt: Date; problemRating: number | null }[];
+  training: (Pick<PastAssignment, "problemKey" | "rating" | "outcome" | "independent" | "hintUsed" | "editorialUsed"> & { finishedAt: Date | null })[];
+  changes: { at: number; rating: number }[]; tags: Map<string, readonly string[]>;
+}): SkillAttempt[] {
+  const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
+  const fromTraining = new Map<string, SkillAttempt>();
+  for (const row of input.training) {
+    if (!row.finishedAt || (row.outcome !== "solved" && row.outcome !== "unsolved")) continue;
+    const at = seconds(row.finishedAt);
+    fromTraining.set(row.problemKey, { at, rating: ratingAt(input.changes, at), problemRating: row.rating, tags: input.tags.get(row.problemKey) ?? [],
+      solved: row.outcome === "solved" && row.independent === true && !row.hintUsed && !row.editorialUsed });
+  }
+  const fromCf = toAttempts(input.submissions.filter(s => s.problemKey).map(s => {
+    const at = seconds(s.createdAt);
+    return { problemKey: s.problemKey!, verdict: s.verdict ?? "", at, rating: ratingAt(input.changes, at), problemRating: s.problemRating };
+  })).filter(a => a.problemRating && !fromTraining.has(a.problemKey))
+    .map(a => ({ at: a.at, solved: a.solved, rating: a.rating!, problemRating: a.problemRating!, tags: input.tags.get(a.problemKey) ?? [] }));
+  return [...fromCf, ...fromTraining.values()].sort((a, b) => a.at - b.at);
+}
+
+export function createTrainingService(db: Database, pool: Pool, now: () => Date = () => new Date(),
+  options: { recommender: Recommender; priors: Priors | null } = { recommender: "rules", priors: null }) {
+  if (options.recommender !== "rules" && !options.priors) throw new Error("A skill recommender needs priors");
+  // The read-only skill view uses the model whatever recommender plans the days (U1 D48).
+  let readPriors = options.priors;
+  const priorsForRead = () => (readPriors ??= loadSkillPriors());
+
+  type SubmissionRow = { key: string | null; verdict: string | null; createdAt: Date; problemRating: number | null };
+  /** One student's fitted skill from their CF submissions and finished training (R13, R14). */
+  async function studentSkill(profile: { id: number; rating: number | null }, submissions: SubmissionRow[], all: Assignment[], priors: Priors) {
+    const changes = (await db.select({ at: cfRatingChanges.updatedAt, rating: cfRatingChanges.newRating }).from(cfRatingChanges)
+      .where(eq(cfRatingChanges.profileId, profile.id))).map(c => ({ at: Math.floor(c.at.getTime() / 1000), rating: c.rating }));
+    const keys = [...new Set([...submissions.map(s => s.key).filter((k): k is string => !!k), ...all.map(a => a.problemKey)])];
+    const tagRows = keys.length ? await db.select({ key: cfProblems.key, tags: cfProblems.tags }).from(cfProblems).where(inArray(cfProblems.key, keys)) : [];
+    const attempts = skillAttempts({ submissions: submissions.map(s => ({ problemKey: s.key, verdict: s.verdict, createdAt: s.createdAt, problemRating: s.problemRating })),
+      training: all, changes, tags: new Map(tagRows.map(r => [r.key, r.tags])) });
+    const rating = profile.rating ?? ratingAt(changes, Math.floor(now().getTime() / 1000));
+    return { state: fitStudent(attempts, priors), rating, attempts: attempts.length, rated: profile.rating !== null || changes.length > 0 };
+  }
+
+  /** The caller's own skill by topic, weakest first, for the dashboard's focus block (U1 D48). Never on a club route. */
+  async function skillProfile(userId: number) {
+    const profile = await profileFor(userId);
+    if (!profile) return null;
+    const submissions = await db.select({ key: cfSubmissions.problemKey, verdict: cfSubmissions.verdict, createdAt: cfSubmissions.createdAt, problemRating: cfSubmissions.problemRating })
+      .from(cfSubmissions).where(eq(cfSubmissions.profileId, profile.id));
+    const all = await db.select().from(trainingAssignments).where(eq(trainingAssignments.userId, userId));
+    const priors = priorsForRead();
+    const { state, rating, attempts, rated } = await studentSkill(profile, submissions, all, priors);
+    const overall = Math.round(rating + state.residual);
+    const tags = [...state.tags.entries()].filter(([tag]) => !NOISY_TAGS.has(tag)).map(([tag, own]) => ({
+      tag, skill: Math.round(rating + state.residual + tagOffset(state, priors, tag, rating)), attempts: own.n,
+      evidence: own.n >= EVIDENCE_FOR_REASON ? "own" as const : "estimated" as const,
+    })).sort((a, b) => a.skill - b.skill || b.attempts - a.attempts || a.tag.localeCompare(b.tag));
+    return { rating, rated, overall, attempts, weakest: tags.slice(0, 3), tags };
+  }
   // Keys with a machine-verified analysis. Only the fact is used: no analysis field leaves the server here.
   async function verifiedKeys(keys?: string[]) {
     const { rows } = await pool.query(`with ${knowledgeCtes()} select distinct problem_key from current_versions where test_verified
@@ -102,10 +172,13 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
     const assessment = profile?.rating !== null && profile?.rating !== undefined && profile.rating >= goal.targetRating ? "on_track"
       : today > goal.deadline ? "behind" : scheduledDays < 3 || pace === null ? "uncertain" : pace < 0.4 ? "behind" : pace >= 0.75 ? "on_track" : "uncertain";
     return { serverNow: now().toISOString(), goal, profile: profile ? { handle: profile.handle, currentRating: profile.rating } : null,
+      recommender: strategyFor(userId, options.recommender),
       today: { day: today, capacityMinutes, generated: !!dayRow, band: dayRow?.band ?? performance.currentBand,
         assignments, reservedMinutes, recordedTodayMinutes, overCapacity: reservedMinutes > capacityMinutes || recordedTodayMinutes > capacityMinutes,
         override: override ? { kind: override.kind, minutes: override.minutes } : null },
-      progress: { estimatedReadiness: performance.estimatedReadiness, currentTrainingBand: performance.currentBand,
+      // In skill mode the planned day's band is the skill band, so every screen shows the same band (R16).
+      progress: { estimatedReadiness: performance.estimatedReadiness,
+        currentTrainingBand: strategyFor(userId, options.recommender) === "skill" && dayRow ? dayRow.band : performance.currentBand,
         bandStats: performance.stats, daysRemaining, scheduledDays, plannedMinutes, availableMinutes, recordedMinutes,
         plannedWorkMinutes, completedWorkMinutes, completedAssignments,
         pace, assessment, assessmentBasis: "Training adherence only; this is not a Codeforces rating forecast." } };
@@ -129,17 +202,23 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
           inArray(trainingAssignments.status, ["thinking", "implementing", "paused_thinking", "paused_implementing"])));
       const all = await db.select().from(trainingAssignments).where(eq(trainingAssignments.userId, userId));
       const candidateRows = await db.select({ key: cfProblems.key, rating: cfProblems.rating, name: cfProblems.name,
-        url: cfProblems.url, solvedCount: cfProblems.solvedCount, contestStartAt: cfContests.startAt })
+        url: cfProblems.url, solvedCount: cfProblems.solvedCount, contestStartAt: cfContests.startAt, tags: cfProblems.tags })
         .from(cfProblems).leftJoin(cfContests, eq(cfProblems.contestId, cfContests.id))
-        .where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, 1200), lte(cfProblems.rating, 2000), isNotNull(cfProblems.url)));
+        .where(and(eq(cfProblems.inProblemset, true), gte(cfProblems.rating, TRAINING_RATING_RANGE[0]), lte(cfProblems.rating, TRAINING_RATING_RANGE[1]), isNotNull(cfProblems.url)));
       const verified = await verifiedKeys();
       const candidates: Candidate[] = candidateRows.map(item => ({ ...item, rating: item.rating!, url: item.url!, verifiedAnalysis: verified.has(item.key) }));
-      const submissions = await db.select({ key: cfSubmissions.problemKey, verdict: cfSubmissions.verdict })
+      const submissions = await db.select({ key: cfSubmissions.problemKey, verdict: cfSubmissions.verdict, createdAt: cfSubmissions.createdAt, problemRating: cfSubmissions.problemRating })
         .from(cfSubmissions).where(eq(cfSubmissions.profileId, profile.id));
       const cfSolved = new Set(submissions.filter(item => item.verdict === "OK" && item.key).map(item => item.key!));
       const cfAttempted = new Set(submissions.filter(item => item.key).map(item => item.key!));
+      let ranker;
+      if (strategyFor(userId, options.recommender) === "skill") {
+        const fitted = await studentSkill(profile, submissions, all, options.priors!);
+        ranker = stretchRanker(fitted.state, options.priors!, fitted.rating, goal.targetRating);
+      }
+      const { rows: [focusRow] } = await pool.query<{ focus_tags: string[] }>("select focus_tags from training_goals where user_id=$1", [userId]);
       const recommendation = recommendDay({ goal, day: today, override, currentRating: profile.rating,
-        candidates, history: all.map(past), cfSolved, cfAttempted });
+        candidates, history: all.map(past), cfSolved, cfAttempted, ranker, focusTags: focusRow?.focus_tags ?? [] });
       await db.transaction(async tx => {
         await tx.insert(trainingDays).values({ userId, day: today, capacityMinutes: recommendation.capacityMinutes,
           band: recommendation.currentBand, generatedAt: now() }).onConflictDoUpdate({ target: [trainingDays.userId, trainingDays.day],
@@ -183,6 +262,7 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
           if (prior) await tx.update(trainingAssignments).set({ status: "rescheduled", segmentStartedAt: null }).where(eq(trainingAssignments.id, prior.id));
           await tx.insert(trainingAssignments).values({ userId, day: today, problemKey: item.problemKey, carryFromId: prior?.id ?? null,
             rating: item.rating, purpose: item.purpose, priority: nextPriority++, plannedMinutes: item.plannedMinutes,
+            strategy: item.strategy ?? "rules", reason: item.reason ?? null,
             thinkingBudgetMinutes: item.thinkingBudgetMinutes, observation: prior?.observation ?? null,
             firstObservationAt: prior?.firstObservationAt ?? null, firstObservationThinkingMs: prior?.firstObservationThinkingMs ?? null,
             hintUsed: prior?.hintUsed ?? false, editorialUsed: prior?.editorialUsed ?? false });
@@ -221,5 +301,5 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
       .from(trainingAssignments).innerJoin(cfProblems, eq(trainingAssignments.problemKey, cfProblems.key))
       .where(filter).orderBy(desc(trainingAssignments.id)).limit(limit);
   }
-  return { overview, setGoal, setDayOverride, planToday, event, history, pool };
+  return { overview, setGoal, setDayOverride, planToday, event, history, skillProfile, pool };
 }
