@@ -253,15 +253,16 @@ export function createClubService(pool: Pool) {
   async function activity(m: Membership, timeZone: string) {
     const { rows } = await pool.query(`with st as (select u.id,u.name,u.username,cm.is_lead,p.id as pid from club_memberships cm join users u on u.id=cm.user_id
         left join user_cf_profiles p on p.user_id=u.id and p.active where cm.club_id=$1 and cm.role='student'),
-      cf as (select s.profile_id,(s.created_at at time zone $2)::date as day,s.problem_key,s.verdict from user_cf_submissions s
-        where s.profile_id in (select pid from st where pid is not null) and s.created_at >= now()-interval '8 days'),
+      cf as (select f.profile_id,(f.at_ at time zone $2)::date as day,f.problem_key from (select s.profile_id,s.problem_key,min(s.created_at) as at_
+        from user_cf_submissions s where s.profile_id in (select pid from st where pid is not null) and s.verdict='OK' and s.problem_key is not null
+        group by 1,2) f where f.at_ >= now()-interval '8 days'),
       ticks as (select c.user_id,(c.checked_at at time zone $2)::date as day from sheet_item_checks c join sheet_items i on i.id=c.item_id join sheets sh on sh.id=i.sheet_id
         join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
         where sh.club_id=$1 and c.checked_at >= now()-interval '8 days')
       select st.id as "userId",st.name,st.username,st.is_lead as lead,
         (select count(distinct d) from (select day as d from cf where profile_id=st.pid union select day from ticks where user_id=st.id) x
           where d > (now() at time zone $2)::date - 7)::int as "activeDays7",
-        (select count(distinct problem_key) from cf where profile_id=st.pid and verdict='OK' and day > (now() at time zone $2)::date - 7)::int as "solved7",
+        (select count(distinct problem_key) from cf where profile_id=st.pid and day > (now() at time zone $2)::date - 7)::int as "solved7",
         (select count(*) from ticks where user_id=st.id and day > (now() at time zone $2)::date - 7)::int as "sheetTicks7",
         (select count(*) from club_assignments a where a.club_id=$1 and a.student_id=st.id)::int as "assignmentsTotal",
         (select count(*) from club_assignments a where a.club_id=$1 and a.student_id=st.id and ${doneSql("a")})::int as "assignmentsDone"
@@ -285,11 +286,16 @@ export function createClubService(pool: Pool) {
       left join club_assignments a on a.club_id=cm.club_id and a.student_id=u.id
       where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,cm.is_lead,p.handle,p.rating,p.id order by u.name,u.id`, [m.clubId, timeZone]);
     const ids = students.map(s => s.userId), profiles = students.map(s => s.profileId).filter((x): x is number => x !== null);
-    // Codeforces days (last 60) with submissions and first accepted problems per day.
+    // Codeforces days (last 60): submissions, and problems solved for the first time ever (re-solves never count),
+    // the same day rule as the student's own consistency (OV8), so mentor and student see the same practice days.
     const { rows: cfDays } = await pool.query<{ profileId: number; day: string; submissions: number; solved: number }>(
-      `select s.profile_id as "profileId",to_char((s.created_at at time zone $2)::date,'YYYY-MM-DD') as day,count(*)::int as submissions,
-         count(distinct s.problem_key) filter (where s.verdict='OK')::int as solved
-       from user_cf_submissions s where s.profile_id=any($1::int[]) and s.created_at >= now()-interval '61 days' group by 1,2`, [profiles, timeZone]);
+      `with subs as (select s.profile_id,(s.created_at at time zone $2)::date as d,count(*)::int as n from user_cf_submissions s
+         where s.profile_id=any($1::int[]) and s.created_at >= now()-interval '61 days' group by 1,2),
+       firsts as (select f.profile_id,(f.at_ at time zone $2)::date as d,count(*)::int as n from (select profile_id,problem_key,min(created_at) as at_
+         from user_cf_submissions where profile_id=any($1::int[]) and verdict='OK' and problem_key is not null group by 1,2) f
+         where f.at_ >= now()-interval '61 days' group by 1,2)
+       select coalesce(a.profile_id,b.profile_id) as "profileId",to_char(coalesce(a.d,b.d),'YYYY-MM-DD') as day,
+         coalesce(a.n,0) as submissions,coalesce(b.n,0) as solved from subs a full join firsts b on a.profile_id=b.profile_id and a.d=b.d`, [profiles, timeZone]);
     // Ticks on sheets shared with this club whose sharer is still staff here (same rule as club sheets).
     const { rows: sheetDays } = await pool.query<{ userId: number; day: string; ticks: number }>(
       `select c.user_id as "userId",to_char((c.checked_at at time zone $3)::date,'YYYY-MM-DD') as day,count(*)::int as ticks
@@ -306,10 +312,15 @@ export function createClubService(pool: Pool) {
     const dayAdd = (day: string, n: number) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
     const rows = students.map(s => {
       const active = new Map<string, { submissions: number; solved: number; ticks: number }>();
+      const today0 = { submissions: 0, solved: 0, ticks: 0 };
       const at = (day: string) => active.get(day) ?? active.set(day, { submissions: 0, solved: 0, ticks: 0 }).get(day)!;
-      for (const d of cfDays.filter(d => d.profileId === s.profileId)) Object.assign(at(d.day), { submissions: d.submissions, solved: d.solved });
+      // A practice day = a first solve or a tick on a club sheet. Submissions alone (wrong answers, re-solves) don't count.
+      for (const d of cfDays.filter(d => d.profileId === s.profileId)) {
+        if (d.solved > 0) Object.assign(at(d.day), { submissions: d.submissions, solved: d.solved });
+        else if (d.day === today) today0.submissions = d.submissions;
+      }
       for (const d of sheetDays.filter(d => d.userId === s.userId)) at(d.day).ticks = d.ticks;
-      const t = active.get(today) ?? { submissions: 0, solved: 0, ticks: 0 };
+      const t = active.get(today) ?? today0;
       const last7 = Array.from({ length: 7 }, (_, i) => dayAdd(today, i - 6)).map(day => ({ day, active: active.has(day) }));
       const lastActive = [...active.keys()].sort().at(-1) ?? null;
       const idleDays = lastActive ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lastActive}T00:00:00Z`)) / 86_400_000) : null;
@@ -321,7 +332,7 @@ export function createClubService(pool: Pool) {
     });
     return { timeZone, today, students: rows, totals: {
       students: rows.length,
-      practisedToday: rows.filter(r => r.today.submissions + r.today.ticks > 0).length,
+      practisedToday: rows.filter(r => r.today.solved + r.today.ticks > 0).length,
       solvedToday: rows.reduce((n, r) => n + r.today.solved, 0),
       idle3: rows.filter(r => r.idleDays === null || r.idleDays >= 3).length,
       overdue: rows.reduce((n, r) => n + r.overdue, 0),

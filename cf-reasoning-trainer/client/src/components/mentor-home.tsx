@@ -91,7 +91,7 @@ function ClubToday({ club }: { club: MyClub }) {
         </tr>)}</tbody>
       </table>
     </div>
-    <p className="font-mono text-[11px] text-muted-foreground">Practice = Codeforces submissions plus ticks on sheets shared with this club, in your time zone ({q.data.timeZone}). Students' private streaks and daily plans are not shown.</p>
+    <p className="font-mono text-[11px] text-muted-foreground">A practice day = a problem solved for the first time on Codeforces, or a tick on a sheet shared with this club, in your time zone ({q.data.timeZone}). Students' private streaks and daily plans are not shown.</p>
     <ClubResources clubId={club.id} students={students.map(s => ({ userId: s.userId, name: s.name }))} />
     </>}
   </section>;
