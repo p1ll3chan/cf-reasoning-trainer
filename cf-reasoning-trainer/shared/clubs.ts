@@ -18,7 +18,10 @@ export function formatInviteCode(code: string) { return code.match(/.{1,4}/g)?.j
 export const clubNameInput = z.object({ name: z.string().trim().min(1, "Enter a club name").max(80) }).strict();
 export const joinInput = z.object({ code: z.string().max(40).transform(normalizeInviteCode)
   .refine(code => code.length === INVITE_LENGTH && [...code].every(c => INVITE_ALPHABET.includes(c)), "We don't recognise that code. Check it and try again.") }).strict();
-export const inviteInput = z.object({ expiresInDays: z.number().int().min(1).max(365).optional() }).strict();
+// C7 D60: student codes (default) for student accounts; mentor codes for faculty accounts.
+export const INVITE_ROLES = ["student", "mentor"] as const;
+export const inviteInput = z.object({ expiresInDays: z.number().int().min(1).max(365).optional(), role: z.enum(INVITE_ROLES).default("student") }).strict();
+export const leadInput = z.object({ lead: z.boolean() }).strict();
 export const roleInput = z.object({ role: z.enum(CLUB_ROLES) }).strict();
 export const deleteClubInput = z.object({ confirmName: z.string().max(80) }).strict();
 export const assignmentInput = z.object({

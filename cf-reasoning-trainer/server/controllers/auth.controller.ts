@@ -34,6 +34,12 @@ export function authController(auth: AuthService, passport: InstanceType<typeof 
       passport.authenticate("local", (error: unknown, user: PublicUser | false) => {
         if (error) { next(error); return; }
         if (!user) { res.status(401).json({ message: "Invalid username or password" }); return; }
+        // C7 (D59): each account type has its own sign-in page. Checked only after the password is right.
+        const page = (req.body as { as?: PublicUser["accountType"] }).as;
+        if (page && page !== user.accountType) {
+          res.status(403).json({ message: user.accountType === "faculty" ? "This is a faculty account. Use Faculty sign in." : "This is a student account. Use Student sign in.", accountType: user.accountType });
+          return;
+        }
         establishSession(req, res, next, user, 200);
       })(req, res, next);
     },

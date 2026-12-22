@@ -5,9 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Inbox } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, shortDate, type MyClub } from "@/lib/clubs";
+import { ClubResources } from "@/components/club-resources";
 
 type Day = { submissions: number; solved: number; ticks: number };
-export type OverviewStudent = { userId: number; username: string; name: string; handle: string | null; rating: number | null; open: number; overdue: number;
+export type OverviewStudent = { userId: number; lead: boolean; username: string; name: string; handle: string | null; rating: number | null; open: number; overdue: number;
   today: Day; last7: Array<{ day: string; active: boolean }>; activeDays7: number; lastActive: string | null; idleDays: number | null;
   ratingChange30: number | null; waitingRequests: number };
 export type ClubOverview = { timeZone: string; today: string; students: OverviewStudent[];
@@ -65,7 +66,7 @@ function ClubToday({ club }: { club: MyClub }) {
     {flagged.length > 0 && <div className="space-y-2" aria-label="Needs a look today">
       <p className="flex items-center gap-2 font-mono text-xs font-bold uppercase"><AlertTriangle className="h-4 w-4" aria-hidden="true" />Needs a look today</p>
       <ul className="flex flex-wrap gap-2">{flagged.map(({ s, why }) => <li key={s.userId} className="border-2 border-foreground bg-highlight px-2.5 py-1.5 text-sm">
-        <span className="font-semibold">{s.name}</span>: {why.join(", ")}</li>)}</ul>
+        <Link href={`/clubs/${club.id}/students/${s.userId}`} className="font-semibold text-primary underline-offset-4 hover:underline">{s.name}</Link>: {why.join(", ")}</li>)}</ul>
     </div>}
     <div className="overflow-x-auto">
       <table className="w-full min-w-[40rem] border-collapse text-sm">
@@ -74,7 +75,9 @@ function ClubToday({ club }: { club: MyClub }) {
           <th scope="col" className="py-2 pr-3">Student</th><th scope="col" className="py-2 pr-3">Today</th><th scope="col" className="py-2 pr-3">Last 7 days</th>
           <th scope="col" className="py-2 pr-3">Rating · 30 days</th><th scope="col" className="py-2 pr-3">Assignments</th><th scope="col" className="py-2">Last active</th></tr></thead>
         <tbody>{order.map(s => <tr key={s.userId} className="border-b-2 border-foreground/20 align-middle">
-          <th scope="row" className="py-2.5 pr-3 text-left font-semibold">{s.name}{s.handle && <span className="block font-mono text-[11px] font-normal text-muted-foreground">{s.handle}</span>}</th>
+          <th scope="row" className="py-2.5 pr-3 text-left font-semibold"><Link href={`/clubs/${club.id}/students/${s.userId}`} className="text-primary underline-offset-4 hover:underline">{s.name}</Link>
+            {s.lead && <span className="ml-1.5 border-2 border-foreground bg-highlight px-1 font-mono text-[10px] font-bold uppercase">Lead</span>}
+            {s.handle && <span className="block font-mono text-[11px] font-normal text-muted-foreground">{s.handle}</span>}</th>
           <td className="py-2.5 pr-3"><TodayCell d={s.today} /></td>
           <td className="py-2.5 pr-3"><div className="flex gap-1" role="img" aria-label={`${s.activeDays7} of the last 7 days active`}>
             {s.last7.map(d => <span key={d.day} title={d.day} className={`h-5 w-4 border-2 border-foreground ${d.active ? "bg-success" : "bg-background"}`} />)}</div></td>
@@ -89,6 +92,7 @@ function ClubToday({ club }: { club: MyClub }) {
       </table>
     </div>
     <p className="font-mono text-[11px] text-muted-foreground">Practice = Codeforces submissions plus ticks on sheets shared with this club, in your time zone ({q.data.timeZone}). Students' private streaks and daily plans are not shown.</p>
+    <ClubResources clubId={club.id} students={students.map(s => ({ userId: s.userId, name: s.name }))} />
     </>}
   </section>;
 }

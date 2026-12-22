@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getJson, type Sharing } from "@/lib/clubs";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { navigation } from "@/lib/navigation";
+import { facultyNavigation, navigation } from "@/lib/navigation";
 import { useCfProfile } from "@/lib/codeforces";
 import { rankOf } from "@/lib/player";
 import { useApplyAppearance } from "@/lib/appearance";
@@ -24,6 +24,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const coachNotes = useCoachNotifications(!!user);
   const clubBadge = (coachNotes.data?.coachDigest ?? 0) + (coachNotes.data?.newReplies ?? 0);
   const rank = rankOf(cf.data?.rating);
+  const faculty = user?.accountType === "faculty";
+  const items = faculty ? facultyNavigation : navigation;
   const [location] = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   // Desktop only: fold the sidebar into an icon rail for focus. Remembered per browser.
@@ -59,12 +61,13 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
       <div className={`mb-8 hidden space-y-2 md:block ${fold("md:hidden")}`}>
         <Link href="/" className="inline-block bg-foreground px-3 py-1.5 font-display text-lg font-extrabold uppercase leading-none text-background shadow-[4px_4px_0_hsl(var(--primary))]">{BRAND.name}</Link>
-        {cf.data ? <p className="pt-2"><span className="block text-lg font-extrabold" style={{ color: rank.color }}>{cf.data.handle}</span>
+        {faculty ? <p className="pt-2"><span className="inline-block border-2 border-foreground bg-highlight px-2 py-0.5 font-mono text-[11px] font-bold uppercase">Faculty workspace</span></p>
+          : cf.data ? <p className="pt-2"><span className="block text-lg font-extrabold" style={{ color: rank.color }}>{cf.data.handle}</span>
           <span className="font-mono text-xs text-muted-foreground">{rank.name}{cf.data.rating !== null ? ` · ${cf.data.rating}` : ""}</span></p>
           : <p className="club-sub">practice and club training</p>}
       </div>
       <nav className="flex flex-1 flex-col gap-2" aria-label="Training areas">
-        {navigation.map(item => {
+        {items.map(item => {
           const Icon = icons[item.icon];
           const active = location === item.href;
           return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} onClick={() => setIsMobileOpen(false)}
@@ -79,7 +82,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <div className="border-t-2 border-foreground pt-5">
         <div className={`mb-4 flex min-w-0 items-center gap-3 px-2 ${fold("md:justify-center md:px-0")}`} title={collapsed ? user?.name : undefined}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-foreground bg-highlight font-mono text-xs font-bold" aria-hidden="true">{user?.username?.slice(0, 2).toUpperCase()}</span>
-          <div className={`min-w-0 ${fold("md:hidden")}`}><p className="truncate text-sm font-medium">{user?.name}</p>{sharing.data?.sharesData ? <Link href="/clubs/sharing" className="block truncate text-xs text-primary underline-offset-4 hover:underline">Shared with {shared} {shared === 1 ? "mentor" : "mentors"}</Link>
+          <div className={`min-w-0 ${fold("md:hidden")}`}><p className="truncate text-sm font-medium">{user?.name}</p>{faculty ? <p className="truncate text-xs text-muted-foreground">Faculty mentor</p> : sharing.data?.sharesData ? <Link href="/clubs/sharing" className="block truncate text-xs text-primary underline-offset-4 hover:underline">Shared with {shared} {shared === 1 ? "mentor" : "mentors"}</Link>
             : <p className="truncate text-xs text-muted-foreground">Private account</p>}</div>
         </div>
         <Button variant="outline" className={`w-full justify-start ${fold("md:justify-center md:px-0")}`} onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending}

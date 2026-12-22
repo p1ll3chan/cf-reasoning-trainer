@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Browser, testApi, testDatabase } from "./helpers";
 import { attention, type OverviewStudent } from "../client/src/components/mentor-home";
 
-const base: OverviewStudent = { userId: 1, username: "a", name: "A", handle: "h", rating: 1200, open: 0, overdue: 0, today: { submissions: 0, solved: 0, ticks: 0 },
+const base: OverviewStudent = { userId: 1, lead: false, username: "a", name: "A", handle: "h", rating: 1200, open: 0, overdue: 0, today: { submissions: 0, solved: 0, ticks: 0 },
   last7: [], activeDays7: 0, lastActive: "2026-12-20", idleDays: 0, ratingChange30: 0, waitingRequests: 0 };
 
 test("attention: idle, overdue, rating drop, waiting requests and missing handle, nothing for a healthy student", () => {
@@ -18,9 +18,9 @@ test("attention: idle, overdue, rating drop, waiting requests and missing handle
 test("club overview: today's practice, idle days, rating change and requests; staff only; private activity excluded", { timeout: 120_000 }, async t => {
   const db = await testDatabase(); const { pool } = db.database;
   const api = await testApi(db.config, db.database);
-  const person = async () => { const b = new Browser(api.base, db.config.APP_ORIGIN); const { response } = await b.register(); return { b, id: response.data.user.id as number }; };
+  const person = async (type: "student" | "faculty" = "student") => { const b = new Browser(api.base, db.config.APP_ORIGIN); const { response } = await b.register(type); return { b, id: response.data.user.id as number }; };
   try {
-    const owner = await person(), active = await person(), idle = await person(), outsider = await person();
+    const owner = await person("faculty"), active = await person(), idle = await person(), outsider = await person();
     const club = (await owner.b.request("POST", "/api/clubs", { name: "Overview Club" })).data;
     for (const s of [active, idle]) {
       const invite = (await owner.b.request("POST", `/api/clubs/${club.id}/invites`, {})).data;

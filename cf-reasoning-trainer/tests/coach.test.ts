@@ -13,9 +13,9 @@ test("weekStart: Monday 00:00 UTC of the same week", () => {
 test("coach requests: send, weekly digest, reply, privacy", { timeout: 120_000 }, async t => {
   const db = await testDatabase(); const { pool } = db.database;
   const api = await testApi(db.config, db.database);
-  const person = async () => { const b = new Browser(api.base, db.config.APP_ORIGIN); const { response } = await b.register(); return { b, id: response.data.user.id as number }; };
+  const person = async (type: "student" | "faculty" = "student") => { const b = new Browser(api.base, db.config.APP_ORIGIN); const { response } = await b.register(type); return { b, id: response.data.user.id as number }; };
   try {
-    const coach = await person(), student = await person(), outsider = await person();
+    const coach = await person("faculty"), student = await person(), outsider = await person();
     const club = (await coach.b.request("POST", "/api/clubs", { name: "Request Club" })).data;
     const invite = (await coach.b.request("POST", `/api/clubs/${club.id}/invites`, {})).data;
     assert.equal((await student.b.request("POST", "/api/clubs/join", { code: invite.code })).status, 200);

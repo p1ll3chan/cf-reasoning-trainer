@@ -17,8 +17,11 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   // U7 appearance: accent and wallpaper names from shared/appearance.ts, validated on write.
   appearance: jsonb("appearance").$type<{ accent?: string; wallpaper?: string }>().default({}).notNull(),
+  // C7 (D59): chosen at sign-up on the student or faculty pages and fixed afterwards. Faculty accounts create
+  // clubs and mentor; student accounts practise. Self-declared, so it never grants access by itself.
+  accountType: varchar("account_type", { length: 16 }).default("student").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+}, table => [check("users_account_type", sql`${table.accountType} in ('student','faculty')`)]);
 export const sessions = pgTable("sessions", {
   sid: varchar("sid").primaryKey(), sess: json("sess").notNull(),
   expire: timestamp("expire", { precision: 6, withTimezone: true }).notNull(),
@@ -168,12 +171,15 @@ export const clubMemberships = pgTable("club_memberships", {
   role: varchar("role", { length: 8 }).notNull(),
   // U5: members choose to appear on their club's consistency leaderboard (off until they opt in).
   onLeaderboard: boolean("on_leaderboard").default(false).notNull(),
+  // C7 (D61): a student the staff made club lead. Still a student everywhere; also sees the lead activity view.
+  isLead: boolean("is_lead").default(false).notNull(),
   joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
   primaryKey({ columns: [table.clubId, table.userId] }),
   index("club_memberships_user_idx").on(table.userId),
   // Derived from the one role list in shared/clubs.ts.
   check("club_membership_role_check", sql`${table.role} in (${sql.raw(CLUB_ROLES.map(role => `'${role}'`).join(","))})`),
+  check("club_membership_lead_is_student", sql`not ${table.isLead} or ${table.role} = 'student'`),
 ]);
 // Codes are stored only as sha256 hashes (D13); the plain code is shown once at creation (D28).
 export const clubInvites = pgTable("club_invites", {
@@ -182,7 +188,9 @@ export const clubInvites = pgTable("club_invites", {
   createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }), revokedAt: timestamp("revoked_at", { withTimezone: true }),
-}, table => [index("club_invites_club_idx").on(table.clubId)]);
+  // C7 (D60): student codes are for student accounts; mentor codes (owner-issued) for faculty accounts only.
+  role: varchar("role", { length: 8 }).default("student").notNull(),
+}, table => [index("club_invites_club_idx").on(table.clubId), check("club_invite_role", sql`${table.role} in ('student','mentor')`)]);
 export const clubAssignments = pgTable("club_assignments", {
   id: serial("id").primaryKey(), clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
   mentorId: integer("mentor_id").references(() => users.id, { onDelete: "set null" }),
@@ -647,3 +655,35 @@ export const coachRequests = pgTable("coach_requests", {
   check("coach_request_kind", sql`${table.kind} in ('suggestion','request')`),
   check("coach_request_nonempty", sql`length(trim(${table.body})) > 0`),
   check("coach_request_reply", sql`(${table.reply} is null) = (${table.repliedAt} is null)`)]);
+
+// C6: every paid OpenRouter call reserves its worst-case cost here before it is sent and is settled with the
+// provider-reported cost afterwards. The spend cap counts settled costs, and full reservations for calls that
+// are still open or whose outcome is unknown. Only "failed" (rejected before generation) counts as zero.
+export const aiSpend = pgTable("ai_spend", {
+  id: serial("id").primaryKey(),
+  feature: varchar("feature", { length: 32 }).notNull(),
+  model: varchar("model", { length: 128 }).notNull(),
+  clubId: integer("club_id").references(() => clubs.id, { onDelete: "set null" }),
+  reservedUsd: doublePrecision("reserved_usd").notNull(),
+  costUsd: doublePrecision("cost_usd"),
+  status: varchar("status", { length: 16 }).default("reserved").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+}, table => [index("ai_spend_club_idx").on(table.clubId, table.createdAt),
+  check("ai_spend_status", sql`${table.status} in ('reserved','settled','failed','unknown')`),
+  check("ai_spend_reserved_nonnegative", sql`${table.reservedUsd} >= 0`),
+  check("ai_spend_cost_nonnegative", sql`${table.costUsd} IS NULL OR ${table.costUsd} >= 0`),
+]);
+
+// C6: AI-ranked resource recommendations, cached by a hash of everything the model saw (catalog version,
+// model, scope and the student's or club's anonymous stats), so the same question is never paid for twice.
+export const resourceRecommendations = pgTable("resource_recommendations", {
+  id: serial("id").primaryKey(),
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  studentId: integer("student_id").references(() => users.id, { onDelete: "cascade" }),
+  inputsHash: varchar("inputs_hash", { length: 64 }).notNull(),
+  model: varchar("model", { length: 128 }).notNull(),
+  payload: jsonb("payload").notNull(),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [uniqueIndex("resource_recommendations_key").on(table.clubId, table.inputsHash)]);

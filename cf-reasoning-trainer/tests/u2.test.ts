@@ -11,7 +11,7 @@ const offlineCf = new Proxy({}, { get: () => () => { throw new Error("offline");
 test("U2-U7: workspace, analytics, settings, default sheets and the club world", { timeout: 240_000 }, async t => {
   const fixture = await testDatabase(); const { pool } = fixture.database;
   const api = await testApi(fixture.config, fixture.database, offlineCf);
-  const person = async () => { const b = new Browser(api.base, fixture.config.APP_ORIGIN); const { response } = await b.register(); return { b, id: response.data.user.id as number }; };
+  const person = async (type: "student" | "faculty" = "student") => { const b = new Browser(api.base, fixture.config.APP_ORIGIN); const { response } = await b.register(type); return { b, id: response.data.user.id as number }; };
   let sid = 1;
   const profile = async (userId: number, handle: string, rating: number) =>
     (await pool.query(`insert into user_cf_profiles(user_id,handle,handle_lower,active,rating) values($1,$2,$4,true,$3) returning id`, [userId, handle, rating, handle.toLowerCase()])).rows[0].id as number;
@@ -98,7 +98,7 @@ test("U2-U7: workspace, analytics, settings, default sheets and the club world",
     });
 
     await t.test("club world: members only; chat; opt-in leaderboard; Blitz between opted-in members; contest standings", async () => {
-      const owner = await person(), asha = await person(), ben = await person(), outsider = await person();
+      const owner = await person("faculty"), asha = await person(), ben = await person(), outsider = await person();
       const club = (await owner.b.request("POST", "/api/clubs", { name: "World Club" })).data;
       const invite = (await owner.b.request("POST", `/api/clubs/${club.id}/invites`, {})).data;
       for (const m of [asha, ben]) assert.equal((await m.b.request("POST", "/api/clubs/join", { code: invite.code })).status, 200);

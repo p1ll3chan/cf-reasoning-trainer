@@ -42,7 +42,7 @@ export default function LandingPage() {
   }, []);
   const primary = user
     ? <Link href="/dashboard" className="press inline-flex min-h-12 items-center justify-center border-[3px] border-background bg-primary px-6 text-sm font-bold uppercase tracking-[0.03em] text-foreground shadow-[4px_4px_0_hsl(var(--background))]">Open your dashboard</Link>
-    : <Link href="/auth?mode=register&next=%2Fclubs" className="press inline-flex min-h-12 items-center justify-center border-[3px] border-background bg-primary px-6 text-sm font-bold uppercase tracking-[0.03em] text-foreground shadow-[4px_4px_0_hsl(var(--background))]">Start a club</Link>;
+    : <Link href="/faculty/auth?mode=register&next=%2Fclubs" className="press inline-flex min-h-12 items-center justify-center border-[3px] border-background bg-primary px-6 text-sm font-bold uppercase tracking-[0.03em] text-foreground shadow-[4px_4px_0_hsl(var(--background))]">Start a club</Link>;
   return <SiteLayout>
     <section aria-labelledby="hero-title" className="hero-ink border-b-[3px] border-foreground">
       <div className="mx-auto grid max-w-[1100px] items-center gap-10 px-4 py-16 sm:py-20 lg:grid-cols-[1.1fr_1fr]">
@@ -91,7 +91,7 @@ export default function LandingPage() {
       <h2 id="proof-title" className="text-3xl sm:text-4xl">Picks you can check</h2>
       <div className="mt-6 grid items-center gap-8 md:grid-cols-[auto_1fr]">
         <div className="border-[3px] border-foreground bg-highlight px-6 py-5 shadow-hard"><p className="font-mono text-5xl font-bold">0.80</p><p className="font-mono text-xs font-bold uppercase">AUC vs 0.74 for rating alone</p></div>
-        <p className="max-w-2xl text-lg">Our skill model was tested on 7.7 million public Codeforces attempts from 15,000 players, on attempts it never saw. It predicts which problems you'll solve better than your rating does, and every daily pick says why it was chosen. <a href={`${BRAND.sourceUrl}/blob/main/cf-reasoning-trainer/docs/SKILL_MODEL_EVAL.md`} target="_blank" rel="noreferrer noopener" className="text-primary">Read the evaluation</a></p>
+        <p className="max-w-2xl text-lg">Our skill model was tested on 7.7 million public Codeforces attempts from 15,000 players, on attempts it never saw. It predicts which problems you'll solve better than your rating does, and every daily pick says why it was chosen.</p>
       </div>
     </section>
 

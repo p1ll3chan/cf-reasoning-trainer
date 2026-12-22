@@ -1,4 +1,5 @@
 import { MentorHome } from "@/components/mentor-home";
+import { ClubActivity } from "@/components/club-activity";
 import { PixelQuotes } from "@/components/pixel-quotes";
 import { useCoachNotifications } from "@/components/coach-requests";
 // The focused dashboard (U1 D48, D51, state matrix, D58): where you stand, one next action, then why.
@@ -81,7 +82,30 @@ function CoachUpdates() {
   </div>;
 }
 
+// C7 D64: faculty land on their clubs; students on their own practice. Both are /dashboard.
 export default function Dashboard() {
+  const { user } = useAuth();
+  return user!.accountType === "faculty" ? <FacultyHome /> : <StudentDashboard />;
+}
+
+function FacultyHome() {
+  const { user } = useAuth();
+  const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
+  const staff = clubs.data?.filter(c => c.role === "owner" || c.role === "mentor") ?? [];
+  return <div className="space-y-6">
+    <section aria-label="Faculty workspace" className="space-y-2 border-[3px] border-foreground bg-card p-5 shadow-hard-lg sm:p-7">
+      <h1 className="page-title max-w-full">Welcome, <span className="normal-case">{user!.name}</span></h1>
+      <p className="club-sub">faculty workspace · open a student's name to see their progress</p>
+    </section>
+    {clubs.isLoading ? <Skeleton className="h-72" /> : clubs.isError ? <p role="alert">Couldn't load your clubs. <button type="button" className="text-primary underline" onClick={() => void clubs.refetch()}>Try again</button></p>
+      : staff.length ? <MentorHome clubs={staff} />
+      : <section className="space-y-3 border-[3px] border-foreground bg-card p-6 shadow-hard"><h2 className="font-display text-2xl font-extrabold uppercase">Start your first club</h2>
+          <p>Create a club, then share its invite code with your students. Mentors join with a mentor code you create on the club page.</p>
+          <Link href="/clubs" className="press inline-flex min-h-11 items-center border-[3px] border-foreground bg-primary px-5 font-bold uppercase shadow-hard">Create a club</Link></section>}
+  </div>;
+}
+
+function StudentDashboard() {
   const { user } = useAuth();
   const profile = useCfProfile(user!.id);
   const training = useTrainingOverview(user!.id);
@@ -91,6 +115,7 @@ export default function Dashboard() {
   const sheets = useQuery({ queryKey: ["/api/sheets"], queryFn: ({ signal }) => getJson<SheetSummary[]>("/api/sheets", signal) });
   const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
   const studentClub = clubs.data?.find(c => c.role === "student");
+  const leadClubs = clubs.data?.filter(c => c.role === "student" && c.lead) ?? [];
   const staffClubs = clubs.data?.filter(c => c.role === "owner" || c.role === "mentor") ?? [];
   const clubWork = useQuery({ queryKey: [`/api/clubs/${studentClub?.id}/assignments`], enabled: !!studentClub,
     queryFn: ({ signal }) => getJson<{ assignments: Assignment[] }>(`/api/clubs/${studentClub!.id}/assignments`, signal) });
@@ -132,6 +157,7 @@ export default function Dashboard() {
     </section>
 
     {staffClubs.length > 0 && <MentorHome clubs={staffClubs} />}
+    {leadClubs.map(c => <ClubActivity key={c.id} club={c} />)}
     <PixelQuotes />
     <CoachUpdates />
 

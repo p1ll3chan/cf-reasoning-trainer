@@ -44,14 +44,16 @@ export function createClubService(pool: Pool) {
 
   // ---- clubs -------------------------------------------------------------------------
   async function myClubs(userId: number) {
-    const { rows } = await pool.query(`select c.id,c.name,m.role,(select count(*)::int from club_memberships x where x.club_id=c.id) as "memberCount"
+    const { rows } = await pool.query(`select c.id,c.name,m.role,m.is_lead as lead,(select count(*)::int from club_memberships x where x.club_id=c.id) as "memberCount"
       from club_memberships m join clubs c on c.id=m.club_id where m.user_id=$1 order by c.name,c.id`, [userId]);
-    return rows as Array<{ id: number; name: string; role: ClubRole; memberCount: number }>;
+    return rows as Array<{ id: number; name: string; role: ClubRole; lead: boolean; memberCount: number }>;
   }
   async function createClub(userId: number, name: string) {
     return tx(async client => {
       // One user's creations are serialized so the D19 limit cannot be raced.
-      await client.query("select id from users where id=$1 for update", [userId]);
+      const { rows: [me] } = await client.query<{ account_type: string }>("select account_type from users where id=$1 for update", [userId]);
+      // C7 D59: clubs are run by faculty accounts. Students join with a code instead.
+      if (me?.account_type !== "faculty") throw new HttpError(403, "Only faculty accounts can create clubs. Join your club with its invite code instead.");
       const owned = Number((await client.query("select count(*)::int as n from club_memberships where user_id=$1 and role='owner'", [userId])).rows[0].n);
       if (owned >= CLUB_LIMITS.ownedClubs) throw new HttpError(409, `You already own ${CLUB_LIMITS.ownedClubs} clubs, the most allowed.`);
       const { rows: [club] } = await client.query<{ id: number }>("insert into clubs(name) values($1) returning id", [name]);
@@ -64,7 +66,7 @@ export function createClubService(pool: Pool) {
       (select count(*)::int from club_memberships x where x.club_id=c.id and x.role='student') as "studentCount",
       (select count(*)::int from club_memberships x where x.club_id=c.id and x.role='owner') as "ownerCount"
       from clubs c where c.id=$1`, [m.clubId]);
-    return { ...club, role: m.role, limits: CLUB_LIMITS };
+    return { ...club, role: m.role, lead: m.lead, limits: CLUB_LIMITS };
   }
   async function deleteClub(m: Membership, confirmName: string) {
     return tx(async client => {
@@ -79,7 +81,7 @@ export function createClubService(pool: Pool) {
 
   // ---- members, roles, leaving ----------------------------------------------------------
   async function members(m: Membership) {
-    const { rows } = await pool.query(`select u.id as "userId",u.username,u.name,cm.role,cm.joined_at as "joinedAt",p.rating
+    const { rows } = await pool.query(`select u.id as "userId",u.username,u.name,cm.role,cm.is_lead as lead,cm.joined_at as "joinedAt",p.rating
       from club_memberships cm join users u on u.id=cm.user_id
       left join user_cf_profiles p on p.user_id=u.id and p.active
       where cm.club_id=$1 order by case cm.role when 'owner' then 0 when 'mentor' then 1 else 2 end,u.name,u.id`, [m.clubId]);
@@ -89,13 +91,27 @@ export function createClubService(pool: Pool) {
     return tx(async client => {
       await lockClub(client, m.clubId);
       await recheck(client, m, "changeRole");
-      const { rows: [target] } = await client.query<{ role: ClubRole }>("select role from club_memberships where club_id=$1 and user_id=$2", [m.clubId, targetId]);
+      const { rows: [target] } = await client.query<{ role: ClubRole; account_type: string }>(`select cm.role,u.account_type from club_memberships cm
+        join users u on u.id=cm.user_id where cm.club_id=$1 and cm.user_id=$2`, [m.clubId, targetId]);
       if (!target) throw new HttpError(404, "Member not found");
+      // C7 D60: staff roles belong to faculty accounts, the student role to student accounts.
+      if (role !== "student" && target.account_type !== "faculty") throw new HttpError(409, "Only faculty accounts can be mentors or owners. Make this student club lead instead.");
+      if (role === "student" && target.account_type === "faculty") throw new HttpError(409, "A faculty account can be a mentor or an owner, not a student.");
       // D11: the last owner cannot be demoted; count after the club row is locked.
       if (target.role === "owner" && role !== "owner" && await ownerCount(client, m.clubId) <= 1)
         throw new HttpError(409, "Make another member owner first, or delete the club");
-      await client.query("update club_memberships set role=$3 where club_id=$1 and user_id=$2", [m.clubId, targetId, role]);
+      await client.query("update club_memberships set role=$3::varchar, is_lead=(is_lead and $3::varchar='student') where club_id=$1 and user_id=$2", [m.clubId, targetId, role]);
       return { userId: targetId, role };
+    });
+  }
+  /** C7 D61: owners and mentors make a current student club lead, or undo it. */
+  async function setLead(m: Membership, targetId: number, lead: boolean) {
+    return tx(async client => {
+      await lockClub(client, m.clubId);
+      await recheck(client, m, "setLead");
+      const { rowCount } = await client.query("update club_memberships set is_lead=$3 where club_id=$1 and user_id=$2 and role='student'", [m.clubId, targetId, lead]);
+      if (!rowCount) throw new HttpError(404, "This student is no longer in the club.");
+      return { userId: targetId, lead };
     });
   }
   async function removeMember(m: Membership, targetId: number) {
@@ -125,23 +141,23 @@ export function createClubService(pool: Pool) {
   // ---- invite codes (D10, D13, D28) ------------------------------------------------------
   const activeInvite = "revoked_at is null and (expires_at is null or expires_at > now())";
   async function listInvites(m: Membership) {
-    const { rows } = await pool.query(`select i.id,i.created_at as "createdAt",i.expires_at as "expiresAt",i.revoked_at as "revokedAt",
+    const { rows } = await pool.query(`select i.id,i.role,i.created_at as "createdAt",i.expires_at as "expiresAt",i.revoked_at as "revokedAt",
       u.name as "createdByName",(i.${activeInvite}) as active
       from club_invites i left join users u on u.id=i.created_by where i.club_id=$1 order by i.created_at desc,i.id desc limit 100`, [m.clubId]);
     return { invites: rows, active: rows.filter(r => r.active).length, limit: CLUB_LIMITS.activeCodes };
   }
-  async function createInvite(m: Membership, expiresInDays?: number) {
+  async function createInvite(m: Membership, expiresInDays?: number, role: "student" | "mentor" = "student") {
     return tx(async client => {
       await lockClub(client, m.clubId);
       await recheck(client, m, "manageInvites");
       const active = Number((await client.query(`select count(*)::int as n from club_invites where club_id=$1 and ${activeInvite}`, [m.clubId])).rows[0].n);
       if (active >= CLUB_LIMITS.activeCodes) throw new HttpError(409, `${CLUB_LIMITS.activeCodes} active codes: revoke one first`);
       const code = newInviteCode();
-      const { rows: [row] } = await client.query<{ id: number }>(`insert into club_invites(club_id,code_hash,created_by,expires_at)
-        values($1,$2,$3,${expiresInDays ? "now() + ($4::int * interval '1 day')" : "null"}) returning id`,
-        expiresInDays ? [m.clubId, hashCode(code), m.userId, expiresInDays] : [m.clubId, hashCode(code), m.userId]);
+      const { rows: [row] } = await client.query<{ id: number }>(`insert into club_invites(club_id,code_hash,created_by,role,expires_at)
+        values($1,$2,$3,$4,${expiresInDays ? "now() + ($5::int * interval '1 day')" : "null"}) returning id`,
+        expiresInDays ? [m.clubId, hashCode(code), m.userId, role, expiresInDays] : [m.clubId, hashCode(code), m.userId, role]);
       // The only time the plain code exists outside the requester's screen (D28).
-      return { id: row.id, code: formatInviteCode(code) };
+      return { id: row.id, role, code: formatInviteCode(code) };
     });
   }
   async function revokeInvite(m: Membership, inviteId: number) {
@@ -150,19 +166,25 @@ export function createClubService(pool: Pool) {
     if (!rowCount) throw new HttpError(404, "Code not found or already revoked");
     return { revoked: inviteId };
   }
-  // Codes grant the student role only (D10). Messages follow D22.
+  // Student codes grant the student role (D10); C7 D60 mentor codes grant mentor, to faculty accounts only. Messages follow D22.
   async function findInvite(db: Pool | PoolClient, code: string) {
-    const { rows: [invite] } = await db.query<{ club_id: number; usable: boolean; name: string }>(
-      `select i.club_id,(i.${activeInvite}) as usable,c.name from club_invites i join clubs c on c.id=i.club_id where i.code_hash=$1`, [hashCode(code)]);
+    const { rows: [invite] } = await db.query<{ club_id: number; usable: boolean; name: string; role: "student" | "mentor" }>(
+      `select i.club_id,i.role,(i.${activeInvite}) as usable,c.name from club_invites i join clubs c on c.id=i.club_id where i.code_hash=$1`, [hashCode(code)]);
     if (!invite) throw new HttpError(404, "We don't recognise that code. Check it and try again.");
     if (!invite.usable) throw new HttpError(410, "This code no longer works. Ask your club owner for a new one.");
     return invite;
+  }
+  async function accountFits(db: Pool | PoolClient, userId: number, role: "student" | "mentor") {
+    const { rows: [u] } = await db.query<{ account_type: string }>("select account_type from users where id=$1", [userId]);
+    if (role === "mentor" && u?.account_type !== "faculty") throw new HttpError(403, "This is a mentor code. Mentors use a faculty account.");
+    if (role === "student" && u?.account_type === "faculty") throw new HttpError(403, "This is a student code. Ask the club owner for a mentor code.");
   }
   async function previewJoin(userId: number, code: string) {
     const invite = await findInvite(pool, code);
     const { rows: [counts] } = await pool.query(`select count(*) filter (where role in ('mentor','owner'))::int as "mentorCount",
       bool_or(user_id=$2) as "alreadyMember" from club_memberships where club_id=$1`, [invite.club_id, userId]);
-    return { clubId: invite.club_id, clubName: invite.name, mentorCount: counts.mentorCount, alreadyMember: Boolean(counts.alreadyMember) };
+    await accountFits(pool, userId, invite.role);
+    return { clubId: invite.club_id, clubName: invite.name, role: invite.role, mentorCount: counts.mentorCount, alreadyMember: Boolean(counts.alreadyMember) };
   }
   async function join(userId: number, code: string) {
     return tx(async client => {
@@ -172,7 +194,8 @@ export function createClubService(pool: Pool) {
       if (existing) return { clubId: invite.club_id, joined: false };
       const count = Number((await client.query("select count(*)::int as n from club_memberships where club_id=$1", [invite.club_id])).rows[0].n);
       if (count >= CLUB_LIMITS.members) throw new HttpError(409, `This club is full (${CLUB_LIMITS.members} members). Ask your club owner.`);
-      await client.query("insert into club_memberships(club_id,user_id,role) values($1,$2,'student')", [invite.club_id, userId]);
+      await accountFits(client, userId, invite.role);
+      await client.query("insert into club_memberships(club_id,user_id,role) values($1,$2,$3)", [invite.club_id, userId, invite.role]);
       return { clubId: invite.club_id, joined: true };
     });
   }
@@ -182,12 +205,12 @@ export function createClubService(pool: Pool) {
   const doneSql = (a: string) => `(${a}.done_at is not null or exists(select 1 from user_cf_submissions s join user_cf_profiles p on p.id=s.profile_id
     where p.user_id=${a}.student_id and p.active and s.problem_key=${a}.problem_key and s.verdict='OK'))`;
   async function students(m: Membership) {
-    const { rows } = await pool.query(`select u.id as "userId",u.username,u.name,p.rating,p.handle is not null as "hasHandle",
+    const { rows } = await pool.query(`select u.id as "userId",u.username,u.name,cm.is_lead as lead,p.rating,p.handle is not null as "hasHandle",
       count(a.id) filter (where not ${doneSql("a")})::int as open,
       count(a.id) filter (where not ${doneSql("a")} and a.due_on < current_date)::int as overdue
       from club_memberships cm join users u on u.id=cm.user_id left join user_cf_profiles p on p.user_id=u.id and p.active
       left join club_assignments a on a.club_id=cm.club_id and a.student_id=u.id
-      where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,p.rating,p.handle
+      where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,cm.is_lead,p.rating,p.handle
       order by overdue desc,open desc,u.name,u.id`, [m.clubId]);
     return rows;
   }
@@ -198,10 +221,54 @@ export function createClubService(pool: Pool) {
     const profileId = user.profileId as number | null;
     const history = profileId ? (await pool.query(`select contest_name as "contestName",new_rating as rating,rating_update_at as at
       from user_cf_rating_changes where profile_id=$1 order by rating_update_at`, [profileId])).rows : [];
-    const recent = profileId ? (await pool.query(`select problem_key as "problemKey",problem_name as "problemName",problem_rating as "problemRating",
-      verdict,created_at as at from user_cf_submissions where profile_id=$1 order by created_at desc,submission_id desc limit 20`, [profileId])).rows : [];
+    const recent = profileId ? (await pool.query(`select s.problem_key as "problemKey",coalesce(cp.name,s.problem_name) as "problemName",
+      coalesce(cp.rating,s.problem_rating) as "problemRating",s.verdict,s.created_at as at from user_cf_submissions s left join cf_problems cp on cp.key=s.problem_key
+      where s.profile_id=$1 order by s.created_at desc,s.submission_id desc limit 20`, [profileId])).rows : [];
     const { profileId: _hidden, ...student } = user;
-    return { student, ratingHistory: history, recentSubmissions: recent };
+    // C7 D63: the profile page adds per-topic results, assignment totals and shared-sheet progress, all from data
+    // the sharing page already lists as shared with mentors. No skill model, plan or streak.
+    const topics = profileId ? (await pool.query<{ tag: string; tried: number; solved: number }>(`select t.tag,count(distinct s.problem_key)::int as tried,
+        count(distinct s.problem_key) filter (where s.verdict='OK')::int as solved
+      from user_cf_submissions s join cf_problems cp on cp.key=s.problem_key cross join lateral unnest(cp.tags) as t(tag)
+      where s.profile_id=$1 and s.created_at >= now()-interval '180 days' and t.tag not like '*%'
+      group by 1 order by tried desc,t.tag limit 16`, [profileId])).rows : [];
+    const { rows: [work] } = await pool.query<{ total: number; done: number; overdue: number }>(`select count(*)::int as total,
+      count(*) filter (where ${doneSql("a")})::int as done, count(*) filter (where not ${doneSql("a")} and a.due_on < current_date)::int as overdue
+      from club_assignments a where a.club_id=$1 and a.student_id=$2`, [m.clubId, studentId]);
+    const { rows: sheets } = await pool.query<{ id: number; title: string; total: number; done: number }>(`select sh.id,sh.title,
+        count(i.id)::int as total, count(c.item_id)::int as done
+      from sheets sh join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
+      left join sheet_items i on i.sheet_id=sh.id left join sheet_item_checks c on c.item_id=i.id and c.user_id=$2
+      where sh.club_id=$1 group by sh.id,sh.title order by sh.title,sh.id`, [m.clubId, studentId]);
+    const { rows: [member] } = await pool.query<{ lead: boolean; joinedAt: Date }>(`select is_lead as lead,joined_at as "joinedAt" from club_memberships
+      where club_id=$1 and user_id=$2`, [m.clubId, studentId]);
+    const solved180 = profileId ? Number((await pool.query(`select count(distinct problem_key)::int as n from user_cf_submissions
+      where profile_id=$1 and verdict='OK' and created_at >= now()-interval '180 days'`, [profileId])).rows[0].n) : 0;
+    return { student: { ...student, ...member }, ratingHistory: history, recentSubmissions: recent, topics, solved180, assignments: work, sheets };
+  }
+
+  // ---- C7 D62 lead activity: who is practising, without anyone's details -------------------------
+  // For owners, mentors and club leads. Per student: active days and solved problems this week, assignment
+  // completion and shared-sheet ticks. No rating, handle, submission list, verdicts or coach requests.
+  async function activity(m: Membership, timeZone: string) {
+    const { rows } = await pool.query(`with st as (select u.id,u.name,u.username,cm.is_lead,p.id as pid from club_memberships cm join users u on u.id=cm.user_id
+        left join user_cf_profiles p on p.user_id=u.id and p.active where cm.club_id=$1 and cm.role='student'),
+      cf as (select s.profile_id,(s.created_at at time zone $2)::date as day,s.problem_key,s.verdict from user_cf_submissions s
+        where s.profile_id in (select pid from st where pid is not null) and s.created_at >= now()-interval '8 days'),
+      ticks as (select c.user_id,(c.checked_at at time zone $2)::date as day from sheet_item_checks c join sheet_items i on i.id=c.item_id join sheets sh on sh.id=i.sheet_id
+        join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
+        where sh.club_id=$1 and c.checked_at >= now()-interval '8 days')
+      select st.id as "userId",st.name,st.username,st.is_lead as lead,
+        (select count(distinct d) from (select day as d from cf where profile_id=st.pid union select day from ticks where user_id=st.id) x
+          where d > (now() at time zone $2)::date - 7)::int as "activeDays7",
+        (select count(distinct problem_key) from cf where profile_id=st.pid and verdict='OK' and day > (now() at time zone $2)::date - 7)::int as "solved7",
+        (select count(*) from ticks where user_id=st.id and day > (now() at time zone $2)::date - 7)::int as "sheetTicks7",
+        (select count(*) from club_assignments a where a.club_id=$1 and a.student_id=st.id)::int as "assignmentsTotal",
+        (select count(*) from club_assignments a where a.club_id=$1 and a.student_id=st.id and ${doneSql("a")})::int as "assignmentsDone"
+      from st order by "activeDays7" desc,"solved7" desc,st.name,st.id`, [m.clubId, timeZone]);
+    return { timeZone, students: rows, totals: {
+      students: rows.length, activeThisWeek: rows.filter(r => r.activeDays7 > 0).length,
+      solved7: rows.reduce((n, r) => n + r.solved7, 0) } };
   }
 
   // ---- C5 mentor home: the club today --------------------------------------------------------
@@ -211,12 +278,12 @@ export function createClubService(pool: Pool) {
   async function overview(m: Membership, timeZone: string) {
     const { rows: [{ today }] } = await pool.query<{ today: string }>("select to_char((now() at time zone $1)::date,'YYYY-MM-DD') as today", [timeZone]);
     const { rows: students } = await pool.query<{ userId: number; username: string; name: string; handle: string | null; rating: number | null;
-      profileId: number | null; open: number; overdue: number }>(`select u.id as "userId",u.username,u.name,p.handle,p.rating,p.id as "profileId",
+      profileId: number | null; open: number; overdue: number; lead: boolean }>(`select u.id as "userId",u.username,u.name,cm.is_lead as lead,p.handle,p.rating,p.id as "profileId",
       count(a.id) filter (where not ${doneSql("a")})::int as open,
       count(a.id) filter (where not ${doneSql("a")} and a.due_on < (now() at time zone $2)::date)::int as overdue
       from club_memberships cm join users u on u.id=cm.user_id left join user_cf_profiles p on p.user_id=u.id and p.active
       left join club_assignments a on a.club_id=cm.club_id and a.student_id=u.id
-      where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,p.handle,p.rating,p.id order by u.name,u.id`, [m.clubId, timeZone]);
+      where cm.club_id=$1 and cm.role='student' group by u.id,u.username,u.name,cm.is_lead,p.handle,p.rating,p.id order by u.name,u.id`, [m.clubId, timeZone]);
     const ids = students.map(s => s.userId), profiles = students.map(s => s.profileId).filter((x): x is number => x !== null);
     // Codeforces days (last 60) with submissions and first accepted problems per day.
     const { rows: cfDays } = await pool.query<{ profileId: number; day: string; submissions: number; solved: number }>(
@@ -348,6 +415,6 @@ export function createClubService(pool: Pool) {
 
   return { requireMembership: (clubId: number, userId: number, action?: Parameters<typeof requireMembership>[3]) => requireMembership(pool, clubId, userId, action),
     myClubs, createClub, clubDetail, deleteClub, members, changeRole, removeMember, leave,
-    listInvites, createInvite, revokeInvite, previewJoin, join, students, studentSummary, overview,
+    setLead, activity, listInvites, createInvite, revokeInvite, previewJoin, join, students, studentSummary, overview,
     lookupProblem, assign, assignments, setDone, comments, addComment, sharing };
 }

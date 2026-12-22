@@ -12,9 +12,9 @@ const rows = (links: string[]) => links.map((link, i) => ({ row: i + 2, link, ti
 test("C3 sheets: upload contract, privacy, sharing, progress and consistency", { timeout: 240_000 }, async t => {
   const fixture = await testDatabase(); const { pool } = fixture.database;
   const api = await testApi(fixture.config, fixture.database);
-  const account = async (name: string): Promise<Account> => {
+  const account = async (name: string, type: "student" | "faculty" = "student"): Promise<Account> => {
     const browser = new Browser(api.base, fixture.config.APP_ORIGIN);
-    const { response } = await browser.register();
+    const { response } = await browser.register(type);
     await pool.query("update users set name=$1 where id=$2", [name, response.data.user.id]);
     return { browser, id: response.data.user.id };
   };
@@ -22,11 +22,12 @@ test("C3 sheets: upload contract, privacy, sharing, progress and consistency", {
     await pool.query(`insert into cf_problems(key,contest_id,problem_index,name,type,rating,in_problemset,url,tags) values
       ('c:1850:C',1850,'C','Word on the Paper','PROGRAMMING',800,true,'https://codeforces.com/problemset/problem/1850/C','{strings}'),
       ('c:1850:D',1850,'D','Balanced Round','PROGRAMMING',900,true,'https://codeforces.com/problemset/problem/1850/D','{sortings}')`);
-    const owner = await account("Olive Owner"), mentor = await account("Milo Mentor"), student = await account("Sam Student"), outsider = await account("Out Sider");
+    const owner = await account("Olive Owner", "faculty"), mentor = await account("Milo Mentor", "faculty"), student = await account("Sam Student"), outsider = await account("Out Sider");
     const { data: club } = await owner.browser.request("POST", "/api/clubs", { name: "Greenwood High CP Club" });
     const { data: invite } = await owner.browser.request("POST", `/api/clubs/${club.id}/invites`, {});
-    for (const who of [mentor, student]) assert.equal((await who.browser.request("POST", "/api/clubs/join", { code: invite.code })).status, 200);
-    assert.equal((await owner.browser.request("PATCH", `/api/clubs/${club.id}/members/${mentor.id}`, { role: "mentor" })).status, 200);
+    assert.equal((await student.browser.request("POST", "/api/clubs/join", { code: invite.code })).status, 200);
+    const mentorCode = async () => (await owner.browser.request("POST", `/api/clubs/${club.id}/invites`, { role: "mentor" })).data.code as string;
+    assert.equal((await mentor.browser.request("POST", "/api/clubs/join", { code: await mentorCode() })).status, 200);
 
     let sheetId = 0, cfItem = 0, manualItem = 0;
     await t.test("upload keeps valid rows, matches Codeforces links and reports bad rows by row number (D38)", async () => {
@@ -75,10 +76,10 @@ test("C3 sheets: upload contract, privacy, sharing, progress and consistency", {
       assert.equal((await student.browser.request("POST", `/api/sheets/${studentSheet.data.id}/share`, { clubId: club.id })).status, 403, "students can't share with a club");
       const listed = await student.browser.request("GET", `/api/clubs/${club.id}/sheets`);
       assert.deepEqual(listed.data.map((s: { id: number }) => s.id), [sheetId]);
-      // Demoting the sharer hides the sheet from members with no cleanup write.
-      assert.equal((await owner.browser.request("PATCH", `/api/clubs/${club.id}/members/${mentor.id}`, { role: "student" })).status, 200);
+      // When the sharer stops being staff here, the sheet is hidden from members with no cleanup write.
+      assert.equal((await owner.browser.request("DELETE", `/api/clubs/${club.id}/members/${mentor.id}`)).status, 200);
       assert.equal((await student.browser.request("GET", `/api/sheets/${sheetId}`)).status, 404);
-      assert.equal((await owner.browser.request("PATCH", `/api/clubs/${club.id}/members/${mentor.id}`, { role: "mentor" })).status, 200);
+      assert.equal((await mentor.browser.request("POST", "/api/clubs/join", { code: await mentorCode() })).status, 200);
       assert.equal((await student.browser.request("GET", `/api/sheets/${sheetId}`)).status, 200);
     });
 

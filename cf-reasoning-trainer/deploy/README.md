@@ -18,6 +18,15 @@ You need a full Linux machine rather than a container host. The workspace's **Ru
    ssh root@SERVER 'bash -s' < deploy/setup-server.sh
    ```
 
+   The repository is private, so the first run makes a deploy key on the server, prints it and stops. Add it as a **read-only** deploy key. Either use GitHub: the repository's Settings, then Deploy keys, then Add deploy key, with "Allow write access" left off. Or run this:
+
+   ```bash
+   ssh root@SERVER 'cat /home/cpteam/.ssh/cpteam_deploy.pub' > cpteam_deploy.pub
+   gh repo deploy-key add cpteam_deploy.pub --repo p1ll3chan/cf-reasoning-trainer --title cpteam-server
+   ```
+
+   Then run the setup command again. It clones over SSH with that key, and GitHub's host keys come from its HTTPS API.
+
 ## Every deploy
 
 Run this from `cf-reasoning-trainer/`:

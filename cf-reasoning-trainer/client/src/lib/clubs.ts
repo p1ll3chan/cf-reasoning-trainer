@@ -2,19 +2,26 @@ import type { QueryClient } from "@tanstack/react-query";
 import { apiRequest } from "./queryClient";
 import type { ClubRole } from "@shared/clubs";
 
-export type MyClub = { id: number; name: string; role: ClubRole; memberCount: number };
-export type ClubDetail = { id: number; name: string; role: ClubRole; memberCount: number; studentCount: number; ownerCount: number;
+export type MyClub = { id: number; name: string; role: ClubRole; lead: boolean; memberCount: number };
+export type ClubDetail = { id: number; name: string; role: ClubRole; lead: boolean; memberCount: number; studentCount: number; ownerCount: number;
   limits: { ownedClubs: number; members: number; activeCodes: number } };
-export type Member = { userId: number; username: string; name: string; role: ClubRole; joinedAt: string; rating: number | null };
-export type StudentRow = { userId: number; username: string; name: string; rating: number | null; hasHandle: boolean; open: number; overdue: number };
-export type Summary = { student: { userId: number; username: string; name: string; handle: string | null; rating: number | null; maxRating: number | null; lastSyncedAt: string | null };
+export type Member = { userId: number; username: string; name: string; role: ClubRole; lead: boolean; joinedAt: string; rating: number | null };
+export type StudentRow = { userId: number; username: string; name: string; lead: boolean; rating: number | null; hasHandle: boolean; open: number; overdue: number };
+export type Summary = { student: { userId: number; username: string; name: string; handle: string | null; rating: number | null; maxRating: number | null; lastSyncedAt: string | null;
+    lead: boolean; joinedAt: string };
   ratingHistory: Array<{ contestName: string; rating: number; at: string }>;
-  recentSubmissions: Array<{ problemKey: string | null; problemName: string; problemRating: number | null; verdict: string | null; at: string }> };
+  recentSubmissions: Array<{ problemKey: string | null; problemName: string; problemRating: number | null; verdict: string | null; at: string }>;
+  topics: Array<{ tag: string; tried: number; solved: number }>; solved180: number;
+  assignments: { total: number; done: number; overdue: number };
+  sheets: Array<{ id: number; title: string; total: number; done: number }> };
+/** C7 D62: the club lead view. Activity only: no rating, handle or submissions. */
+export type Activity = { timeZone: string; totals: { students: number; activeThisWeek: number; solved7: number };
+  students: Array<{ userId: number; name: string; username: string; lead: boolean; activeDays7: number; solved7: number; sheetTicks7: number; assignmentsTotal: number; assignmentsDone: number }> };
 export type Assignment = { id: number; problemKey: string; problemName: string; problemRating: number | null; url: string | null; note: string | null;
   dueOn: string | null; createdAt: string; done: boolean; autoDone: boolean; studentId: number; studentUsername: string; studentName: string;
   mentorName: string | null; hasNew: boolean };
 export type Comment = { id: number; body: string; createdAt: string; authorId: number; authorUsername: string; authorName: string };
-export type Invite = { id: number; createdAt: string; expiresAt: string | null; revokedAt: string | null; createdByName: string | null; active: boolean };
+export type Invite = { id: number; role: "student" | "mentor"; createdAt: string; expiresAt: string | null; revokedAt: string | null; createdByName: string | null; active: boolean };
 export type Sharing = { sharedWithMentors: number; sharesData: boolean;
   clubs: Array<{ id: number; name: string; role: ClubRole; staff: Array<{ username: string; name: string; role: ClubRole }> }> };
 

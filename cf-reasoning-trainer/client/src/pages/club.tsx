@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { ClubActivity } from "@/components/club-activity";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
   type Assignment, type ClubDetail, type Comment, type Invite, type Member, type StudentRow, type Summary } from "@/lib/clubs";
 import { parseProblemRef, type ClubRole } from "@shared/clubs";
@@ -137,6 +138,9 @@ function SummaryPanel({ clubId, userId }: { clubId: number; userId: number }) {
 
 function StudentsTab({ clubId, isOwner }: { clubId: number; isOwner: boolean }) {
   const data = useClubQuery<StudentRow[]>(`/api/clubs/${clubId}/students`);
+  const client = useQueryClient();
+  // C7 D61: staff make a student club lead; leads see the club activity view.
+  const lead = useMutation({ mutationFn: (s: StudentRow) => send("PUT", `/api/clubs/${clubId}/members/${s.userId}/lead`, { lead: !s.lead }), onSuccess: () => refreshClubs(client) });
   const [selected, setSelected] = useState<number | null>(null);
   if (data.isLoading) return <Skeleton className="h-40" />;
   if (data.isError) return <p role="alert">Couldn't load students. <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => void data.refetch()}>Try again</button></p>;
@@ -144,17 +148,23 @@ function StudentsTab({ clubId, isOwner }: { clubId: number; isOwner: boolean }) 
   if (!rows.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{isOwner ? "No students yet. Share an invite code from the Invite codes tab." : "No students yet."}</p>;
   const choose = (id: number) => setSelected(selected === id ? null : id);
   return <div className="space-y-4">
-    <Table className="hidden md:table"><TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Rating</TableHead><TableHead>Open</TableHead><TableHead>Overdue</TableHead></TableRow></TableHeader>
+    {lead.isError && <p role="alert" className="text-sm text-destructive">{err(lead.error)}</p>}
+    <Table className="hidden md:table"><TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Rating</TableHead><TableHead>Open</TableHead><TableHead>Overdue</TableHead><TableHead>Club lead</TableHead><TableHead><span className="sr-only">Profile</span></TableHead></TableRow></TableHeader>
       <TableBody>{rows.map(s => <TableRow key={s.userId} data-state={selected === s.userId ? "selected" : undefined}>
         <TableCell><button type="button" className="text-left font-medium text-primary underline-offset-4 hover:underline" aria-expanded={selected === s.userId} onClick={() => choose(s.userId)}>{s.name}</button>
           <span className="block text-xs text-muted-foreground">@{s.username}</span></TableCell>
         <TableCell className="tabular-nums">{s.hasHandle ? s.rating ?? "unrated" : "No Codeforces handle"}</TableCell>
         <TableCell className="tabular-nums">{s.open}</TableCell><TableCell className="tabular-nums">{s.overdue ? <Badge variant="destructive">{s.overdue} overdue</Badge> : "0"}</TableCell>
+        <TableCell><label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-[hsl(var(--primary))]" checked={s.lead}
+          disabled={lead.isPending} onChange={() => lead.mutate(s)} aria-label={`${s.name} is club lead`} />{s.lead ? "Lead" : ""}</label></TableCell>
+        <TableCell><Link href={`/clubs/${clubId}/students/${s.userId}`} className="font-semibold text-primary underline-offset-4 hover:underline">Open profile</Link></TableCell>
       </TableRow>)}</TableBody></Table>
     <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard md:hidden">{rows.map(s => <li key={s.userId}>
       <button type="button" className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left" aria-expanded={selected === s.userId} onClick={() => choose(s.userId)}>
         <span><span className="block font-medium">{s.name}</span><span className="block text-sm text-muted-foreground">{s.hasHandle ? s.rating ?? "unrated" : "No handle"} · {s.open} open</span></span>
-        {s.overdue ? <Badge variant="destructive">{s.overdue} overdue</Badge> : null}</button></li>)}</ul>
+        {s.overdue ? <Badge variant="destructive">{s.overdue} overdue</Badge> : null}</button>
+      <div className="flex items-center justify-between gap-3 px-4 pb-3"><Link href={`/clubs/${clubId}/students/${s.userId}`} className="inline-flex min-h-11 items-center font-semibold text-primary">Open profile</Link>
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5" checked={s.lead} disabled={lead.isPending} onChange={() => lead.mutate(s)} />Club lead</label></div></li>)}</ul>
     {selected && <SummaryPanel clubId={clubId} userId={selected} />}
   </div>;
 }
@@ -184,7 +194,7 @@ function MembersTab({ club }: { club: ClubDetail }) {
         {m.userId !== user?.id && <DropdownMenu><DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Actions for ${m.name}`}><MoreHorizontal aria-hidden /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {(["owner", "mentor", "student"] as const).filter(r => r !== m.role).map(role => <DropdownMenuItem key={role} onSelect={() => setPending({ kind: "role", member: m, role })}>Make {roleLabel[role].toLowerCase()}</DropdownMenuItem>)}
+            {(m.role === "student" ? [] : (["owner", "mentor"] as const).filter(r => r !== m.role)).map(role => <DropdownMenuItem key={role} onSelect={() => setPending({ kind: "role", member: m, role })}>Make {roleLabel[role].toLowerCase()}</DropdownMenuItem>)}
             <DropdownMenuItem className="text-destructive" onSelect={() => setPending({ kind: "remove", member: m })}>Remove from club</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>}</div></li>)}</ul>
     <section aria-labelledby="danger-heading" className="space-y-2 border-[3px] border-destructive bg-card p-4">
@@ -213,14 +223,18 @@ function MembersTab({ club }: { club: ClubDetail }) {
 function InvitesTab({ clubId }: { clubId: number }) {
   const client = useQueryClient(); const url = `/api/clubs/${clubId}/invites`;
   const data = useClubQuery<{ invites: Invite[]; active: number; limit: number }>(url);
-  const [expiry, setExpiry] = useState("never"); const [revealed, setRevealed] = useState<string | null>(null); const [copied, setCopied] = useState("");
-  const create = useMutation({ mutationFn: () => send<{ code: string }>("POST", url, expiry === "never" ? {} : { expiresInDays: Number(expiry) }),
-    onSuccess: async ({ code }) => { setRevealed(code); setCopied(""); await client.invalidateQueries({ queryKey: [url] }); } });
+  const [expiry, setExpiry] = useState("never"); const [revealed, setRevealed] = useState<{ code: string; role: "student" | "mentor" } | null>(null); const [copied, setCopied] = useState("");
+  const [kind, setKind] = useState<"student" | "mentor">("student");
+  const create = useMutation({ mutationFn: () => send<{ code: string; role: "student" | "mentor" }>("POST", url, { role: kind, ...(expiry === "never" ? {} : { expiresInDays: Number(expiry) }) }),
+    onSuccess: async made => { setRevealed(made); setCopied(""); await client.invalidateQueries({ queryKey: [url] }); } });
   const revoke = useMutation({ mutationFn: (id: number) => send("DELETE", `${url}/${id}`), onSuccess: () => client.invalidateQueries({ queryKey: [url] }) });
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied("failed"); } };
   const atLimit = (data.data?.active ?? 0) >= (data.data?.limit ?? 10);
   return <div className="space-y-4">
     <div className="flex flex-wrap items-end gap-3">
+      <div className="space-y-1"><Label htmlFor="code-kind">Code for</Label>
+        <Select value={kind} onValueChange={v => setKind(v as "student" | "mentor")}><SelectTrigger id="code-kind" className="w-44"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="student">Students</SelectItem><SelectItem value="mentor">Mentors (faculty)</SelectItem></SelectContent></Select></div>
       <div className="space-y-1"><Label htmlFor="code-expiry">Code expires</Label>
         <Select value={expiry} onValueChange={setExpiry}><SelectTrigger id="code-expiry" className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="never">Never</SelectItem><SelectItem value="7">In 7 days</SelectItem><SelectItem value="30">In 30 days</SelectItem></SelectContent></Select></div>
@@ -229,18 +243,20 @@ function InvitesTab({ clubId }: { clubId: number }) {
       {create.isError && <p role="alert" className="text-sm text-destructive">{err(create.error)}</p>}
     </div>
     {revealed && <section aria-label="New invite code" className="space-y-2 border-[3px] border-foreground bg-highlight shadow-hard p-4">
-      <p className="font-mono text-2xl tracking-widest">{revealed}</p>
-      <p className="text-sm">You won't see this code again. Copy it now.</p>
+      <p className="font-mono text-2xl tracking-widest">{revealed.code}</p>
+      <p className="text-sm">{revealed.role === "mentor" ? "Mentor code: only faculty accounts can use it, and they join as mentors who see every student's progress. Share it only with staff." : "Student code."} You won't see this code again. Copy it now.</p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => void copy(revealed, "code")}>Copy code</Button>
-        <Button variant="outline" onClick={() => void copy(`Join our CP club: open Clubs, choose "Join with a code" and enter ${revealed}`, "message")}>Copy invite message</Button>
+        <Button variant="outline" onClick={() => void copy(revealed.code, "code")}>Copy code</Button>
+        <Button variant="outline" onClick={() => void copy(revealed.role === "mentor"
+          ? `Mentor our CP club: sign in on the Faculty page, open Manage clubs, choose "Join with a code" and enter ${revealed.code}`
+          : `Join our CP club: sign in as a student, open Clubs, choose "Join with a code" and enter ${revealed.code}`, "message")}>Copy invite message</Button>
         <Button onClick={() => setRevealed(null)}>Done</Button></div>
       <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{copied === "failed" ? "Couldn't copy. Select the code and copy it." : copied ? "Copied" : ""}</p>
     </section>}
     {data.isLoading ? <Skeleton className="h-24" /> : data.isError ? <p role="alert">Couldn't load codes.</p>
       : !data.data!.invites.length ? <p className="text-muted-foreground">No codes yet. Create one and share it with your students.</p>
       : <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{data.data!.invites.map(i => <li key={i.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
-          <div><p className="text-sm">Created {shortDate(i.createdAt)}{i.createdByName ? ` by ${i.createdByName}` : ""}</p>
+          <div><p className="text-sm"><span className="mr-1.5 border-2 border-foreground px-1 font-mono text-[10px] font-bold uppercase">{i.role === "mentor" ? "Mentor" : "Student"}</span>Created {shortDate(i.createdAt)}{i.createdByName ? ` by ${i.createdByName}` : ""}</p>
             <p className="text-sm text-muted-foreground">{i.revokedAt ? "Revoked" : !i.active ? "Expired" : i.expiresAt ? `Expires ${shortDate(i.expiresAt)}` : "Never expires"}</p></div>
           {i.active ? <Button variant="outline" size="sm" className="min-h-11" disabled={revoke.isPending} onClick={() => revoke.mutate(i.id)}>Revoke</Button>
             : <Badge>{i.revokedAt ? "Revoked" : "Expired"}</Badge>}</li>)}</ul>}
@@ -313,6 +329,7 @@ export default function ClubPage() {
         {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
         {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
       </TabsList></div>
+      {c.lead && <div className="pt-4"><ClubActivity club={c} /></div>}
       <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
       <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>
       <TabsContent value="contests" className="pt-4"><ContestsTab clubId={clubId} /></TabsContent>

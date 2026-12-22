@@ -15,6 +15,7 @@ import ProgressHistory from "@/pages/progress-history";
 import TrainingSettings from "@/pages/training-settings";
 import ClubsPage, { SharingPage } from "@/pages/clubs";
 import ClubPage from "@/pages/club";
+import StudentProfilePage from "@/pages/student-profile";
 import SheetsPage from "@/pages/sheets";
 import SheetPage from "@/pages/sheet";
 import LandingPage from "@/pages/landing";
@@ -41,13 +42,14 @@ function ProtectedArea({ children, bare = false }: { children: ReactNode; bare?:
   if (isLoading) return <p className="p-8" role="status">Loading your account…</p>;
   if (error) return <div className="space-y-3 p-8"><p role="alert">Unable to load your account.</p><Button onClick={() => void retry()}>Retry</Button></div>;
   // Signed-out visitors sign in and come back to the page they asked for (U1 D53).
-  if (!user) return <Redirect to={`/auth?next=${encodeURIComponent(location)}`} />;
+  if (!user) return <Redirect to={`${location.startsWith("/clubs/") && location.includes("/students/") ? "/faculty/auth" : "/auth"}?next=${encodeURIComponent(location)}`} />;
   return bare ? <>{children}</> : <Layout key={user.id}>{children}</Layout>;
 }
 export default function App() {
   return <QueryClientProvider client={queryClient}><AuthProvider><TooltipProvider><Toaster />
     <Switch>
-      <Route path="/auth" component={AuthPage} />
+      <Route path="/auth"><AuthPage kind="student" /></Route>
+      <Route path="/faculty/auth"><AuthPage kind="faculty" /></Route>
       <Route path="/" component={LandingPage} />
       <Route path="/about" component={AboutPage} />
       <Route path="/contact" component={ContactPage} />
@@ -56,6 +58,7 @@ export default function App() {
       <Route path="/welcome"><ProtectedArea bare><WelcomePage /></ProtectedArea></Route>
       <Route path="/knowledge-coverage"><ProtectedArea><KnowledgeCoverage /></ProtectedArea></Route>
       <Route path="/clubs/sharing"><ProtectedArea><SharingPage /></ProtectedArea></Route>
+      <Route path="/clubs/:clubId/students/:userId"><ProtectedArea><StudentProfilePage /></ProtectedArea></Route>
       <Route path="/clubs/:id"><ProtectedArea><ClubPage /></ProtectedArea></Route>
       <Route path="/sheets/:id"><ProtectedArea><SheetPage /></ProtectedArea></Route>
       <Route path="/practice/:key">{params => <ProtectedArea><PracticePage params={params as { key: string }} /></ProtectedArea>}</Route>

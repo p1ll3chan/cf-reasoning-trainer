@@ -17,8 +17,9 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
   const cta = user
     ? <Link href="/dashboard" className="press inline-flex min-h-11 items-center border-[3px] border-foreground bg-primary px-4 text-[13px] font-bold uppercase tracking-[0.03em] shadow-hard">Open dashboard</Link>
     : <>
-      <Link href="/auth" className="inline-flex min-h-11 items-center px-2 text-[13px] font-bold uppercase tracking-[0.03em] underline decoration-primary decoration-2 underline-offset-4">Sign in</Link>
-      <Link href="/auth?mode=register&next=%2Fclubs" className="press inline-flex min-h-11 items-center border-[3px] border-foreground bg-primary px-4 text-[13px] font-bold uppercase tracking-[0.03em] shadow-hard">Start a club</Link>
+      <Link href="/auth" className="inline-flex min-h-11 items-center px-2 text-[13px] font-bold uppercase tracking-[0.03em] underline decoration-primary decoration-2 underline-offset-4">Student sign in</Link>
+      <Link href="/faculty/auth" className="inline-flex min-h-11 items-center px-2 text-[13px] font-bold uppercase tracking-[0.03em] underline decoration-primary decoration-2 underline-offset-4">Faculty</Link>
+      <Link href="/faculty/auth?mode=register&next=%2Fclubs" className="press inline-flex min-h-11 items-center border-[3px] border-foreground bg-primary px-4 text-[13px] font-bold uppercase tracking-[0.03em] shadow-hard">Start a club</Link>
     </>;
   return <div className="flex min-h-screen flex-col bg-background text-foreground">
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-card focus:p-3">Skip to content</a>
@@ -48,8 +49,8 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
           <Link href="/contact" className="min-h-8 underline-offset-4 hover:underline">Contact</Link>
           <Link href="/privacy" className="min-h-8 underline-offset-4 hover:underline">Privacy</Link>
           <Link href="/terms" className="min-h-8 underline-offset-4 hover:underline">Terms</Link>
-          <a href={BRAND.sourceUrl} target="_blank" rel="noreferrer noopener" className="min-h-8 underline-offset-4 hover:underline">GitHub</a>
-          <Link href="/auth" className="min-h-8 underline-offset-4 hover:underline">Sign in</Link>
+          <Link href="/auth" className="min-h-8 underline-offset-4 hover:underline">Student sign in</Link>
+          <Link href="/faculty/auth" className="min-h-8 underline-offset-4 hover:underline">Faculty sign in</Link>
         </nav>
       </div>
     </footer>

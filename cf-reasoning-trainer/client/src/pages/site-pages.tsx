@@ -42,7 +42,6 @@ export function AboutPage() {
       <ul>
         <li><b>Effort over promises.</b> We show your streaks, solves and skill estimates with the evidence behind them. We never promise a rating.</li>
         <li><b>Private by default.</b> Your notes, timer and personal sheets are yours. Club mentors see only what the club needs, and only while you're a member.</li>
-        <li><b>Open source.</b> The code is public on <a href={BRAND.sourceUrl} target="_blank" rel="noreferrer noopener" className="text-primary">GitHub</a>.</li>
       </ul>
       <p><Link href="/contact" className="text-primary">Get in touch</Link> if you want to bring {BRAND.name} to your school or college.</p>
     </Prose>
@@ -84,7 +83,7 @@ export function ContactPage() {
         </form>}
       <aside className="space-y-4 text-sm">
         <div className="border-2 border-foreground bg-card p-4"><p className="font-mono text-xs font-bold uppercase text-muted-foreground">Clubs</p><p className="mt-1">Running a club at your school or college? Tell us its size and we'll help you set it up.</p></div>
-        <div className="border-2 border-foreground bg-card p-4"><p className="font-mono text-xs font-bold uppercase text-muted-foreground">Bugs and ideas</p><p className="mt-1">You can also open an issue on <a href={`${BRAND.sourceUrl}/issues`} target="_blank" rel="noreferrer noopener" className="text-primary">GitHub</a>.</p></div>
+        <div className="border-2 border-foreground bg-card p-4"><p className="font-mono text-xs font-bold uppercase text-muted-foreground">Bugs and ideas</p><p className="mt-1">Found a bug or have an idea? Send it with this form, or tell your club's mentor.</p></div>
       </aside>
     </div>
   </PageShell>;
