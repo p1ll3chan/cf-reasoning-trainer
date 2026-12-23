@@ -23,11 +23,11 @@
   </g>
 
   <!-- title -->
-  <text x="66" y="250" class="display" font-size="132" fill="#111111" letter-spacing="-2">LET'S GO</text>
+  <text x="66" y="250" class="display" font-size="132" fill="#111111" letter-spacing="-2">MYICPC</text>
   <g transform="translate(72 280)">
     <rect x="10" y="10" width="560" height="142" fill="#111111"/>
     <rect width="560" height="142" fill="#EC4899" stroke="#111111" stroke-width="4"/>
-    <text x="22" y="116" class="display" font-size="132" fill="#111111" letter-spacing="-2">CPTEAM</text>
+    <text x="22" y="116" class="display" font-size="132" fill="#111111" letter-spacing="-2">TEAM</text>
   </g>
 
   <!-- tagline -->

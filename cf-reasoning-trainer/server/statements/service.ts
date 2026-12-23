@@ -5,6 +5,8 @@ import type { Pool } from "pg";
 import type { RequestGate } from "../codeforces/client";
 import { isChallengePage, parseStatements, StatementParseError, type ParsedStatement } from "./parse";
 import { allowedImageUrl, IMAGE_HOSTS, IMAGE_LIMITS } from "./images";
+import { capturedProblem } from "../../shared/statements";
+export { capturedProblem };
 
 export type StatementCode = "OK" | "NOT_FOUND" | "BLOCKED" | "UPSTREAM_TIMEOUT" | "UPSTREAM_ERROR" | "PARSE_FAILED";
 export const STATEMENT_STATUS: Record<Exclude<StatementCode, "OK">, number> = { NOT_FOUND: 404, BLOCKED: 503, UPSTREAM_TIMEOUT: 504, UPSTREAM_ERROR: 502, PARSE_FAILED: 502 };
@@ -20,7 +22,11 @@ export class StatementError extends Error {
   constructor(public code: Exclude<StatementCode, "OK">, public meta: ProblemMeta) { super(MESSAGES[code]); }
   get status() { return STATEMENT_STATUS[this.code]; }
 }
-export type Statement = ParsedStatement & { contestId: number; rating: number | null; tags: string[]; sourceUrl: string; retrievedAt: string; cached: boolean };
+export type Statement = ParsedStatement & { contestId: number; rating: number | null; tags: string[]; sourceUrl: string; retrievedAt: string; cached: boolean;
+  /** "capture": the reader's own browser sent it with the C8 extension (D65: only they see it). */
+  source: "codeforces" | "capture" };
+export const CAPTURE_HTML_LIMIT = 512 * 1024;
+export class CaptureError extends Error { status = 422; }
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -116,10 +122,23 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
     await store(contestId, one);
   }
 
-  async function get(contestId: number, index: string): Promise<Statement> {
+  async function captured(userId: number, contestId: number, index: string) {
+    const { rows: [row] } = await pool.query(`select payload, captured_at as "retrievedAt" from cf_statement_captures where user_id=$1 and contest_id=$2 and problem_index=$3`, [userId, contestId, index]);
+    return row as { payload: ParsedStatement; retrievedAt: Date } | undefined;
+  }
+  const shape = (hit: { payload: ParsedStatement; retrievedAt: Date }, m: ProblemMeta, contestId: number, cachedHit: boolean, source: Statement["source"]): Statement =>
+    ({ ...hit.payload, contestId, title: hit.payload.title || m.title || "", rating: m.rating, tags: m.tags, sourceUrl: m.sourceUrl,
+      retrievedAt: new Date(hit.retrievedAt).toISOString(), cached: cachedHit, source });
+
+  // Order (C8): the server's own cache, then the reader's own capture, then a live fetch.
+  async function get(contestId: number, index: string, userId?: number): Promise<Statement> {
     const m = await meta(contestId, index);
     let hit = await cached(contestId, index);
     let fromCache = true;
+    if (!hit && userId !== undefined) {
+      const mine = await captured(userId, contestId, index);
+      if (mine) return shape(mine, m, contestId, true, "capture");
+    }
     if (!hit) {
       const negative = notFound.get(`${contestId}/${index}`);
       if (negative && negative > now()) throw new StatementError("NOT_FOUND", m);
@@ -128,8 +147,29 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
       fromCache = false;
       if (!hit) throw new StatementError("PARSE_FAILED", m);
     }
-    return { ...hit.payload, contestId, title: hit.payload.title || m.title || "", rating: m.rating, tags: m.tags, sourceUrl: m.sourceUrl,
-      retrievedAt: new Date(hit.retrievedAt).toISOString(), cached: fromCache };
+    return shape(hit, m, contestId, fromCache, "codeforces");
+  }
+
+  // C8: a statement the student's browser read from a Codeforces page they opened. The HTML is untrusted:
+  // it must come from a matching problem page, parse with the same parser as server fetches, and name the
+  // same problem. Stored only for that student (D65), never in cf_statements.
+  async function capture(userId: number, contestId: number, index: string, input: { url: string; html: string; extensionVersion: string }): Promise<Statement> {
+    const page = capturedProblem(input.url);
+    if (!page || page.contestId !== contestId || page.index !== index) throw new CaptureError("The captured page isn't this problem's Codeforces page.");
+    if (input.html.length > CAPTURE_HTML_LIMIT) throw new CaptureError("The captured page is too large.");
+    let parsed: ParsedStatement[];
+    try { parsed = parseStatements(input.html); }
+    catch (error) { if (error instanceof StatementParseError) throw new CaptureError("No problem statement was found in the captured page."); throw error; }
+    const one = parsed.find(s => s.index === index);
+    // The statement HTML names its index but not its contest, so the title must also match the catalog's name.
+    const name = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+    const m = await meta(contestId, index);
+    if (!one || !one.title || !one.timeLimit || !one.memoryLimit || (m.title && name(m.title) !== name(one.title)))
+      throw new CaptureError("The captured statement doesn't match this problem.");
+    await pool.query(`insert into cf_statement_captures(user_id,contest_id,problem_index,payload,extension_version) values($1,$2,$3,$4,$5)
+      on conflict (user_id,contest_id,problem_index) do update set payload=excluded.payload, extension_version=excluded.extension_version, captured_at=now()`,
+      [userId, contestId, index, JSON.stringify(one), input.extensionVersion]);
+    return get(contestId, index, userId);
   }
 
   // Image proxy (§2.8). Only allowlisted hosts, redirects checked against the same list, raster
@@ -164,6 +204,6 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
     });
   }
 
-  return { get, image, meta };
+  return { get, capture, image, meta };
 }
 export type StatementService = ReturnType<typeof createStatementService>;

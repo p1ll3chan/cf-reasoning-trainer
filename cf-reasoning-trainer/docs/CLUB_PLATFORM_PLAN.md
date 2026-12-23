@@ -90,6 +90,56 @@ Build one phase at a time. Each phase gets an eng review before code, and lands 
 | D63 | **Student profile page** (`/clubs/:clubId/students/:userId`) for owners and mentors, built only from already-shared data: rating and history, per-topic results (180 days), recent submissions, assignments, shared-sheet progress and resources. No skill model, daily plan or streak (R7 unchanged). | Adding the daily plan and skills (needs new consent) |
 | D64 | **Faculty workspace:** its own menu (Clubs today, Manage clubs, Sheets, Settings), and the faculty home shows the club overview of every club they run. Student practice pages are not in the faculty menu. | |
 
+### C8. Statement capture extension (user request, 2026-12-24)
+
+**Why:** since 2026-12-23 Codeforces' Cloudflare challenges every non-browser request for a problem page, both from AWS and from a home connection, so the server can no longer load statements or their samples (`cf_statement_blocked`, 403, `cf-mitigated: challenge`). The Codeforces API still works. The interim fallback is shipped in the working tree: the workspace explains how to paste samples, and Run waits for one.
+
+**What it is:** a small browser extension (Chrome, Edge and Brave, Manifest V3). It reads the statement of a Codeforces problem page **the student opened and passed themselves**, and hands it to the open CPTeam workspace. Codeforces sees an ordinary person reading one page.
+
+**Hard limits (not negotiable in this phase):**
+- No solving, relaying or skipping Cloudflare/Turnstile challenges; no headless browser, proxy or fingerprinting (AGENTS.md rule).
+- One page per user action. The extension never opens, crawls or prefetches pages on its own.
+- No submitting to Codeforces and no stored Codeforces sessions or cookies (no remote judge, no bot accounts). Submit stays a link.
+- It reads only the statement elements on Codeforces problem pages. No cookies, no other sites, no history, no remote code, no analytics.
+- No new npm dependencies. The extension is plain JavaScript in its own `extension/` folder, outside the app build.
+
+**Flow:**
+1. The workspace's failed-statement panel detects the extension (its app-page script sets `data-cpteam-extension="<version>"` on `<html>`). With it: **Get the statement with the extension**. Without it: a link to the install steps; the paste fallback stays.
+2. That button opens the Codeforces problem page in a new tab: a normal link, clicked by the student. The URL carries `#cpteam` so the extension knows the request came from the workspace.
+3. On the Codeforces tab, the content script waits until `.problem-statement` exists. If Cloudflare shows a challenge, the student completes it like any visitor; the script doesn't touch it.
+4. It takes the `.problemindexholder` / `.problem-statement` HTML (capped at 512 KB) and the page URL. For a `#cpteam` tab it sends at once (see D66); otherwise it shows a **Send to myicpcteam** button.
+5. The background worker passes it to the content script on the open CPTeam tab, which posts it to the page (`window.postMessage`, `source === window` and a type check). Nothing is kept if no CPTeam tab is open; the student gets a short "open the problem in CPTeam first" note.
+6. The workspace uploads it with its normal session and CSRF token: `POST /api/problems/:contestId/:index/capture`. The server treats the HTML as untrusted and re-parses it.
+
+This relay needs no new login, token or cross-site cookie: the upload is an ordinary same-site request from the app page.
+
+**Server:**
+- `POST /api/problems/:contestId/:index/capture`: signed-in, CSRF, rate-limited (10 per 10 min per user), body cap 600 KB. It runs the existing `parseStatements`, requires the page URL and the parsed index to match `:contestId/:index`, and requires at least the title and limits. Then it stores the result and returns the statement, as `GET` does.
+- Migration 0020: `cf_statement_captures(user_id → users on delete cascade, contest_id, problem_index, payload jsonb, extension_version, captured_at)`, primary key (user_id, contest_id, problem_index). It is separate from `cf_statements` so a capture can never overwrite the server's own cache.
+- `GET /api/problems/:c/:i` order: server cache, then the reader's own capture (per D65), then the live fetch. The response says `source: "codeforces" | "capture"`, and a captured statement shows "Captured from your browser on <date>".
+- Rendering is unchanged: the statement still goes through `sanitizeStatement` (DOMPurify) and images through the `/api/cf-image` allowlist. If Codeforces images are challenged too, they show as links, not broken boxes.
+
+**Extension files:** `manifest.json` (permissions: `host_permissions` for `https://codeforces.com/problemset/problem/*`, `https://codeforces.com/contest/*/problem/*` and the app origins `https://13-201-24-74.sslip.io/*` and `http://127.0.0.1:5000/*`; nothing else), `codeforces.js`, `app.js`, `background.js`, and `README.md` with the install steps.
+
+**Tests:**
+- Capture endpoint: saved fixture accepted; index mismatch, URL mismatch, oversized, non-statement HTML and missing CSRF refused; rate limit; one student's capture is invisible to another (D65); captures deleted with the user; a capture never replaces a `cf_statements` row.
+- `GET` precedence and the `source` field.
+- Extraction: the content script's pure `extractStatement(document)` runs against the saved `tests/fixtures/codeforces` pages.
+- Workspace: blocked panel with and without the extension marker; samples fill from a capture.
+- Manual check in Chrome against the live site before calling it done.
+
+**Done when:** on the live site, a student with the extension opens a blocked problem, clicks once, passes any Cloudflare check themselves, and sees the statement and samples in the workspace. A student without it still has the paste fallback. All of it works with no change to how the server talks to Codeforces.
+
+**Decisions (user, 2026-12-24):**
+
+| # | Decision | Rejected |
+|---|---|---|
+| D65 | **A captured statement is visible only to the student who captured it.** Statements belong to Codeforces and the problem authors, and a shared copy could be altered by whoever sent it. | Shared with the student's clubs; a site-wide cache |
+| D66 | **Tabs opened from the workspace (`#cpteam`) send automatically;** any other Codeforces tab needs the **Send to myicpcteam** button. The workspace click is the user action. | Always need the button |
+| D67 | **Pilot students load the extension unpacked** from `extension/`, with a one-page guide. The Chrome Web Store comes after the pilot. | Chrome Web Store now |
+
+**Not in this phase:** Firefox, mobile browsers, Gym/private problems, capturing editorials or tutorials, and serving the open-r1 dataset statements (still "never served to clients").
+
 ## Product redesign (user feedback, 2026-12-19)
 
 **The feedback:** the app reads like a text-heavy single page. It doesn't feel like a club's own space, and it doesn't tell a student where they stand or what to work on. The goal is a production-grade product the user plans to run as a startup.

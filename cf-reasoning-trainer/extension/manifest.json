@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "myicpcteam statement helper",
+  "version": "1.0.0",
+  "description": "Sends the Codeforces problem statement you are reading to your myicpcteam workspace. One page per click; nothing else is read.",
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://codeforces.com/problemset/problem/*", "https://codeforces.com/contest/*/problem/*",
+        "https://www.codeforces.com/problemset/problem/*", "https://www.codeforces.com/contest/*/problem/*"],
+      "js": ["extract.js", "codeforces.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://13-201-24-74.sslip.io/*", "http://127.0.0.1:5000/*"],
+      "js": ["app.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "host_permissions": ["https://13-201-24-74.sslip.io/*", "http://127.0.0.1:5000/*"]
+}

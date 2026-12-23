@@ -141,6 +141,13 @@
       "when": 1797966640099,
       "tag": "0019_c7_account_types_leads",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798058592822,
+      "tag": "0020_c8_statement_captures",
+      "breakpoints": true
     }
   ]
 }

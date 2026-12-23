@@ -28,7 +28,7 @@ test("production bundle starts independently and serves the client and protected
     assert.equal(ready, true, "Production bundle did not start");
     const html = await fetch(`http://127.0.0.1:${port}/dashboard`);
     assert.equal(html.status, 200);
-    assert.match(await html.text(), /Let's GO CPTeam/);
+    assert.match(await html.text(), /myicpcteam/);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/user`)).status, 401);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/notes`)).status, 401);
     const bundle = await readFile(new URL("../dist/index.js", import.meta.url), "utf8");
