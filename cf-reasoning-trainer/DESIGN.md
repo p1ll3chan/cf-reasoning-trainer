@@ -1,6 +1,6 @@
 ---
 # gstack: design-md-format=spec
-name: Let's GO CPTeam
+name: myicpcteam
 description: A school or college CP club's own space; printed-poster neo-brutalism with black ink, hard shadows and club colours, calm enough for daily practice.
 colors:
   ink: "#111111"
@@ -99,7 +99,7 @@ components:
     boxShadow: 4px 4px 0 #111111
 ---
 
-# Let's GO CPTeam
+# myicpcteam
 
 ## Overview
 

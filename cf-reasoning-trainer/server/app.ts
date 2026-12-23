@@ -65,6 +65,9 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   // The practice workspace saves code (64 KB) and up to ten samples, so its problem routes get their own limit (U2).
   const workspaceBody = express.json({ limit: "512kb", strict: true });
   app.use("/api/practice/problems", (req, res, next) => req.method === "PUT" || req.method === "POST" ? workspaceBody(req, res, next) : next());
+  // C8: a captured statement is up to 512 KB of Codeforces HTML, so only the capture route gets this limit.
+  const captureBody = express.json({ limit: "600kb", strict: true });
+  app.use("/api/problems", (req, res, next) => req.method === "POST" && /^\/\d+\/[A-Z][0-9]?\/capture$/.test(req.path) ? captureBody(req, res, next) : next());
   app.use("/api", express.json({ limit: "16kb", strict: true }));
   const auth = await createAuthService(database.db);
   const { passport, store } = setupPassport(app, database.pool, auth, config);

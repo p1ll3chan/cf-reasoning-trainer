@@ -6,10 +6,12 @@ import { AlertTriangle, Check, Copy, ExternalLink, RefreshCw } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { renderStatementMath, sanitizeStatement } from "@/lib/statement-html";
+import { Link } from "wouter";
+import { useStatementHelper } from "@/lib/statement-helper";
 
 export type StatementSample = { input: string; output: string; truncated: boolean };
 export type Statement = { contestId: number; index: string; title: string; timeLimit: string; memoryLimit: string; statementHtml: string; inputSpecHtml: string;
-  outputSpecHtml: string; noteHtml: string; samples: StatementSample[]; rating: number | null; tags: string[]; sourceUrl: string; retrievedAt: string; cached: boolean };
+  outputSpecHtml: string; noteHtml: string; samples: StatementSample[]; rating: number | null; tags: string[]; sourceUrl: string; retrievedAt: string; cached: boolean; source?: "codeforces" | "capture" };
 type Failure = { code: "NOT_FOUND" | "BLOCKED" | "UPSTREAM_TIMEOUT" | "UPSTREAM_ERROR" | "PARSE_FAILED" | "OTHER"; message: string };
 class StatementFetchError extends Error { constructor(public failure: Failure) { super(failure.message); } }
 
@@ -55,13 +57,18 @@ const FAILURE_COPY: Record<Failure["code"], { title: string; retry: boolean }> =
   OTHER: { title: "Couldn't load the statement", retry: true },
 };
 
-export function ProblemStatement({ contestId, index, fallbackUrl, onSamples }: { contestId: number; index: string; fallbackUrl: string; onSamples?: (samples: StatementSample[]) => void }) {
+// onUnavailable: the statement failed to load (not NOT_FOUND), so the workspace can ask for the samples by hand.
+export function ProblemStatement({ contestId, index, fallbackUrl, onSamples, onUnavailable }: { contestId: number; index: string; fallbackUrl: string;
+  onSamples?: (samples: StatementSample[]) => void; onUnavailable?: (unavailable: boolean) => void }) {
   const q = useStatement(contestId, index);
   const delivered = useRef<string | null>(null);
   useEffect(() => {
     const key = `${contestId}${index}`;
     if (q.data && onSamples && delivered.current !== key) { delivered.current = key; onSamples(q.data.samples); }
   }, [q.data, onSamples, contestId, index]);
+  const failedCode = q.isError ? (q.error?.failure.code ?? "OTHER") : null;
+  const helper = useStatementHelper(contestId, index, failedCode !== null && failedCode !== "NOT_FOUND");
+  useEffect(() => { onUnavailable?.(failedCode !== null && failedCode !== "NOT_FOUND"); }, [failedCode, onUnavailable]);
   if (q.isLoading) return <div className="space-y-3" aria-busy="true" aria-label="Loading the statement"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/3" /><Skeleton className="h-40" /><Skeleton className="h-24" /></div>;
   if (q.isError || !q.data) {
     const failure = q.error?.failure ?? { code: "OTHER" as const, message: "Couldn't load the statement." };
@@ -69,9 +76,18 @@ export function ProblemStatement({ contestId, index, fallbackUrl, onSamples }: {
     return <div role="alert" className="space-y-3 border-[3px] border-dashed border-foreground bg-background p-4">
       <p className="flex items-center gap-2 font-display text-lg font-extrabold uppercase"><AlertTriangle className="h-5 w-5" aria-hidden="true" />{copy.title}</p>
       <p className="text-sm">{failure.message}</p>
+      {helper.status === "saving" && <p role="status" className="text-sm font-semibold">Saving the statement from Codeforces…</p>}
+      {helper.status === "error" && <p role="alert" className="text-sm font-semibold text-[#B91C1C]">{helper.message}</p>}
+      {failure.code !== "NOT_FOUND" && (helper.installed
+        ? <p className="text-sm">The helper opens it on Codeforces and brings the statement back here. Only you see that copy.</p>
+        : <p className="text-sm">The <Link href="/statement-helper" className="font-semibold underline underline-offset-4">statement helper</Link> browser extension can bring it here for you.</p>)}
+      {failure.code !== "NOT_FOUND" && onUnavailable && !helper.installed && <p className="text-sm">You can still practise here: on Codeforces, press <strong>Copy</strong> beside each sample's input and output, and paste them under <strong>Samples and results</strong>.</p>}
       <div className="flex flex-wrap gap-2">
-        {failure.code !== "NOT_FOUND" && <a href={fallbackUrl} target="_blank" rel="noopener noreferrer" className="press inline-flex min-h-11 items-center gap-2 border-[3px] border-foreground bg-primary px-4 text-sm font-bold uppercase shadow-hard">
-          Open on Codeforces<ExternalLink className="h-4 w-4" aria-hidden="true" /></a>}
+        {failure.code !== "NOT_FOUND" && (helper.installed
+          ? <a href={`${fallbackUrl}#cpteam`} target="_blank" rel="noopener noreferrer" className="press inline-flex min-h-11 items-center gap-2 border-[3px] border-foreground bg-primary px-4 text-sm font-bold uppercase shadow-hard">
+              Get the statement with the helper<ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
+          : <a href={fallbackUrl} target="_blank" rel="noopener noreferrer" className="press inline-flex min-h-11 items-center gap-2 border-[3px] border-foreground bg-primary px-4 text-sm font-bold uppercase shadow-hard">
+              Open on Codeforces<ExternalLink className="h-4 w-4" aria-hidden="true" /></a>)}
         {copy.retry && <Button variant="outline" className="min-h-11" onClick={() => void q.refetch()} disabled={q.isFetching}><RefreshCw className="mr-1 h-4 w-4" aria-hidden="true" />{q.isFetching ? "Trying…" : "Try again"}</Button>}
       </div>
     </div>;
@@ -81,6 +97,7 @@ export function ProblemStatement({ contestId, index, fallbackUrl, onSamples }: {
     <header className="space-y-1">
       <h2 className="break-words font-display text-2xl font-extrabold uppercase leading-tight">{s.index}. {s.title}</h2>
       <p className="font-mono text-xs">time {s.timeLimit} · memory {s.memoryLimit}</p>
+      {s.source === "capture" && <p className="text-xs text-muted-foreground">Brought in by your statement helper on {new Date(s.retrievedAt).toLocaleDateString()}. Only you see this copy. <a className="underline" href={s.sourceUrl} target="_blank" rel="noopener noreferrer">Original on Codeforces</a></p>}
     </header>
     <Html html={s.statementHtml} />
     <Section title="Input" html={s.inputSpecHtml} />

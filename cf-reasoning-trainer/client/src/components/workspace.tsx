@@ -109,7 +109,8 @@ function Notes({ problemKey, initial }: { problemKey: string; initial: string })
   </Pane>;
 }
 
-function RunPanel({ result, error }: { result: RunResult | undefined; error: Error | null }) {
+function RunPanel({ result, error, empty }: { result: RunResult | undefined; error: Error | null; empty: boolean }) {
+  if (empty && !result) return <p className="text-sm text-muted-foreground">Add a sample input and its expected output, then run. Ctrl+Enter works from the editor.</p>;
   if (error) return <p role="alert" className="text-sm font-semibold text-destructive">{error.message}</p>;
   if (!result) return <p className="text-sm text-muted-foreground">Paste the samples from the statement, then run. Ctrl+Enter works from the editor.</p>;
   if (result.status === "unavailable") return <p role="status" className="text-sm">The code runner isn't available on this server ({result.reason}). Your code is still saved.</p>;
@@ -140,11 +141,12 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
   const [source, setSource] = useState<string | null>(null);
   const [samples, setSamples] = useState<Array<{ input: string; output: string }> | null>(null);
   const [fromStatement, setFromStatement] = useState<StatementSample[]>([]);
+  const [statementDown, setStatementDown] = useState(false);
   const [leftTab, setLeftTab] = useState<LeftTab>("statement");
   const [mobileTab, setMobileTab] = useState<MobileTab>("problem");
   const [split, setSplit] = useSplit();
   const grid = useRef<HTMLDivElement>(null);
-  useEffect(() => { setSource(null); setSamples(null); setFromStatement([]); }, [problemKey]);
+  useEffect(() => { setSource(null); setSamples(null); setFromStatement([]); setStatementDown(false); }, [problemKey]);
   useEffect(() => { if (ws.data && source === null) { setSource(ws.data.source || STARTER); setSamples(ws.data.samples.length ? ws.data.samples : [{ input: "", output: "" }]); } }, [ws.data, source]);
   const codeState = useAutosave(problemKey, "source", source ?? "", source !== null);
   const run = useMutation({ mutationFn: async () => (await apiRequest("POST", `/api/practice/problems/${encodeURIComponent(problemKey)}/run`,
@@ -163,6 +165,9 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
   const p = ws.data!.problem;
   const url = p.url ?? `https://codeforces.com/problemset/problem/${p.contestId}/${p.index}`;
   const truncated = fromStatement.filter(s => s.truncated).length;
+  // Run needs at least one sample with text; with none, the button waits instead of sending a request that can only fail.
+  const filled = samples.filter(s => s.input.trim() || s.output.trim()).length;
+  const runIfReady = () => { if (filled > 0 && !run.isPending) run.mutate(); };
   const show = (mobile: MobileTab, left?: LeftTab) => `${mobileTab === mobile ? "block" : "hidden"} ${left ? (leftTab === left ? "lg:block" : "lg:hidden") : "lg:block"}`;
   const drag = (event: React.PointerEvent) => {
     const box = grid.current?.getBoundingClientRect(); if (!box) return;
@@ -195,7 +200,7 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
           </div>
           <div className={show("problem", "statement")}>
             <Pane title="Statement" icon={<BookOpen className="h-4 w-4" aria-hidden="true" />} className="lg:max-h-[calc(100vh-9rem)]">
-              <div className="lg:overflow-y-auto"><ProblemStatement contestId={p.contestId} index={p.index} fallbackUrl={url} onSamples={onSamples} /></div>
+              <div className="lg:overflow-y-auto"><ProblemStatement contestId={p.contestId} index={p.index} fallbackUrl={url} onSamples={onSamples} onUnavailable={setStatementDown} /></div>
             </Pane>
           </div>
           <div className={show("notes", "notes")}><Notes problemKey={problemKey} initial={ws.data!.notes} /></div>
@@ -210,12 +215,16 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
         <div className={`${show("code")} min-w-0 space-y-4`}>
           {assignment && userId && serverNow && <TrainingAssignmentCard assignment={assignment} userId={userId} serverNow={serverNow} />}
           <Pane title="C++17" actions={<><SaveState state={codeState} />
-            <button type="button" onClick={() => run.mutate()} disabled={run.isPending} className="ml-2 inline-flex items-center gap-1 border-2 border-background bg-primary px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-foreground disabled:opacity-60">
+            <button type="button" onClick={runIfReady} disabled={run.isPending || filled === 0} title={filled === 0 ? "Add a sample first" : undefined} className="ml-2 inline-flex items-center gap-1 border-2 border-background bg-primary px-2 py-0.5 font-mono text-[11px] font-bold uppercase text-foreground disabled:opacity-60">
               <Play className="h-3 w-3" aria-hidden="true" />{run.isPending ? "Running…" : "Run samples"}</button></>}>
-            <CodeEditor value={source} onChange={setSource} onRun={() => run.mutate()} />
+            <CodeEditor value={source} onChange={setSource} onRun={runIfReady} />
           </Pane>
           <Pane title="Samples and results">
             <div className="space-y-3">
+              {statementDown && <div role="status" className="space-y-1 border-[3px] border-foreground bg-highlight p-3 text-sm">
+                <p className="font-bold">The statement didn't load here, so add its samples by hand.</p>
+                <p>On <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4">Codeforces<ExternalLink className="ml-0.5 inline h-3 w-3" aria-hidden="true" /></a>, press Copy beside a sample's input and paste it into Input 1, then do the same for its output.</p>
+              </div>}
               {usable.length > 0 && <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-primary" onClick={() => setSamples(usable)}>
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />Use the {usable.length} statement sample{usable.length === 1 ? "" : "s"}</button>}
               {truncated > 0 && <p className="text-xs">{truncated} statement sample{truncated === 1 ? " is" : "s are"} cut short on Codeforces and left out of test runs.</p>}
@@ -228,7 +237,7 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
               </div>)}
               {samples.length < 10 && <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-primary" onClick={() => setSamples(list => [...list!, { input: "", output: "" }])}>
                 <Plus className="h-4 w-4" aria-hidden="true" />Add a sample</button>}
-              <div className="border-t-2 border-foreground pt-3"><RunPanel result={run.data} error={run.error as Error | null} /></div>
+              <div className="border-t-2 border-foreground pt-3"><RunPanel result={run.data} error={run.error as Error | null} empty={filled === 0} /></div>
             </div>
           </Pane>
         </div>

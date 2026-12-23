@@ -69,7 +69,7 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.use("/reasoning", reasoningRouter(reasoning, coverage));
   router.use("/sheets", sheetsRouter(sheets));
   router.use("/practice", practiceRouter(practice));
-  router.use("/", statementsRouter(statements));
+  router.use("/", statementsRouter(statements, config.APP_ORIGIN));
   router.use("/clubs/:clubId/sheets", clubSheetsRouter(sheets));
   router.use("/clubs/:clubId/world", clubWorldRouter(world, clubs.requireMembership));
   router.use("/clubs/:clubId/coach-requests", clubCoachRouter(coach));

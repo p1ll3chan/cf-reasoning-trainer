@@ -629,6 +629,18 @@ export const cfStatements = pgTable("cf_statements", {
 }, table => [primaryKey({ columns: [table.contestId, table.problemIndex] }),
   check("cf_statement_index", sql`${table.problemIndex} ~ '^[A-Z][0-9]?$'`)]);
 
+// C8 (D65): statements a student's own browser captured from a Codeforces page they opened. Kept apart
+// from cf_statements so a user-sent copy never replaces the server's cache, and shown only to its capturer.
+export const cfStatementCaptures = pgTable("cf_statement_captures", {
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  contestId: integer("contest_id").notNull(),
+  problemIndex: varchar("problem_index", { length: 2 }).notNull(),
+  payload: jsonb("payload").notNull(),
+  extensionVersion: varchar("extension_version", { length: 20 }).notNull(),
+  capturedAt: timestamp("captured_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [primaryKey({ columns: [table.userId, table.contestId, table.problemIndex] }),
+  check("cf_statement_capture_index", sql`${table.problemIndex} ~ '^[A-Z][0-9]?$'`)]);
+
 export const cfImages = pgTable("cf_images", {
   url: varchar("url", { length: 600 }).primaryKey(),
   contentType: varchar("content_type", { length: 100 }).notNull(),

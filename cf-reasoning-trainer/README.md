@@ -1,4 +1,4 @@
-# Let's GO CPTeam (repository: cf-reasoning-trainer)
+# myicpcteam (repository: cf-reasoning-trainer)
 
 Single-player foundation: React 18, TypeScript, Vite, Express, Passport Local, Drizzle and PostgreSQL. The application has five areas: Dashboard, Today's Training, Reasoning Profile, Progress and History, and Training Settings. Phase 2 imports the shared Codeforces problem catalog and each account's public handle, rating changes, contests and complete available submission history. Phase 3 adds private rating goals, deterministic daily assignments, a persisted practice timer and transparent training-progress heuristics. Phase 4B adds a server-side, disabled-by-default mathematical analysis pipeline; the UI has not been connected to it and no real problem has been analyzed. Gamification remains outside the implementation.
 
