@@ -4,6 +4,11 @@ import { authResultSchema, publicUserSchema, type PublicUser, type RegisterInput
 import { apiRequest, ApiError, resetSessionCache, setCsrfToken } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
+// BroadcastChannel also delivers to other channel objects in the same tab, so each tab tags its messages
+// and ignores its own. Without this, a sign-in reset this tab's cache a second time mid-load and cancelled
+// the sidebar's queries, which then never refetched ("Private account", no handle) until a reload.
+const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
 function useAuthState() {
   const client = useQueryClient();
   const { toast } = useToast();
@@ -12,12 +17,12 @@ function useAuthState() {
     catch (error) { if (error instanceof ApiError && error.status === 401) return null; throw error; }
   } });
   const notifyTabs = () => {
-    if (typeof BroadcastChannel !== "undefined") { const channel = new BroadcastChannel("cf-session"); channel.postMessage("changed"); channel.close(); }
+    if (typeof BroadcastChannel !== "undefined") { const channel = new BroadcastChannel("cf-session"); channel.postMessage(TAB_ID); channel.close(); }
   };
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel("cf-session");
-    channel.onmessage = async () => { setCsrfToken(); await resetSessionCache(client, null); await client.invalidateQueries({ queryKey: ["/api/user"] }); };
+    channel.onmessage = async (event: MessageEvent) => { if (event.data === TAB_ID) return; setCsrfToken(); await resetSessionCache(client, null); await client.invalidateQueries({ queryKey: ["/api/user"] }); };
     return () => channel.close();
   }, [client]);
   useEffect(() => {

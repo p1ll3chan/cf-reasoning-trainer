@@ -21,7 +21,7 @@ test("registration exposes only public fields, hashes passwords, and rotates the
   const oldCsrf = browser.csrf;
   const { input, response } = await browser.register();
   assert.equal(response.status, 201);
-  assert.deepEqual(Object.keys(response.data.user).sort(), ["id", "name", "username"]);
+  assert.deepEqual(Object.keys(response.data.user).sort(), ["accountType", "id", "name", "username"]);
   assert.notEqual(browser.cookie, oldCookie);
   assert.notEqual(browser.csrf, oldCsrf);
   assert.match(anonymous.cookies[0], /HttpOnly/);
@@ -52,7 +52,14 @@ test("login validates credentials, rotates sessions, rejects tampering; logout r
   const login = await browser.request("POST", "/api/login", { username: input.username.toUpperCase(), password: input.password });
   assert.equal(login.status, 200);
   assert.notEqual(browser.cookie, anonymousCookie);
-  assert.deepEqual(Object.keys(login.data.user).sort(), ["id", "name", "username"]);
+  assert.deepEqual(Object.keys(login.data.user).sort(), ["accountType", "id", "name", "username"]);
+  // C7 D59: the sign-in page must match the account type; the wrong page explains which one to use.
+  assert.equal(login.data.user.accountType, "student");
+  const fresh = async () => { const b = new Browser(browser.base, browser.origin); await b.prepare(); return b; };
+  const wrongPage = await (await fresh()).request("POST", "/api/login", { username: input.username, password: input.password, as: "faculty" });
+  assert.deepEqual([wrongPage.status, wrongPage.data.message], [403, "This is a student account. Use Student sign in."]);
+  const wrongGuess = await (await fresh()).request("POST", "/api/login", { username: input.username, password: "incorrect-password", as: "faculty" });
+  assert.equal(wrongGuess.status, 401, "a wrong password never reveals the account type");
   assert.equal((await browser.request("GET", "/api/user", undefined, { Cookie: browser.cookie + "tampered" })).status, 401);
   const signedCookie = browser.cookie;
   const logout = await browser.request("POST", "/api/logout");
@@ -84,7 +91,7 @@ test("two accounts cannot read, update, delete or reassign each other's private 
 
 test("all private routes require authentication, including mutations with valid CSRF", async () => {
   await browser.prepare();
-  for (const [method, route] of [["GET", "/api/user"], ["GET", "/api/notes"], ["GET", "/api/notes/1"], ["POST", "/api/notes"], ["PUT", "/api/notes/1"], ["DELETE", "/api/notes/1"], ["POST", "/api/logout"], ["GET", "/api/codeforces/profile"], ["GET", "/api/codeforces/submissions"], ["GET", "/api/codeforces/catalog"], ["POST", "/api/codeforces/sync"], ["GET", "/api/training/overview"], ["GET", "/api/training/history"], ["PUT", "/api/training/goal"], ["PUT", "/api/training/day"], ["POST", "/api/training/plan"], ["POST", "/api/training/assignments/1/event"], ["GET", "/api/training/skill"], ["GET", "/api/practice/analytics"], ["PUT", "/api/practice/problems/c:1:A"], ["GET", "/api/sheets/templates"], ["GET", "/api/sheets"], ["POST", "/api/sheets"], ["GET", "/api/sheets/consistency"], ["PUT", "/api/sheets/1/items/1/check"], ["GET", "/api/clubs/1/sheets"], ["GET", "/api/problems/4/A"], ["GET", "/api/cf-image?src=https%3A%2F%2Fespresso.codeforces.com%2Fx.png"], ["GET", "/api/coach/notifications"], ["GET", "/api/coach/requests"], ["POST", "/api/coach/requests"], ["POST", "/api/coach/requests/seen"], ["GET", "/api/clubs/1/coach-requests"], ["GET", "/api/clubs/1/overview"], ["POST", "/api/clubs/1/coach-requests/1/reply"]]) {
+  for (const [method, route] of [["GET", "/api/user"], ["GET", "/api/notes"], ["GET", "/api/notes/1"], ["POST", "/api/notes"], ["PUT", "/api/notes/1"], ["DELETE", "/api/notes/1"], ["POST", "/api/logout"], ["GET", "/api/codeforces/profile"], ["GET", "/api/codeforces/submissions"], ["GET", "/api/codeforces/catalog"], ["POST", "/api/codeforces/sync"], ["GET", "/api/training/overview"], ["GET", "/api/training/history"], ["PUT", "/api/training/goal"], ["PUT", "/api/training/day"], ["POST", "/api/training/plan"], ["POST", "/api/training/assignments/1/event"], ["GET", "/api/training/skill"], ["GET", "/api/practice/analytics"], ["PUT", "/api/practice/problems/c:1:A"], ["GET", "/api/sheets/templates"], ["GET", "/api/sheets"], ["POST", "/api/sheets"], ["GET", "/api/sheets/consistency"], ["PUT", "/api/sheets/1/items/1/check"], ["GET", "/api/clubs/1/sheets"], ["GET", "/api/problems/4/A"], ["GET", "/api/cf-image?src=https%3A%2F%2Fespresso.codeforces.com%2Fx.png"], ["GET", "/api/coach/notifications"], ["GET", "/api/coach/requests"], ["POST", "/api/coach/requests"], ["POST", "/api/coach/requests/seen"], ["GET", "/api/clubs/1/coach-requests"], ["GET", "/api/clubs/1/overview"], ["GET", "/api/clubs/1/resources"], ["GET", "/api/clubs/1/activity"], ["PUT", "/api/clubs/1/members/2/lead"], ["POST", "/api/clubs/1/resources/rank"], ["POST", "/api/clubs/1/coach-requests/1/reply"]]) {
     assert.equal((await browser.request(method, route, { title: "x", body: "" })).status, 401, `${method} ${route}`);
   }
   // /api/sheets is a real route since C3 and requires sign-in (above).
@@ -144,7 +151,7 @@ test("database migrations reapply without data loss, enforce constraints, and re
   await runMigrations(fixture.database.pool, fixture.config.DATABASE_ID);
   assert.equal((await browser.request("GET", `/api/notes/${note.data.id}`)).data.body, "Preserve me");
   const migrations = await fixture.database.pool.query("select count(*)::int as count from drizzle.__drizzle_migrations");
-  assert.equal(migrations.rows[0].count, 18); // 0007-0008 (Phase 4.5), 0009_reference_solutions (Phase 5A-0), 0010_debrief_decisions (D3), 0011_official_tests_once (P1-c), 0012_clubs (C1), 0013_c2_skill_model (C2), 0014_c3_sheets (C3), 0015_u1_contact (U1), 0016_u2_u7_workspace_world (U2-U7), 0017_s1_s2_statements_coach_requests (S1-S2)
+  assert.equal(migrations.rows[0].count, 20); // 0007-0008 (Phase 4.5), 0009_reference_solutions (Phase 5A-0), 0010_debrief_decisions (D3), 0011_official_tests_once (P1-c), 0012_clubs (C1), 0013_c2_skill_model (C2), 0014_c3_sheets (C3), 0015_u1_contact (U1), 0016_u2_u7_workspace_world (U2-U7), 0017_s1_s2_statements_coach_requests (S1-S2), 0018_c6_resource_recommendations (C6), 0019_c7_account_types_leads (C7)
   await assert.rejects(runMigrations(fixture.database.pool, randomUUID()), /identity mismatch/);
   await assert.rejects(fixture.database.pool.query("insert into training_notes (user_id,title,body) values (2147483647,'orphan','')"), { code: "23503" });
   await assert.rejects(fixture.database.pool.query("insert into training_notes (user_id,title,body) values ($1,' ','')", [response.data.user.id]), { code: "23514" });

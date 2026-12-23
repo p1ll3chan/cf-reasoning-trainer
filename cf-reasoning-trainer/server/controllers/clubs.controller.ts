@@ -7,7 +7,7 @@ import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
 import type { createClubService } from "../clubs/service";
 import { timeZone } from "../../shared/training";
-import { assignmentDoneInput, assignmentInput, clubNameInput, commentInput, deleteClubInput, inviteInput, joinInput, roleInput } from "../../shared/clubs";
+import { assignmentDoneInput, assignmentInput, clubNameInput, commentInput, deleteClubInput, inviteInput, joinInput, leadInput, roleInput } from "../../shared/clubs";
 
 const id = z.coerce.number().int().positive();
 // Club inputs carry user-facing wording (D22), so their first issue becomes the 400 message.
@@ -44,6 +44,14 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>) {
   router.patch("/:clubId/members/:userId", asyncHandler(async (req, res) => {
     res.json(await clubs.changeRole(await member(req, "changeRole"), id.parse(req.params.userId), input(roleInput, req.body).role));
   }));
+  router.put("/:clubId/members/:userId/lead", asyncHandler(async (req, res) => {
+    res.json(await clubs.setLead(await member(req, "setLead"), id.parse(req.params.userId), input(leadInput, req.body).lead));
+  }));
+  router.get("/:clubId/activity", asyncHandler(async (req, res) => {
+    const zone = timeZone.safeParse(typeof req.query.tz === "string" ? req.query.tz : "UTC");
+    if (!zone.success) throw new HttpError(400, "Unknown time zone");
+    res.json(await clubs.activity(await member(req, "seeActivity"), zone.data));
+  }));
   router.delete("/:clubId/members/:userId", asyncHandler(async (req, res) => {
     res.json(await clubs.removeMember(await member(req, "removeStudent"), id.parse(req.params.userId)));
   }));
@@ -60,7 +68,8 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>) {
 
   router.get("/:clubId/invites", asyncHandler(async (req, res) => { res.json(await clubs.listInvites(await member(req, "manageInvites"))); }));
   router.post("/:clubId/invites", asyncHandler(async (req, res) => {
-    res.status(201).json(await clubs.createInvite(await member(req, "manageInvites"), input(inviteInput, req.body).expiresInDays));
+    const body = input(inviteInput, req.body);
+    res.status(201).json(await clubs.createInvite(await member(req, "manageInvites"), body.expiresInDays, body.role));
   }));
   router.delete("/:clubId/invites/:inviteId", asyncHandler(async (req, res) => {
     res.json(await clubs.revokeInvite(await member(req, "manageInvites"), id.parse(req.params.inviteId)));

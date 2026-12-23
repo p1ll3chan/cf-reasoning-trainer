@@ -415,3 +415,49 @@ Not committed. No migration.
 - **Sidebar.** On desktop, a ☰ button folds the sidebar into an icon rail. The choice is remembered per browser; phones are unaffected.
 - **Checks:** 219/219 tests (5 new); tsc clean. Browser-checked with a demo club (1 mentor, 5 students, seeded history on real catalog problems) at desktop and 375 px.
 - **Still open from C5:** per-student skill tags and sheet progress views, which need the R7 consent decision first.
+
+## C6 — Mentor resource recommendations with optional AI ranking (2026-12-23)
+
+Not committed. Migration `0018_c6_resource_recommendations` adds `ai_spend` and `resource_recommendations`.
+
+- **Catalog:** `shared/resources.ts`, version `2026-12-23.1`, with 35 free or paid entries tagged by Codeforces topic and level (beginner below 1200, intermediate below 1900, advanced above). Every URL returned 200 on 2026-12-23. Camps were left out because they couldn't be verified.
+- **Rule picks (free, always on):** `GET /api/clubs/:clubId/resources?student=`, staff only (`seeStudents`). A student must still be in the club, otherwise 404.
+  - Focus topics come from Codeforces submissions in the last 180 days. Lowest solve rate goes first (3+ problems tried, under 65% solved); core topics for the level that were never tried fill the rest.
+  - The panel shows the top catalog picks, Codeforces practice links one band above the rating, and upcoming contests (`cf_contests`, phase BEFORE, filtered by division).
+  - The private skill model, daily plan and streak are never read.
+- **AI ranking (optional, gated):** `POST /api/clubs/:clubId/resources/rank` sends the rule candidates to OpenRouter, model `anthropic/claude-haiku-5.5` for both student and club views.
+  - The model sees only anonymous numbers and candidate ids (no names, handles or club name; a test checks this).
+  - Ids not among the candidates are dropped. An answer that cites nothing valid is discarded.
+  - **Spend:** a worst-case reservation is made under an advisory lock against `AI_COACH_SPEND_LIMIT_USD` and settled with the cost OpenRouter reports. Unknown outcomes keep their reservation.
+  - **Limits:** 40 calls per club per day, 20 per user per hour, and a 7-day cache by inputs hash.
+  - It is off unless `AI_COACH_ENABLED=true` with a key, prices and a cap. The UI shows "Rank with AI" only when it is available.
+- **Mentor UI:** a Resources panel in the mentor home (`client/src/components/club-resources.tsx`) with a whole-club or per-student selector, an AI summary, and the note "picks come only from the curated catalog".
+- **Fixed during live testing:**
+  - Haiku 5.5 rejects `temperature`, and with `require_parameters` OpenRouter then returned 404. Temperature was removed.
+  - Over-long AI text is now shortened instead of failing validation.
+- **Checks:**
+  - 230/230 tests (11 new in `tests/resources.test.ts`, with a fake AI and no network); tsc clean; verify:files clean.
+  - Browser-checked on a throwaway demo with real OpenRouter calls for the whole club and one student.
+  - Total real spend so far is $0.0025 of the $5 cap.
+- **Production:** AI stays off until `AI_COACH_*` is set in `.env.production`, and migration 0018 still has to be applied there.
+
+## C7 — Faculty and club-lead workspaces, student profiles (2026-12-23)
+
+Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`, `club_memberships.is_lead` and `club_invites.role`. It also makes existing owners and mentors faculty accounts. Decisions D59-D64 are in docs/CLUB_PLATFORM_PLAN.md.
+
+- **Sign-in:** separate student (`/auth`) and faculty (`/faculty/auth`) pages, each with its own copy and a link to the other.
+  - Signing in on the wrong page gets a 403 that names the right page, and only after the password is verified.
+  - Only faculty accounts create clubs. "Start a club" now goes to faculty sign-up.
+- **Mentor codes:** owners create student or mentor invite codes. Mentor codes work only for faculty accounts; student codes only for student accounts.
+  - Role changes respect the account type: no student can become a mentor; make them club lead instead.
+- **Club leads:** staff tick "Club lead" in the Students tab or on the profile. A lead gets a Club activity panel on their dashboard and club page, from `GET /api/clubs/:id/activity`, covering this week's practice days, solves, sheet ticks and finished assignments.
+  - A test checks that no rating, handle or submission reaches the lead. Staff-only routes return 403 for leads.
+  - The sharing page and join consent describe what leads see.
+- **Student profile:** `/clubs/:clubId/students/:userId` shows rating, best rating, assignments, distinct problems solved, rating chart, topic meters (180 days), recent submissions with dates, club-sheet progress and the resources panel for that student. Student names in the mentor home, "Needs a look" and the Students tab link to it.
+- **Faculty workspace:** its own sidebar (Clubs today, Manage clubs, Sheets, Settings) and a "Faculty workspace" tag. The home shows each club's overview, or a "Start your first club" prompt.
+- **Checks:**
+  - 231/231 tests (club tests rewritten for account types and mentor codes; new lead and wrong-page sign-in tests); tsc clean.
+  - Browser-checked on a throwaway demo: wrong-page refusal, faculty home, student profile, lead view, and the Students tab with lead toggles.
+- **Not done:** the account type is self-declared (no faculty verification). Faculty accounts can still open the student practice pages by URL; they are only hidden from the menu.
+- **Same practice days everywhere (2026-12-23, after the demo):** the mentor home and the lead activity view now count a day the way the student's own page does: a problem solved for the first time, or a tick on a sheet shared with the club. Wrong answers alone and re-solves no longer count. Personal-sheet ticks stay private, so a student can still see more days than their mentor. A test covers this; 232/232 pass.
+- **Sign-in sidebar fix (2026-12-23):** after a form sign-in, the tab received its own "session changed" broadcast, reset its cache mid-load and cancelled the sidebar's queries. The sidebar then showed "Private account" and no handle until a reload. Each tab now tags its broadcasts and ignores its own; other tabs still sync. Checked in the browser.

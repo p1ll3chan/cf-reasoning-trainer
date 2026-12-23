@@ -41,9 +41,9 @@ export async function testDatabase() {
   } };
 }
 export async function testApi(config: Config, database: ReturnType<typeof createDatabase>, cfClient?: CodeforcesClient,
-  statementOptions?: Parameters<typeof createApp>[5]) {
+  statementOptions?: Parameters<typeof createApp>[5], aiChat?: Parameters<typeof createApp>[6]) {
   const logs: LogEvent[] = [];
-  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions);
+  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions, aiChat);
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -66,10 +66,10 @@ export class Browser {
     return { status: response.status, headers: response.headers, cookies, text, data };
   }
   async prepare() { return this.request("GET", "/api/csrf"); }
-  async register() {
+  async register(accountType: "student" | "faculty" = "student") {
     await this.prepare();
     const username = `user_${randomBytes(8).toString("hex")}`;
-    const input = { username, name: "Synthetic User", email: `${username}@example.invalid`, password: randomBytes(24).toString("hex") };
+    const input = { username, name: "Synthetic User", email: `${username}@example.invalid`, password: randomBytes(24).toString("hex"), accountType };
     const response = await this.request("POST", "/api/register", input);
     return { input, response };
   }

@@ -74,7 +74,7 @@ test("private pages do not render for signed-out users; auth page does not show 
 test("public site: front page, About, Contact, Privacy and Terms render for visitors with one primary action (U1 D49, D53)", () => {
   const home = renderRoute("/", false);
   assert.match(home, /Run your school&#x27;s competitive programming club/);
-  assert.match(home, /href="\/auth\?mode=register&amp;next=%2Fclubs"[^>]*>Start a club/);
+  assert.match(home, /href="\/faculty\/auth\?mode=register&amp;next=%2Fclubs"[^>]*>Start a club/);
   assert.match(home, /Free for students and clubs during the beta/, "D50 cost answer");
   assert.doesNotMatch(home, /aria-label="Training areas"/, "the public site has its own header, not the app sidebar");
   assert.match(renderRoute("/", true), /Open dashboard/, "signed-in visitors see the front page with a way in (D53)");

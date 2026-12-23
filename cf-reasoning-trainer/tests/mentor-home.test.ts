@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Browser, testApi, testDatabase } from "./helpers";
 import { attention, type OverviewStudent } from "../client/src/components/mentor-home";
 
-const base: OverviewStudent = { userId: 1, username: "a", name: "A", handle: "h", rating: 1200, open: 0, overdue: 0, today: { submissions: 0, solved: 0, ticks: 0 },
+const base: OverviewStudent = { userId: 1, lead: false, username: "a", name: "A", handle: "h", rating: 1200, open: 0, overdue: 0, today: { submissions: 0, solved: 0, ticks: 0 },
   last7: [], activeDays7: 0, lastActive: "2026-12-20", idleDays: 0, ratingChange30: 0, waitingRequests: 0 };
 
 test("attention: idle, overdue, rating drop, waiting requests and missing handle, nothing for a healthy student", () => {
@@ -18,9 +18,9 @@ test("attention: idle, overdue, rating drop, waiting requests and missing handle
 test("club overview: today's practice, idle days, rating change and requests; staff only; private activity excluded", { timeout: 120_000 }, async t => {
   const db = await testDatabase(); const { pool } = db.database;
   const api = await testApi(db.config, db.database);
-  const person = async () => { const b = new Browser(api.base, db.config.APP_ORIGIN); const { response } = await b.register(); return { b, id: response.data.user.id as number }; };
+  const person = async (type: "student" | "faculty" = "student") => { const b = new Browser(api.base, db.config.APP_ORIGIN); const { response } = await b.register(type); return { b, id: response.data.user.id as number }; };
   try {
-    const owner = await person(), active = await person(), idle = await person(), outsider = await person();
+    const owner = await person("faculty"), active = await person(), idle = await person(), outsider = await person();
     const club = (await owner.b.request("POST", "/api/clubs", { name: "Overview Club" })).data;
     for (const s of [active, idle]) {
       const invite = (await owner.b.request("POST", `/api/clubs/${club.id}/invites`, {})).data;
@@ -35,6 +35,8 @@ test("club overview: today's practice, idle days, rating change and requests; st
       values($1,$2,$3,4,'A','x','PROGRAMMING',${at},'PRACTICE',$4,'C++','TESTS',1,1,1)`, [profileId, id, key, verdict]);
     await sub(pa, 1, "c:4:A", "WRONG_ANSWER", "now()"); await sub(pa, 2, "c:4:A", "OK", "now()"); await sub(pa, 3, "c:71:A", "OK", "now()");
     await sub(pi, 4, "c:4:A", "OK", "now()-interval '5 days'");
+    // Yesterday: a re-solve and a wrong answer only. Neither is a practice day, as on the student's own page (OV8).
+    await sub(pi, 5, "c:4:A", "OK", "now()-interval '1 day'"); await sub(pi, 6, "c:71:A", "WRONG_ANSWER", "now()-interval '1 day'");
     await pool.query("insert into user_cf_rating_changes(profile_id,contest_id,contest_name,rank,old_rating,new_rating,rating_update_at) values($1,1,'r1',1,1060,1000,now()-interval '3 days')", [pi]);
     // A tick on the owner's club sheet counts; a tick on the student's personal sheet (private, D41) does not.
     const shared = (await pool.query("insert into sheets(owner_id,title,club_id) values($1,'Club sheet',$2) returning id", [owner.id, club.id])).rows[0].id;
@@ -61,12 +63,19 @@ test("club overview: today's practice, idle days, rating change and requests; st
       assert.equal(a.idleDays, 0); assert.equal(a.activeDays7, 1);
       assert.deepEqual(i.today, { submissions: 0, solved: 0, ticks: 0 }, "the personal-sheet tick today is not counted");
       assert.equal(i.idleDays, 2, "the club-sheet tick two days ago is the last activity");
-      assert.equal(i.activeDays7, 2);
+      assert.equal(i.activeDays7, 2, "the re-solve and wrong-answer day doesn't count");
       assert.equal(i.ratingChange30, -60);
       assert.equal(i.waitingRequests, 1);
       assert.deepEqual(r.data.totals, { students: 2, practisedToday: 1, solvedToday: 2, idle3: 0, overdue: 0, waitingRequests: 1 });
       const keys = JSON.stringify(r.data);
       for (const hidden of ["streak", "plan", "profileId", "assignments\"", "heatmap"]) assert.ok(!keys.includes(hidden), `no ${hidden} in the overview`);
+    });
+
+    await t.test("the lead activity view uses the same practice days", async () => {
+      const r = await owner.b.request("GET", `/api/clubs/${club.id}/activity?tz=UTC`);
+      assert.equal(r.status, 200);
+      const i = r.data.students.find((s: { userId: number }) => s.userId === idle.id);
+      assert.equal(i.activeDays7, 2); assert.equal(i.solved7, 1, "the re-solve is not a new solve");
     });
 
     await t.test("a student who leaves drops out", async () => {

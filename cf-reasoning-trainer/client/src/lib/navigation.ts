@@ -9,3 +9,7 @@ export const navigation = [
 ] as const;
 
 export type TrainingRoute = (typeof navigation)[number]["href"];
+
+// C7 D64: the faculty workspace. Faculty run clubs; the practice pages stay in the student workspace.
+export const facultyNavigation = navigation.filter(item => (["/dashboard", "/clubs", "/sheets", "/settings"] as string[]).includes(item.href))
+  .map(item => item.href === "/dashboard" ? { ...item, label: "Clubs today" } : item.href === "/clubs" ? { ...item, label: "Manage clubs" } : item);

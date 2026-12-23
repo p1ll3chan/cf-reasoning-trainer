@@ -75,6 +75,21 @@ Build one phase at a time. Each phase gets an eng review before code, and lands 
 - **Recommendation:** the first version is rule-based, matching weak tags and level to catalog entries. An LLM layer then ranks and explains picks for a student or the club. It uses only the curated catalog and the student's stats, behind the existing spend gates.
 - **Done when:** recommendations cite only catalog entries (no invented books or camps), and the LLM step is optional and gated.
 
+### C7. Faculty and club-lead workspaces (user feedback, 2026-12-23)
+
+**The feedback:** mentors had no way to open one student's progress, and faculty mentors and student club leads need their own sign-in and screens, with leads seeing less than mentors.
+
+**Decisions (user, 2026-12-23):**
+
+| # | Decision | Rejected |
+|---|---|---|
+| D59 | **Separate sign-in pages and account types.** `/auth` is for students and `/faculty/auth` for faculty. The account type is chosen at sign-up and fixed. A correct password on the wrong page is refused with a pointer to the right page; a wrong password never reveals the type. Only faculty accounts create clubs. | One login with role-based workspaces |
+| D60 | **Staff roles need faculty accounts and a mentor code.** The type is self-declared, so it never grants access by itself. Owners issue separate mentor invite codes, and only faculty accounts can use them. Student codes are for student accounts only. Owner and mentor roles belong to faculty accounts; the student role to student accounts. | Faculty joining as mentor with any code |
+| D61 | **Club lead is a flag on a student membership** (`club_memberships.is_lead`). Leads stay students everywhere: they practise, appear in the mentor's lists and have their own profile. Owners and mentors set or clear the flag. | A separate staff-like role |
+| D62 | **Leads see activity, not details.** Per student: days practised and problems solved this week, sheet ticks and assignments done. No rating, handle, submissions, verdicts or coach requests. The sharing page and join consent say this. | Mentor view minus private data; club totals only |
+| D63 | **Student profile page** (`/clubs/:clubId/students/:userId`) for owners and mentors, built only from already-shared data: rating and history, per-topic results (180 days), recent submissions, assignments, shared-sheet progress and resources. No skill model, daily plan or streak (R7 unchanged). | Adding the daily plan and skills (needs new consent) |
+| D64 | **Faculty workspace:** its own menu (Clubs today, Manage clubs, Sheets, Settings), and the faculty home shows the club overview of every club they run. Student practice pages are not in the faculty menu. | |
+
 ## Product redesign (user feedback, 2026-12-19)
 
 **The feedback:** the app reads like a text-heavy single page. It doesn't feel like a club's own space, and it doesn't tell a student where they stand or what to work on. The goal is a production-grade product the user plans to run as a startup.

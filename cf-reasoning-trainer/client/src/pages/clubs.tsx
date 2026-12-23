@@ -1,5 +1,6 @@
 // /clubs: my clubs, join with a code (D23 consent), create a club; /clubs/sharing: who can see my data (D31).
 import { useState, type FormEvent } from "react";
+import { useAuth } from "@/hooks/use-auth";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -11,9 +12,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { getJson, refreshClubs, roleLabel, send, type MyClub, type Sharing } from "@/lib/clubs";
 import { CLUB_LIMITS } from "@shared/clubs";
 
-type Preview = { clubId: number; clubName: string; mentorCount: number; alreadyMember: boolean };
+type Preview = { role?: "student" | "mentor"; clubId: number; clubName: string; mentorCount: number; alreadyMember: boolean };
 
-function JoinForm() {
+function JoinForm({ faculty }: { faculty: boolean }) {
   const client = useQueryClient(); const [, navigate] = useLocation();
   const [code, setCode] = useState(""); const [preview, setPreview] = useState<Preview | null>(null);
   const check = useMutation({ mutationFn: () => send<Preview>("POST", "/api/clubs/join/preview", { code }), onSuccess: setPreview });
@@ -24,7 +25,7 @@ function JoinForm() {
   return <section aria-labelledby="join-heading" className="space-y-3">
     <h2 id="join-heading" className="text-base font-semibold">Join with a code</h2>
     <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-      <div className="flex-1 space-y-1"><Label htmlFor="invite-code">Invite code from your club</Label>
+      <div className="flex-1 space-y-1"><Label htmlFor="invite-code">{faculty ? "Mentor code from the club owner" : "Invite code from your club"}</Label>
         <Input id="invite-code" value={code} onChange={e => { setCode(e.target.value); setPreview(null); }} autoComplete="off" maxLength={40}
           placeholder="ABCD-EFGH-JKMN" aria-describedby={error ? "join-error" : undefined} className="font-mono uppercase" /></div>
       <Button type="submit" disabled={!code.trim() || check.isPending}>{check.isPending ? "Checking…" : "Continue"}</Button>
@@ -34,8 +35,11 @@ function JoinForm() {
       <AlertDialogContent>
         <AlertDialogTitle>Join {preview?.clubName}?</AlertDialogTitle>
         <AlertDialogDescription asChild><div className="space-y-2">
-          {preview?.alreadyMember ? <p>You're already in this club.</p> : <>
+          {preview?.alreadyMember ? <p>You're already in this club.</p> : preview?.role === "mentor" ? <>
+            <p>You'll join as a mentor. You'll see each student's Codeforces rating, submissions, club assignments and progress on club sheets.</p>
+            <p>Students' daily plans, skill numbers, journals and practice streaks stay private to them.</p></> : <>
             <p>Joining shares your Codeforces rating, rating history, recent submissions and your progress on club sheets with its {preview?.mentorCount} {preview?.mentorCount === 1 ? "mentor" : "mentors"}.</p>
+            <p>Club leads (students the mentors choose) see only your weekly practice days, solves, sheet ticks and finished assignments.</p>
             <p>Your journal notes, training timer, personal sheets and practice streak stay private.</p></>}
         </div></AlertDialogDescription>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -66,6 +70,8 @@ function CreateForm({ ownedCount }: { ownedCount: number }) {
 }
 
 export default function ClubsPage() {
+  const { user } = useAuth();
+  const faculty = user?.accountType === "faculty";
   const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
   const owned = clubs.data?.filter(c => c.role === "owner").length ?? 0;
   return <div className="space-y-8">
@@ -75,15 +81,17 @@ export default function ClubsPage() {
       <h2 id="mine-heading" className="text-base font-semibold">My clubs</h2>
       {clubs.isLoading ? <div className="space-y-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
         : clubs.isError ? <p role="alert">Couldn't load your clubs. <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => void clubs.refetch()}>Try again</button></p>
-        : !clubs.data?.length ? <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">You're not in a club yet. Join with the code from your club, or start one.</p>
+        : !clubs.data?.length ? <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{faculty ? "No clubs yet. Start one below, or join with a mentor code from a club owner." : "You're not in a club yet. Join with the code from your club."}</p>
         : <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{clubs.data.map(club => <li key={club.id}>
             <Link href={`/clubs/${club.id}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="font-medium">{club.name}</span>
               <span className="flex items-center gap-3 text-sm text-muted-foreground"><Badge variant={club.role}>{roleLabel[club.role]}</Badge>{club.memberCount} members</span>
             </Link></li>)}</ul>}
     </section>
-    <JoinForm />
-    <CreateForm ownedCount={owned} />
+    <JoinForm faculty={faculty} />
+    {/* C7 D59: clubs are created from faculty accounts. */}
+    {faculty ? <CreateForm ownedCount={owned} />
+      : <p className="text-sm text-muted-foreground">Clubs are started by faculty. <Link href="/faculty/auth" className="text-primary underline-offset-4 hover:underline">Faculty sign in</Link></p>}
   </div>;
 }
 
@@ -97,7 +105,9 @@ export function SharingPage() {
       <p className="text-muted-foreground"><Link href="/clubs" className="text-primary underline-offset-4 hover:underline">Back to clubs</Link></p></header>
     <div className="grid gap-6 sm:grid-cols-2">
       <section aria-labelledby="shared-heading" className="space-y-2"><h2 id="shared-heading" className="font-semibold">Shared with your club mentors</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm"><li>Codeforces rating</li><li>Rating history</li><li>Recent submissions</li><li>Your club assignments and comments</li><li>Your progress on sheets shared with the club</li></ul></section>
+        <ul className="list-disc space-y-1 pl-5 text-sm"><li>Codeforces rating</li><li>Rating history</li><li>Recent submissions</li><li>Your club assignments and comments</li><li>Your progress on sheets shared with the club</li></ul>
+        <h2 className="pt-3 font-semibold">Shared with your club leads</h2>
+        <p className="text-sm">Club leads are students your mentors choose. They see only how many days you practised this week, problems solved this week, sheet ticks and how many assignments you finished. Not your rating, handle or submissions.</p></section>
       <section aria-labelledby="private-heading" className="space-y-2"><h2 id="private-heading" className="font-semibold">Never shared</h2>
         <ul className="list-disc space-y-1 pl-5 text-sm"><li>Journal notes</li><li>Training timer</li><li>Daily plan</li><li>Personal sheets and practice streak</li></ul></section>
     </div>

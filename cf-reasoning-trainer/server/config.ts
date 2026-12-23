@@ -29,6 +29,16 @@ const envSchema = z.object({
   OPENAI_STANDARD_OUTPUT_USD_PER_M: z.coerce.number().min(0).max(1000).default(0),
   OPENAI_STRONG_INPUT_USD_PER_M: z.coerce.number().min(0).max(1000).default(0),
   OPENAI_STRONG_OUTPUT_USD_PER_M: z.coerce.number().min(0).max(1000).default(0),
+  // C6 mentor resource recommendations through OpenRouter. Off unless explicitly enabled with a key, prices
+  // (the higher of the two models' per-million prices, so reservations are worst-case) and a total spend cap.
+  AI_COACH_ENABLED: z.enum(["true", "false"]).default("false"),
+  OPENROUTER_API_KEY: z.string().optional(),
+  AI_COACH_MODEL_STUDENT: z.string().min(1).max(128).default("anthropic/claude-haiku-5.5"),
+  AI_COACH_MODEL_CLUB: z.string().min(1).max(128).default("anthropic/claude-haiku-5.5"),
+  AI_COACH_INPUT_USD_PER_M: z.coerce.number().min(0).max(100).default(0),
+  AI_COACH_OUTPUT_USD_PER_M: z.coerce.number().min(0).max(100).default(0),
+  AI_COACH_SPEND_LIMIT_USD: z.coerce.number().min(0).max(100).default(0),
+  AI_COACH_DAILY_CALLS_PER_CLUB: z.coerce.number().int().min(1).max(1000).default(40),
 });
 export type Config = z.infer<typeof envSchema>;
 export const SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000;
@@ -58,6 +68,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     config.OPENAI_STANDARD_INPUT_USD_PER_M <= 0 || config.OPENAI_STANDARD_OUTPUT_USD_PER_M <= 0 ||
     config.OPENAI_STRONG_INPUT_USD_PER_M <= 0 || config.OPENAI_STRONG_OUTPUT_USD_PER_M <= 0)) {
     throw new Error("Live AI requires a server key, confirmed model IDs, explicit pricing and a positive spend limit");
+  }
+  if (config.AI_COACH_ENABLED === "true" && (!config.OPENROUTER_API_KEY || !/^sk-or-/.test(config.OPENROUTER_API_KEY) ||
+    config.AI_COACH_INPUT_USD_PER_M <= 0 || config.AI_COACH_OUTPUT_USD_PER_M <= 0 || config.AI_COACH_SPEND_LIMIT_USD <= 0)) {
+    throw new Error("AI coach recommendations require an OpenRouter key, explicit pricing and a positive spend limit");
   }
   return config;
 }

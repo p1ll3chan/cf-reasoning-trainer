@@ -17,7 +17,7 @@ test("account switch cancels old queries and removes all private cache and mutat
   client.setQueryData(["/api/notes", 1], [{ body: "old private data" }]);
   let cancelled = false;
   const pending = client.fetchQuery({ queryKey: ["pending", 1], queryFn: ({ signal }) => new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { cancelled = true; reject(new Error("cancelled")); }); }) }).catch(() => {});
-  await resetSessionCache(client, { id: 2, username: "second", name: "Second" });
+  await resetSessionCache(client, { id: 2, username: "second", name: "Second", accountType: "student" });
   await pending;
   assert.equal(cancelled, true);
   assert.equal(client.getQueryData(["/api/notes", 1]), undefined);
