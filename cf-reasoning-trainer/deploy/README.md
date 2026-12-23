@@ -48,6 +48,34 @@ The deploy runs these steps:
 
 **Only what is on `main` is deployed**, so merge first.
 
+## Automatic deploys
+
+`.github/workflows/deploy.yml` deploys `main` whenever a change under `cf-reasoning-trainer/` lands there. It runs the type check and the tests first, and deploys only if they pass. You can also start it by hand from the repository's Actions tab ("Deploy", then "Run workflow").
+
+The workflow never sees `.env.production`. The server keeps the copy that the first manual deploy put there. To change production settings, edit your local file and run `deploy/deploy.sh root@SERVER` once by hand.
+
+One-time setup, after the first manual deploy works:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C github-actions -f ~/.ssh/cpteam_actions
+ssh root@SERVER 'cat >> /root/.ssh/authorized_keys' < ~/.ssh/cpteam_actions.pub
+gh secret set DEPLOY_HOST --repo p1ll3chan/cf-reasoning-trainer --body SERVER_IP
+gh secret set DEPLOY_SSH_KEY --repo p1ll3chan/cf-reasoning-trainer < ~/.ssh/cpteam_actions
+ssh-keyscan -t ed25519 SERVER_IP | gh secret set DEPLOY_KNOWN_HOSTS --repo p1ll3chan/cf-reasoning-trainer
+```
+
+Until `DEPLOY_HOST` is set, the workflow runs the tests and skips the deploy. To turn automatic deploys off, delete that secret or disable the workflow in the Actions tab.
+
+## AWS Lightsail
+
+Lightsail works as the server: Ubuntu 24.04 (OS Only), the 2 GB plan with IPv4, in Singapore next to the database. Attach a static IP on the instance's Networking tab, and add HTTPS (443) to its IPv4 firewall.
+
+Lightsail logs you in as `ubuntu`, while these scripts log in as `root`. Allow root logins with the same key once:
+
+```bash
+ssh -i KEY.pem ubuntu@SERVER_IP 'sudo cp ~/.ssh/authorized_keys /root/.ssh/authorized_keys'
+```
+
 ## Operating
 
 - **Logs:**
