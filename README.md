@@ -57,13 +57,16 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 - **Progress:** rating history, a projection toward the target and a private 26-week practice heatmap.
 - **Ask your coach:** send a weekly suggestion or request to the club's mentors.
 
-**For mentors**
+**For mentors (faculty accounts)**
 - **Mentor home:** the club today, with "needs a look" flags.
+- **Student profiles:** rating, topic strengths over the last 180 days, recent submissions, assignments and club-sheet progress for each student.
+- **Resource picks:** books, courses and practice sets matched to a student's weak topics and level, with optional AI ranking that sees only anonymous numbers and has a spending cap.
+- **Invite codes and club leads:** separate student and mentor codes, and a "club lead" role for a student who helps run the club. Leads see the club's weekly activity, never ratings, handles or submissions.
 - **Assignments** with due dates and comment threads, and **sheets shared** with the club.
 - **Club contests** with standings, **1v1 blitz races** and club chat.
 - **Coach requests:** a Monday digest with replies in the app.
 
-**Privacy by design.** Students can see what is shared with their mentors. Mentors see Codeforces data, club assignments and progress on club sheets, and only while the student is in the club. Personal sheets, the practice streak, journal notes and daily plans stay private.
+**Privacy by design.** Students can see what is shared with their mentors. Mentors see Codeforces data, club assignments and progress on club sheets, and only while the student is in the club. Personal sheets, the practice streak, journal notes, daily plans and statements brought in by the helper stay private.
 
 ## Quick start
 
@@ -76,9 +79,11 @@ npm run setup:local   # once: fresh credentials and a local database
 npm run dev           # starts the database and the app
 ```
 
-Open <http://127.0.0.1:5000> (use this exact origin) and sign up. Then:
-1. Connect your Codeforces handle and set a target.
-2. Create a club, or join one with an invite code.
+Open <http://127.0.0.1:5000> (use this exact origin). There are two kinds of account:
+1. **Faculty** (sign up at `/faculty/auth`): create a club and share its student or mentor invite code.
+2. **Student** (sign up at `/auth`): connect your Codeforces handle, set a target and join a club with its code.
+
+To try the statement helper locally, sign in, download it from `/statement-helper` and load it unpacked in a Chromium-based browser; it already allows `127.0.0.1:5000`.
 
 **Run samples** needs Linux with `bwrap`, `g++`, `prlimit` and a user systemd session. Without them, the rest of the app still works.
 
@@ -105,6 +110,7 @@ The tests use real databases rather than mocks. They cover:
   - client: React 18, Vite, Tailwind and shadcn/ui;
   - server: Express, Passport, Drizzle ORM and PostgreSQL 17;
   - tests: Node's built-in test runner.
+- **Statements:** Codeforces' Cloudflare check blocks server requests for problem pages, so statements come from a server cache, from the reader's own helper capture, or from a live fetch when one gets through. The server re-parses each capture, checks it against the problem, and turns the page's rendered MathJax back into TeX for KaTeX.
 - **Skill model (C2):** each member has a skill estimate per topic and rating band, updated after every submission. The planner picks problems the member has a 40–70% chance of solving. On 2.27M later Codeforces attempts it reaches an AUC of 0.799, against 0.742 for a rating-only baseline. See [SKILL_MODEL_EVAL.md](cf-reasoning-trainer/docs/SKILL_MODEL_EVAL.md).
 - **Sandbox:** code runs inside `bwrap` with no network, a read-only toolchain, `prlimit` caps and one systemd scope per run. See [`runner.ts`](cf-reasoning-trainer/server/reasoning/runner.ts).
 - **Verified reasoning pipeline (paused):** this project started as a single-player trainer whose LLM analyses had to pass every official test before a student saw them. That pipeline is still in the codebase, off by default and behind spend gates. See [ARCHITECTURE.md](cf-reasoning-trainer/docs/ARCHITECTURE.md) and [VERIFICATION_SPEC.md](cf-reasoning-trainer/docs/VERIFICATION_SPEC.md).
@@ -119,7 +125,7 @@ cf-reasoning-trainer/
   server/statements/ Codeforces statement fetch, parse, cache and helper captures
   extension/         the statement helper browser extension (Manifest V3)
   shared/            types, brand and sheet templates shared by client and server
-  migrations/        reviewed, additive SQL migrations (0000-0017)
+  migrations/        reviewed, additive SQL migrations (0000-0020)
   deploy/            VPS setup, systemd service and deploy script
   docs/              plans, specs, evaluations and design (DESIGN.md is one level up)
   tests/             integration tests against disposable PostgreSQL
@@ -137,7 +143,9 @@ my-code-sheet/       the original practice-sheet app this project grew from (rea
 - [x] First deployment, with automatic deploys from `main`
 - [ ] **C5:** per-student topic views for mentors (needs a privacy decision first)
 - [x] **C6:** AI resource recommendations for mentors
+- [x] **C7:** faculty and student accounts, club leads and student profiles
 - [x] **C8:** statement helper browser extension
+- [ ] Own domain (myicpcteam.in)
 
 The plan and its decisions are in [CLUB_PLATFORM_PLAN.md](cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md). The status of each phase is in [PHASE_STATUS.md](cf-reasoning-trainer/PHASE_STATUS.md).
 
@@ -152,7 +160,7 @@ Issues and pull requests are welcome. Before opening a PR:
 ## Data and licensing
 
 - **Code:** MIT License, see [LICENSE](cf-reasoning-trainer/LICENSE). Third-party code and packages are listed in [NOTICE.md](cf-reasoning-trainer/NOTICE.md).
-- **Codeforces:** problems and statements are © Codeforces. The app links to Codeforces and caches statements only for signed-in club members.
+- **Codeforces:** problems and statements are © Codeforces. The app links to Codeforces and shows cached statements only to signed-in users. A statement brought in by the helper is stored for the student who captured it and shown to no one else.
 - **Datasets:**
   - The skill-model priors come from [`denkCF/UsersCodeforcesSubmissionsEnd2024`](https://huggingface.co/datasets/denkCF/UsersCodeforcesSubmissionsEnd2024) (CC BY 4.0, anonymized handles).
   - Official tests for the paused reasoning pipeline come from [`open-r1/codeforces`](https://huggingface.co/datasets/open-r1/codeforces).
