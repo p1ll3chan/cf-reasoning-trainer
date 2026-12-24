@@ -30,3 +30,12 @@ Ablation (information, not a gate): the same model with tags turned off (persona
 - **Selection bias:** the data only has problems a student chose to submit to, and those are solved about 92% of the time at any rating gap. Calibrated probabilities are therefore P(solve | submitted), not P(solve | assigned). The recommender's stretch band uses the Codeforces scale instead (D35).
 - **Participant type:** the dataset has none, so contest, practice and upsolving after reading the editorial are mixed. The server does the same, so training matches serving (R13).
 - **Unrated students:** a student with no rating starts from 800 on the server. The dataset drops unrated rows, so that start is not evaluated here.
+
+## One user's accuracy
+
+`npm run skill -- eval-handle <handle>` runs the same comparison for one Codeforces user, from their public history (no dataset needed).
+- The history is replayed oldest first, as the server builds a student's skill. Each attempt is predicted before the model learns its outcome.
+- Only attempts from `--since` on are scored. The default is the priors' cutoff, so the priors never saw them; earlier attempts are learned from only.
+- It prints AUC and log loss for the skill model and the rating-only baseline, a 95% bootstrap interval for the AUC and for the model's lead, and the solve rate below, inside and above the planner's 40–70% stretch band. `--json` prints the same as JSON.
+- One user has a few hundred scored attempts at most, so the interval is wide, often ±0.08 AUC. Very strong users solve almost everything they submit, which leaves little to rank.
+- The same selection bias applies: these are problems the user chose to submit to.
