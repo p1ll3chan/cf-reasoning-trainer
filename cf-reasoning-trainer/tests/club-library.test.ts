@@ -1,4 +1,6 @@
 // C10 club library: which links are accepted, who may edit, and what each club can see.
+import { RESOURCES } from "../shared/resources";
+import { focusFirst, suggestionLink } from "../shared/library";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Browser, testApi, testDatabase } from "./helpers";
@@ -89,4 +91,12 @@ test("club library: mentors, owners and club leads edit; students read; other cl
       assert.equal((await lead.b.request("DELETE", `${base}/${id}`)).status, 403);
     });
   } finally { await api.close(); await db.close(); }
+});
+
+test("every built-in suggestion can be saved as a library link, and focus topics come first", () => {
+  for (const r of RESOURCES) { const link = suggestionLink(r); const saved = clubLinkInput.parse(link); assert.equal(saved.url, link.url, `${r.id} is recognised once saved`); assert.ok(saved.topic && saved.note); }
+  const handbook = RESOURCES.find(r => r.id === "cses-handbook")!;
+  assert.equal(suggestionLink(handbook, ["dp"]).topic, "dp"); assert.equal(suggestionLink(handbook, ["flows"]).topic, handbook.topics[0]);
+  const link = (id: number, topic: string | null) => ({ id, topic, title: "t", url: "https://a.example/", note: null, addedBy: null, createdAt: "" });
+  assert.deepEqual(focusFirst([link(1, null), link(2, "Graphs"), link(3, "DP"), link(4, "dp")], ["dp"]).map(l => l.id), [3, 4, 1, 2]);
 });
