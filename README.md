@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="cf-reasoning-trainer/docs/assets/banner.png" alt="Let's GO CPTeam: daily Codeforces practice for every member, one place for the whole club." width="880">
+  <img src="cf-reasoning-trainer/docs/assets/banner.png" alt="myicpcteam: daily Codeforces practice for every member, one place for the whole club." width="880">
 </p>
 
 <p align="center">
@@ -7,10 +7,10 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="219 tests" src="https://img.shields.io/badge/tests-219%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="244 tests" src="https://img.shields.io/badge/tests-244%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
-**Let's GO CPTeam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
+**myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
 
 > *"The right way of consistency is together."*
 
@@ -22,7 +22,7 @@
   <img src="cf-reasoning-trainer/docs/assets/goal.png" alt="The goal: every member practises every day, and nobody practises alone. 1. The mentor sets the direction. 2. Each student gets today's plan. 3. They solve on Codeforces. 4. The club sees the progress, and the mentor adjusts for tomorrow." width="880">
 </p>
 
-Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, mentors can't see who is stuck until the contest, and motivation fades after the first month. Let's GO CPTeam aims to fix three things:
+Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, mentors can't see who is stuck until the contest, and motivation fades after the first month. myicpcteam aims to fix three things:
 
 - **Every member knows what to solve today.** No more scrolling the problemset. The plan picks problems just above your level in the topics you're weakest at, and fits them into the minutes you have.
 - **Mentors see the club at a glance.** Who practised today, who has gone quiet for three days, whose rating is slipping, and who asked for help.
@@ -32,15 +32,19 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 
 **Mentor home.** The club today, in one panel. Each student's row shows what they did today, their last 7 days, rating trend, assignments and when they were last active.
 
-<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-mentor.jpg" alt="Mentor home: 5 of 5 students practised today, 8 problems solved, 3 coach requests waiting, and a table of five students with activity, rating and assignments." width="880"></p>
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-mentor.jpg" alt="Mentor home: a welcome for the mentor, then the club today with 5 of 5 students practised, 8 problems solved, 3 coach requests waiting, the students who need a look, and a table of students with activity, rating and assignments." width="880"></p>
 
 **Student home.** Rating toward the target, the topics to focus on, a private practice streak, and the next club assignment.
 
-<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-student.jpg" alt="Student dashboard: welcome banner with the target rating, rating chart, focus topics (binary search, number theory, bitmasks), a 31-day streak and the next club assignment." width="880"></p>
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-student.jpg" alt="Student dashboard: welcome banner with the target rating, rating chart, focus topics (binary search, number theory, data structures), a 31-day streak, the next club assignment and a sheet in progress." width="880"></p>
 
 **Workspace.** The Codeforces statement, a C++ editor, a sample runner, notes and coach requests on one page. Accepted verdicts sync back from Codeforces.
 
 <p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-workspace.jpg" alt="Workspace for problem 71A Way Too Long Words: statement on the left, C++ editor with Run samples on the right, solved on Codeforces." width="880"></p>
+
+**Statement helper.** Codeforces now blocks servers from reading problem pages. Students can install a small browser extension that brings the statement they open on Codeforces into their workspace. It reads only that page, and the copy it brings back is visible only to them. Without it, the workspace links to Codeforces and the samples can be added by hand.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-helper.jpg" alt="Statement helper page: a Download the helper button, four install steps (download and unzip, open extensions, turn on developer mode, load unpacked) and a box explaining what the helper reads." width="880"></p>
 
 <sub>Screenshots are from a demo club with made-up members and history on real Codeforces problems.</sub>
 
@@ -48,7 +52,7 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 
 **For students**
 - **Today's plan:** daily problems chosen by a per-topic skill model, aimed at a target rating and deadline.
-- **Workspace:** each problem's statement and samples, an editor, a sandboxed sample runner and notes.
+- **Workspace:** each problem's statement and samples, an editor, a sandboxed sample runner and notes. The optional statement helper extension brings in statements that Codeforces won't serve to the app.
 - **Problem sheets:** famous lists such as Striver A2Z, Striver SDE, AtCoder Typical 90 and AOJ PCK, or your own uploaded from Excel or CSV.
 - **Progress:** rating history, a projection toward the target and a private 26-week practice heatmap.
 - **Ask your coach:** send a weekly suggestion or request to the club's mentors.
@@ -84,7 +88,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 219 tests against real, disposable PostgreSQL databases
+npm test               # 244 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 
@@ -112,7 +116,8 @@ cf-reasoning-trainer/
   client/            React app: dashboard, today, workspace, clubs, sheets, progress
   server/clubs/      clubs, roles, invites, assignments, mentor overview
   server/training/   skill model, daily planner, timer
-  server/statements/ Codeforces statement fetch, parse and cache
+  server/statements/ Codeforces statement fetch, parse, cache and helper captures
+  extension/         the statement helper browser extension (Manifest V3)
   shared/            types, brand and sheet templates shared by client and server
   migrations/        reviewed, additive SQL migrations (0000-0017)
   deploy/            VPS setup, systemd service and deploy script
@@ -129,9 +134,10 @@ my-code-sheet/       the original practice-sheet app this project grew from (rea
 - [x] **C4:** club contests, blitz races, chat and the opt-in leaderboard
 - [x] Codeforces statements in the workspace, coach requests and famous sheets
 - [x] **C5 (first slice):** mentor home
-- [ ] First deployment to a real club server
+- [x] First deployment, with automatic deploys from `main`
 - [ ] **C5:** per-student topic views for mentors (needs a privacy decision first)
-- [ ] **C6:** AI resource recommendations for mentors
+- [x] **C6:** AI resource recommendations for mentors
+- [x] **C8:** statement helper browser extension
 
 The plan and its decisions are in [CLUB_PLATFORM_PLAN.md](cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md). The status of each phase is in [PHASE_STATUS.md](cf-reasoning-trainer/PHASE_STATUS.md).
 

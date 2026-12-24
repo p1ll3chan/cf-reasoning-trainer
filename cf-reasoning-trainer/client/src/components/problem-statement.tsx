@@ -18,6 +18,8 @@ class StatementFetchError extends Error { constructor(public failure: Failure) {
 export function useStatement(contestId: number | null, index: string | null) {
   return useQuery<Statement, StatementFetchError>({
     queryKey: ["/api/problems", contestId, index], enabled: !!contestId && !!index, staleTime: Infinity, retry: false,
+    // A blocked fetch costs three Codeforces requests; only Try again (or a new page) asks again.
+    refetchOnWindowFocus: false,
     queryFn: async ({ signal }) => {
       const response = await fetch(`/api/problems/${contestId}/${index}`, { credentials: "include", signal });
       const body = await response.json().catch(() => ({}));
