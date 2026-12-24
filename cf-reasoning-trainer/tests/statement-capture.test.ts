@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { parseHtml, parseStatements } from "../server/statements/parse";
+import { parseHtml, parseStatements, restoreCapturedMath } from "../server/statements/parse";
 import { capturedProblem } from "../shared/statements";
 import { crc32, manifestFor } from "../server/extension/package";
 import { Browser, testApi, testDatabase } from "./helpers";
@@ -25,6 +25,28 @@ test("helper page reader: the statement HTML parses with the server parser; chal
   assert.doesNotMatch(found.html!, /<script/i, "only the statement, not the page around it");
   assert.deepEqual(extract("<html><title>Just a moment...</title><body>checking</body></html>"), { ok: false, reason: "no-statement" });
   assert.deepEqual(extract(`<div class="problem-statement">${"x".repeat(520 * 1024)}</div>`), { ok: false, reason: "too-large" });
+});
+
+test("captured math: MathJax's rendered spans become Codeforces TeX again (exponents kept)", () => {
+  // As the browser shows a page after MathJax ran (2195B, 2026-12-24): preview spans, an empty frame and the TeX script.
+  const mj = (n: number, preview: string, tex: string, display = false) =>
+    `<span class="MathJax_Preview" style="color: inherit;"><span class="MJXp-math">${preview}</span></span>`
+    + `<span class="MathJax MathJax_Processing" id="MathJax-Element-${n}-Frame" tabindex="0"></span>`
+    + `<script type="math/tex${display ? "; mode=display" : ""}" id="MathJax-Element-${n}">${tex}</script>`;
+  const page = `<div class="problemindexholder" problemindex="B"><div class="ttypography"><div class="problem-statement">`
+    + `<div class="header"><div class="title">B. Sorting</div><div class="time-limit"><div class="property-title">time limit per test</div>1 second</div>`
+    + `<div class="memory-limit"><div class="property-title">memory limit per test</div>256 megabytes</div></div>`
+    + `<div><p>Given ${mj(1, "a", "a")} with ${mj(2, "a<b", "a < b")}.</p>${mj(3, "x", "\\sum x_i", true)}</div>`
+    + `<div class="input-specification"><div class="section-title">Input</div><p>(${mj(4, "1≤t≤10<span class=\"MJXp-script\">4</span>", "1 \\le t \\le 10^4")})</p></div>`
+    + `<div class="output-specification"><div class="section-title">Output</div><p>YES or NO</p></div>`
+    + `<div class="sample-tests"><div class="sample-test"><div class="input"><pre>1</pre></div><div class="output"><pre>YES</pre></div></div></div></div></div></div>`;
+  const [one] = parseStatements(restoreCapturedMath(page));
+  assert.match(one.inputSpecHtml, /\$\$\$1 \\le t \\le 10\^4\$\$\$/);
+  assert.match(one.statementHtml, /\$\$\$a &lt; b\$\$\$/, "TeX is escaped as text");
+  assert.match(one.statementHtml, /\$\$\$\$\$\$\\sum x_i\$\$\$\$\$\$/, "display math keeps the display delimiters");
+  assert.doesNotMatch(one.statementHtml + one.inputSpecHtml, /MathJax|MJXp/, "no rendered copies left");
+  const plain = fixture("problem-4A.html");
+  assert.equal(restoreCapturedMath(plain), plain, "pages without math scripts are unchanged");
 });
 
 test("captured page URLs: only the two Codeforces problem page kinds", () => {
@@ -100,6 +122,10 @@ test("capture API: untrusted page checked, private to the capturer, never the sh
       const r = await a.request("GET", "/api/problems/4/A");
       assert.deepEqual([r.data.title, r.data.source], ["Server copy", "codeforces"]);
       await pool.query("delete from cf_statements where contest_id=4");
+    });
+    await t.test("a capture saved with MathJax's rendered spans is ignored, so the helper is offered again", async () => {
+      await pool.query(`update cf_statement_captures set payload = jsonb_set(payload, '{inputSpecHtml}', to_jsonb('<span class="MathJax_Preview">104</span>'::text)) where contest_id=4 and problem_index='A'`);
+      assert.equal((await a.request("GET", "/api/problems/4/A")).data.code, "BLOCKED", "treated as absent, so the helper is offered again");
     });
     await t.test("captures are rate-limited per user", async () => {
       let status = 0;

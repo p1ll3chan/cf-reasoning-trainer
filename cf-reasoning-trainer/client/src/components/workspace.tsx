@@ -28,11 +28,11 @@ int main() {
 }
 `;
 
-function Pane({ title, icon, children, actions, className = "" }: { title: string; icon?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string }) {
+function Pane({ title, icon, children, actions, className = "", bodyClassName = "" }: { title: string; icon?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string; bodyClassName?: string }) {
   return <section aria-label={title} className={`flex min-w-0 flex-col border-[3px] border-foreground bg-card shadow-hard ${className}`}>
     <header className="flex items-center gap-2 border-b-[3px] border-foreground bg-foreground px-3 py-2 text-background">
       {icon}<h2 className="flex-1 font-mono text-xs font-bold uppercase tracking-wide">{title}</h2>{actions}</header>
-    <div className="min-h-0 flex-1 p-3">{children}</div>
+    <div className={`min-h-0 flex-1 p-3 ${bodyClassName}`}>{children}</div>
   </section>;
 }
 
@@ -199,8 +199,9 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
             {(["statement", "notes", "coach"] as const).map(tab => <button key={tab} role="tab" type="button" aria-selected={leftTab === tab} onClick={() => setLeftTab(tab)} className={tabButton(leftTab === tab)}>{tab}</button>)}
           </div>
           <div className={show("problem", "statement")}>
-            <Pane title="Statement" icon={<BookOpen className="h-4 w-4" aria-hidden="true" />} className="lg:max-h-[calc(100vh-9rem)]">
-              <div className="lg:overflow-y-auto"><ProblemStatement contestId={p.contestId} index={p.index} fallbackUrl={url} onSamples={onSamples} onUnavailable={setStatementDown} /></div>
+            <Pane title="Statement" icon={<BookOpen className="h-4 w-4" aria-hidden="true" />} className="lg:max-h-[calc(100vh-9rem)]" bodyClassName="lg:flex lg:flex-col">
+              {/* The pane only has a max height, so the scroller must be a shrinking flex item: a percentage height would not resolve. */}
+              <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"><ProblemStatement contestId={p.contestId} index={p.index} fallbackUrl={url} onSamples={onSamples} onUnavailable={setStatementDown} /></div>
             </Pane>
           </div>
           <div className={show("notes", "notes")}><Notes problemKey={problemKey} initial={ws.data!.notes} /></div>

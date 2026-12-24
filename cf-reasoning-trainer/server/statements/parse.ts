@@ -116,6 +116,25 @@ function parseOne(statement: HTMLElement, indexHint: string | null): ParsedState
   };
 }
 
+// A helper capture is the page as the browser shows it, after Codeforces' MathJax ran: each formula is
+// rendered spans (MathJax_Preview, the MathJax frame, assistive MathML) next to a <script type="math/tex">
+// that still holds the TeX. Put the TeX back between Codeforces' own delimiters ($$$ inline, $$$$$$
+// display) and drop the rendered copies, so the client renders it with KaTeX like a fetched page.
+// Pages without math scripts (server fetches, or MathJax not run yet) are returned unchanged.
+const MATHJAX_RENDERED = ".MathJax_Preview, .MathJax, .MathJax_Display, .MathJax_SVG, .MathJax_SVG_Display, .MathJax_CHTML, .MJX_Assistive_MathML, mjx-container";
+const escapeText = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export function restoreCapturedMath(html: string): string {
+  const root = parse(html, { blockTextElements: { script: true, style: false, noscript: false } });
+  const scripts = root.querySelectorAll("script").filter(s => /^math\/tex/i.test(s.getAttribute("type") ?? ""));
+  if (!scripts.length) return html;
+  for (const el of root.querySelectorAll(MATHJAX_RENDERED)) el.remove();
+  for (const script of scripts) {
+    const tex = script.rawText.trim(), mark = /mode\s*=\s*display/i.test(script.getAttribute("type") ?? "") ? "$$$$$$" : "$$$";
+    script.replaceWith(tex ? `${mark}${escapeText(tex)}${mark}` : "");
+  }
+  return root.toString();
+}
+
 // Every statement on the page. A contest page holds one .problemindexholder per problem (its
 // problemindex attribute is the index); a problemset page holds a single .problem-statement.
 export function parseStatements(html: string): ParsedStatement[] {
