@@ -1,11 +1,11 @@
 // Pure rules behind U2-U7: contest standings, the notes Markdown renderer, default sheet data,
-// the rating trend projection.
+// the straight-line rating trend used as a baseline.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appearanceInput, consistencyScore, contestInput, standings } from "../shared/practice";
 import { renderMarkdown } from "../client/src/lib/markdown";
 import { SHEET_TEMPLATES } from "../shared/sheet-templates";
-import { ratingTrend } from "../server/practice/service";
+import { ratingTrend } from "../script/target-fit";
 import { createSheetInput, normalizeRows } from "../shared/sheets";
 
 const t0 = new Date("2026-12-20T10:00:00Z");

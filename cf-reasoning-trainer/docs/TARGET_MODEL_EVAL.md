@@ -2,7 +2,7 @@
 
 From `npm run target -- fit`, 2026-12-24. The model estimates how often Codeforces users touch a target rating at least once within a number of days.
 
-**Gate: FAILED at 364 days, passed at 30, 90 and 180.** The gate was fixed before the first evaluation. The model must beat the gap-only baseline (AUC and log loss) and the progress page's straight line (AUC and Brier), and be calibrated: average gap at most 2 points, and at most 5 in any 10-point band with 500 or more snapshots. The estimate shown in the app is therefore limited to 180 days (`SHOWN_DAYS`). That limit was chosen after seeing these results.
+**Gate: FAILED at 364 days, passed at 30, 90 and 180.** The gate was fixed before the first evaluation. The model must beat the gap-only baseline (AUC and log loss) and the progress page's old straight line (AUC and Brier), and be calibrated: average gap at most 2 points, and at most 5 in any 10-point band with 500 or more snapshots. The estimate shown in the app is therefore limited to 180 days (`SHOWN_DAYS`). That limit was chosen after seeing these results.
 
 ## Data
 - `contest.ratingChanges` for 684 rated contests, 2021 to 2026-12-22: 775,681 users, 8,626,214 rating changes. Every participant is included, also those who later quit.

@@ -10,7 +10,6 @@ export type Analytics = {
   daily: Array<{ day: string; solved: number; tried: number }>;
   bands: Array<{ band: number; solved: number }>;
   tags: Array<{ tag: string; solved: number; tried: number }>;
-  projection: { days: number; expected: number; low: number; high: number; reachDays: number | null; basis: string } | null;
   last30: { solved: number; activeDays: number };
 } | null;
 export type Workspace = {
