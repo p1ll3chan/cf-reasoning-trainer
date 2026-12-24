@@ -27,6 +27,7 @@
     "dataset:import": "tsx script/dataset-import.ts",
     "lookahead": "tsx script/lookahead.ts",
     "skill": "tsx script/skill.ts",
+    "target": "node --max-old-space-size=8192 --import tsx script/target.ts",
     "contact": "tsx script/contact.ts"
   },
   "dependencies": {

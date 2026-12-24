@@ -7,7 +7,7 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="249 tests" src="https://img.shields.io/badge/tests-249%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="255 tests" src="https://img.shields.io/badge/tests-255%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
 **myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
@@ -54,6 +54,7 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 - **Today's plan:** daily problems chosen by a per-topic skill model, aimed at a target rating and deadline.
 - **Workspace:** each problem's statement and samples, an editor, a sandboxed sample runner and notes. The optional statement helper extension brings in statements that Codeforces won't serve to the app.
 - **Problem sheets:** famous lists such as Striver A2Z, Striver SDE, AtCoder Typical 90 and AOJ PCK, or your own uploaded from Excel or CSV.
+- **Honest goals:** while setting a target, see how often Codeforces users with a similar rating reached it in that time, up to six months ahead.
 - **Progress:** rating history, a projection toward the target and a private 26-week practice heatmap.
 - **Ask your coach:** send a weekly suggestion or request to the club's mentors.
 
@@ -93,7 +94,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 249 tests against real, disposable PostgreSQL databases
+npm test               # 255 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 
