@@ -1,12 +1,13 @@
-// C6: learning resources for the whole club or one student, on the mentor home. Rule picks are free;
+// C6: learning resources for the whole club or one student, on the mentor home. The club's own library links come first and
+// can be edited here; the built-in picks are suggestions to add to it. Rule picks are free;
 // "Rank with AI" asks the server's OpenRouter step to order and explain them (catalog entries only).
 import { useState } from "react";
-import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarClock, ExternalLink, Sparkles } from "lucide-react";
+import { BookOpen, CalendarClock, Sparkles } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
 import { getJson } from "@/lib/clubs";
+import { ClubLibraryTab, SuggestionCard } from "@/components/club-library";
 import type { Resource } from "@shared/resources";
 
 type Pick = { id: string; reason: string };
@@ -20,19 +21,7 @@ export type ClubRecommendations = {
   aiAvailable: boolean; aiOffReason: string | null;
 };
 
-const KIND: Record<string, string> = { book: "Book", guide: "Guide", course: "Course", practice: "Practice set", video: "Videos", visualizer: "Visualiser" };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-function PickCard({ r, reason }: { r: Resource; reason: string }) {
-  return <li className="border-[3px] border-foreground bg-card p-3 shadow-hard">
-    <div className="flex items-start justify-between gap-2">
-      <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary underline-offset-4 hover:underline">{r.title}<ExternalLink className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>
-      <span className="shrink-0 border-2 border-foreground bg-background px-1.5 font-mono text-[10px] font-bold uppercase">{KIND[r.kind] ?? r.kind}{r.free ? " · free" : ""}</span>
-    </div>
-    <p className="font-mono text-[11px] text-muted-foreground">{r.by}</p>
-    <p className="mt-1.5 text-sm">{reason}</p>
-  </li>;
-}
 
 /** With `fixedStudent` (the student profile page) the selector is hidden and the panel is about that student. */
 export function ClubResources({ clubId, students, fixedStudent }: { clubId: number; students: Array<{ userId: number; name: string }>; fixedStudent?: number }) {
@@ -47,6 +36,7 @@ export function ClubResources({ clubId, students, fixedStudent }: { clubId: numb
     onSuccess: data => qc.setQueryData(key, data),
   });
   const d = q.data, who = student === null ? "the club" : students.find(s => s.userId === student)?.name ?? "this student";
+  const focus = d?.focus.map(f => f.tag) ?? [];
   const shown = d?.ai ? d.ai.picks : d?.picks ?? [];
 
   return <section aria-labelledby={`resources-${clubId}`} className="space-y-3 border-t-[3px] border-foreground pt-4">
@@ -68,12 +58,18 @@ export function ClubResources({ clubId, students, fixedStudent }: { clubId: numb
           <span className="ml-1 font-mono text-[11px] font-normal">{f.tried ? `${f.solved}/${f.tried} solved` : "not practised yet"}</span></span>)}
       </div>}
 
+      <div className="space-y-2"><h4 className="font-semibold">Your club's resources</h4>
+        <p className="text-sm text-muted-foreground">Students find these on the club's Library page.</p>
+        <ClubLibraryTab clubId={clubId} focus={focus} /></div>
+
+      <div className="border-t-2 border-foreground pt-3"><h4 className="font-semibold">Suggestions to add</h4>
+        <p className="text-sm text-muted-foreground">Chosen for {who} from a built-in list, using Codeforces results. Students see one only after you add it.</p></div>
       {d.ai && <div className="border-[3px] border-foreground bg-primary/15 p-3">
         <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase"><Sparkles className="h-3.5 w-3.5" aria-hidden="true" />AI summary</p>
         <p className="mt-1 text-sm">{d.ai.summary}</p>
       </div>}
 
-      {shown.length ? <ul className="grid gap-3 md:grid-cols-2">{shown.map(p => d.resources[p.id] && <PickCard key={p.id} r={d.resources[p.id]} reason={p.reason} />)}</ul>
+      {shown.length ? <ul className="grid gap-3 md:grid-cols-2">{shown.map(p => d.resources[p.id] && <SuggestionCard key={p.id} clubId={clubId} r={d.resources[p.id]} reason={p.reason} focus={focus} />)}</ul>
         : <p className="text-sm text-muted-foreground">No matching resources yet. They appear once {who === "the club" ? "students have" : "this student has"} some Codeforces submissions.</p>}
 
       <div className="flex flex-wrap items-center gap-3">
@@ -92,7 +88,6 @@ export function ClubResources({ clubId, students, fixedStudent }: { clubId: numb
           <ul className="mt-1.5 space-y-1 text-sm">{d.contests.map(c => <li key={c.id}><a href={c.url} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{c.name}</a> <span className="font-mono text-[11px] text-muted-foreground">{when(c.startAt)}</span></li>)}</ul></div>}
       </div>}
       <p className="font-mono text-[11px] text-muted-foreground">Based on Codeforces submissions in the last 180 days. The AI step sees only anonymous numbers, never names or handles.</p>
-      {fixedStudent === undefined && <p className="text-sm">These picks come from a fixed list. To share your own links with students, use the <Link href={`/clubs/${clubId}?tab=library`} className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4">club library</Link>.</p>}
     </>}
   </section>;
 }

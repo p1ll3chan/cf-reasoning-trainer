@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Resource } from "./resources";
 
 // C10 club library: links a club's staff and leads share with its members. Files stay where they are (for example Google Drive).
 export const LIBRARY_LIMITS = { links: 500, title: 120, url: 500, topic: 40, note: 300 } as const;
@@ -39,4 +40,13 @@ export function filterLinks(links: ClubLink[], topic: string | null, search: str
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return links.filter(l => { const text = [l.title, l.topic, l.note, linkSite(l.url)].join(" ").toLowerCase();
     return (!topic || topicKey(l.topic) === topicKey(topic)) && words.every(w => text.includes(w)); });
+}
+/** Links about a focus topic first, otherwise in the library's own order (newest first). */
+export function focusFirst(links: ClubLink[], focus: string[]): ClubLink[] {
+  const wanted = new Set(focus.map(topicKey)), hit = (l: ClubLink) => wanted.has(topicKey(l.topic)) ? 0 : 1;
+  return [...links].sort((a, b) => hit(a) - hit(b));
+}
+/** What saving a built-in suggestion puts in the library. Its topic is a focus topic when it covers one. */
+export function suggestionLink(r: Resource, focus: string[] = []) {
+  return { title: r.title, url: webLink(r.url)!, topic: r.topics.find(t => focus.includes(t)) ?? r.topics[0] ?? "", note: r.note };
 }

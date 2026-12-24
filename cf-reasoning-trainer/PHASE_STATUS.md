@@ -489,7 +489,10 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - Faculty have their own Settings page (account and appearance). Sheets, clubs, contests and the leaderboard leave out the faculty member's own progress, practice, Blitz and join controls.
   - Both sign-in pages show a Student / Faculty switch. Someone signed in with the other type is told so and can sign out. Signing out returns to that account type's page.
   - This separates the pages only. The server still accepts goal and handle requests from a faculty account; they affect only that account's own data. Account types still can't be changed after sign-up.
-- **Club sidebar (2026-12-25, user request, built and tested, not deployed):** inside a club the sidebar lists that club's sections (`clubSections` in `client/src/lib/navigation.ts`) instead of the general pages, with "All clubs" to go back. The tab row is gone.
+- **Editable resources (2026-12-25, user request, built and tested, not deployed):** the mentor home's Resources panel shows the club's own library links first, focus topics first, with add, edit and delete in place.
+  - The built-in picks are now suggestions with an "Add to library" button; students see one only once it is added. The AI step still ranks only the built-in list.
+  - Club leads can't open that panel (it uses students' results), so the Library page has the whole built-in list under "Suggestions to add" for every editor.
+- **Club sidebar (2026-12-25, user request, built, tested and live):** inside a club the sidebar lists that club's sections (`clubSections` in `client/src/lib/navigation.ts`) instead of the general pages, with "All clubs" to go back. The tab row is gone.
   - Each section has its own address (`/clubs/:id?tab=contests`), so refresh, back and shared links work. A section the member can't open falls back to the club home.
   - The full banner, Leave club and the club lead's activity table are on the club home only; other sections start with a page title.
 - **C10 club library (2026-12-25, user request, built and tested):** a Library tab in each club for links to notes, slides, videos and articles.
