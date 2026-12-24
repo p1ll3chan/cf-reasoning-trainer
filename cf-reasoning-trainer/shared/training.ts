@@ -22,6 +22,12 @@ export const goalInput = z.object({
 }).strict();
 export type GoalInput = z.infer<typeof goalInput>;
 
+/** T1: how often similar Codeforces users reached a target by a date. */
+export const goalOddsQuery = z.object({ target: z.coerce.number().pipe(goalInput.shape.targetRating), deadline: isoDay }).strict();
+export type GoalOdds =
+  | { status: "unrated" | "inactive" | "reached" | "too_far" | "past" }
+  | { status: "ok"; rating: number; target: number; chance: number; days: number; /** the deadline is beyond the longest period tested */ capped: boolean };
+
 export const dayOverrideInput = z.object({
   day: isoDay, minutes: z.number().int().min(0).max(600), kind: z.enum(["break", "recovery", "custom"]),
 }).strict().refine(value => value.kind !== "break" || value.minutes === 0, "A break day has zero minutes");

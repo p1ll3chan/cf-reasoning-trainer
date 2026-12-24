@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, lt, sql } from "drizzle-orm";
 import type { Pool } from "pg";
-import type { GoalInput, TrainingEvent } from "../../shared/training";
+import type { GoalInput, GoalOdds, TrainingEvent } from "../../shared/training";
 import { createHash } from "node:crypto";
 import { daysBetween, bandPerformance, capacityForDay, localDay, recommendDay, type Candidate, type PastAssignment } from "./planner";
 import { EVIDENCE_FOR_REASON, fitStudent, ratingAt, stretchRanker, tagOffset, toAttempts, type Priors, type SkillAttempt } from "./skill-model";
 import { loadSkillPriors } from "./skill-priors";
+import { SHOWN_DAYS, MAX_GAP, reachChance, targetState } from "./target-model";
+import { loadTargetModel } from "./target-model-data";
 import { applyTimerEvent, projectTimer } from "./timer";
 import type { Database } from "../db";
 import { cfContests, cfProblems, cfProfiles, cfRatingChanges, cfSubmissions, trainingAssignments, trainingDayOverrides, trainingDays, trainingGoals } from "../db/schema";
@@ -100,6 +102,20 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
     const [row] = await db.select({ id: cfProfiles.id, handle: cfProfiles.handle, rating: cfProfiles.rating })
       .from(cfProfiles).where(and(eq(cfProfiles.userId, userId), eq(cfProfiles.active, true)));
     return row ?? null;
+  }
+  /** T1: the share of similar Codeforces users who reached `target` by `deadline`. The caller's own only, never on a club route. */
+  async function goalOdds(userId: number, target: number, deadline: string): Promise<GoalOdds> {
+    const profile = await profileFor(userId);
+    const points = profile ? (await db.select({ at: cfRatingChanges.updatedAt, rating: cfRatingChanges.newRating }).from(cfRatingChanges)
+      .where(eq(cfRatingChanges.profileId, profile.id)).orderBy(asc(cfRatingChanges.updatedAt))).map(p => ({ at: Math.floor(p.at.getTime() / 1000), rating: p.rating })) : [];
+    if (!points.length) return { status: "unrated" };
+    const seconds = Math.floor(now().getTime() / 1000), days = Math.round(Date.parse(`${deadline}T00:00:00Z`) / 86_400_000 - seconds / 86_400);
+    if (points[points.length - 1].rating >= target) return { status: "reached" };
+    if (days < 1) return { status: "past" };
+    const state = targetState(points, seconds);
+    if (!state) return { status: "inactive" };
+    if (target - state.rating > MAX_GAP) return { status: "too_far" };
+    return { status: "ok", rating: state.rating, target, chance: Math.round(reachChance(loadTargetModel(), state, target, Math.min(days, SHOWN_DAYS)) * 1000) / 1000, days: Math.min(days, SHOWN_DAYS), capped: days > SHOWN_DAYS };
   }
   async function setGoal(userId: number, input: GoalInput) {
     const today = localDay(now(), input.timeZone);
@@ -301,5 +317,5 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
       .from(trainingAssignments).innerJoin(cfProblems, eq(trainingAssignments.problemKey, cfProblems.key))
       .where(filter).orderBy(desc(trainingAssignments.id)).limit(limit);
   }
-  return { overview, setGoal, setDayOverride, planToday, event, history, skillProfile, pool };
+  return { overview, setGoal, setDayOverride, planToday, event, history, goalOdds, skillProfile, pool };
 }

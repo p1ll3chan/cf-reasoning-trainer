@@ -33,6 +33,29 @@ test("U1: skill profile, contact form and consistency time zone", { timeout: 180
       assert.equal((await anon.request("GET", "/api/training/skill")).status, 401);
     });
 
+    await t.test("goal odds: the caller's own recent rating only, with a reason when there is no estimate", async () => {
+      const { b, id } = await signedIn();
+      const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+      const odds = async (target: number, days: number) => (await b.request("GET", `/api/training/goal-odds?target=${target}&deadline=${day(days)}`)).data;
+      assert.deepEqual(await odds(1400, 90), { status: "unrated" });
+      const { rows: [profile] } = await pool.query(`insert into user_cf_profiles(user_id,handle,handle_lower,active,rating) values($1,'odds','odds',true,1250) returning id`, [id]);
+      const contest = (n: number, rating: number, ago: number) => pool.query(`insert into user_cf_rating_changes(profile_id,contest_id,contest_name,rank,old_rating,new_rating,rating_update_at)
+        values($1,$2,'R',1,0,$3,now()-($4::int * interval '1 day'))`, [profile.id, n, rating, ago]);
+      await contest(1, 1100, 300);
+      assert.deepEqual(await odds(1400, 90), { status: "inactive" });
+      for (let i = 0; i < 8; i++) await contest(2 + i, 1180 + i * 10, 80 - i * 10);
+      const [near, far, long, year] = [await odds(1300, 90), await odds(1600, 90), await odds(1300, 170), await odds(1300, 900)];
+      assert.equal(near.status, "ok"); assert.equal(near.rating, 1250);
+      assert(near.chance > far.chance && long.chance > near.chance, "closer targets and later dates have better odds");
+      assert.equal(near.capped, false); assert.equal(year.capped, true); assert.equal(year.days, 180, "nothing is shown past the longest period that passed its test");
+      assert.deepEqual(await odds(1200, 90), { status: "reached" });
+      assert.deepEqual(await odds(2300, 90), { status: "too_far" });
+      assert.deepEqual(await odds(1400, -3), { status: "past" });
+      assert.equal((await b.request("GET", "/api/training/goal-odds?target=1400&deadline=soon")).status, 400);
+      assert.equal((await b.request("GET", `/api/training/goal-odds?target=1400&deadline=${day(90)}&userId=1`)).status, 400, "no way to ask about someone else");
+      assert.equal((await new Browser(api.base, fixture.config.APP_ORIGIN).request("GET", `/api/training/goal-odds?target=1400&deadline=${day(90)}`)).status, 401);
+    });
+
     await t.test("contact: stores valid messages, drops honeypot bots silently, validates and rate-limits", async () => {
       const visitor = new Browser(api.base, fixture.config.APP_ORIGIN);
       await visitor.prepare(); // the page fetches its CSRF token first, signed in or not
