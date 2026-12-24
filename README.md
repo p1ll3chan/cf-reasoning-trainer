@@ -7,7 +7,7 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="246 tests" src="https://img.shields.io/badge/tests-246%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="249 tests" src="https://img.shields.io/badge/tests-249%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
 **myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
@@ -93,7 +93,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 246 tests against real, disposable PostgreSQL databases
+npm test               # 249 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 
@@ -111,7 +111,7 @@ The tests use real databases rather than mocks. They cover:
   - server: Express, Passport, Drizzle ORM and PostgreSQL 17;
   - tests: Node's built-in test runner.
 - **Statements:** Codeforces' Cloudflare check blocks server requests for problem pages, so statements come from a server cache, from the reader's own helper capture, or from a live fetch when one gets through. The server re-parses each capture, checks it against the problem, and turns the page's rendered MathJax back into TeX for KaTeX.
-- **Skill model (C2):** each member has a skill estimate per topic and rating band, updated after every submission. The planner picks problems the member has a 40–70% chance of solving. On 2.27M later Codeforces attempts it reaches an AUC of 0.799, against 0.742 for a rating-only baseline. See [SKILL_MODEL_EVAL.md](cf-reasoning-trainer/docs/SKILL_MODEL_EVAL.md).
+- **Skill model (C2):** each member has a skill estimate per topic and rating band, updated after every submission. The planner picks problems the member has a 40–70% chance of solving. On 2.27M later Codeforces attempts it reaches an AUC of 0.799, against 0.742 for a rating-only baseline. See [SKILL_MODEL_EVAL.md](cf-reasoning-trainer/docs/SKILL_MODEL_EVAL.md). To score it on one Codeforces user, run `npm run skill -- eval-handle <handle>`.
 - **Sandbox:** code runs inside `bwrap` with no network, a read-only toolchain, `prlimit` caps and one systemd scope per run. See [`runner.ts`](cf-reasoning-trainer/server/reasoning/runner.ts).
 - **Verified reasoning pipeline (paused):** this project started as a single-player trainer whose LLM analyses had to pass every official test before a student saw them. That pipeline is still in the codebase, off by default and behind spend gates. See [ARCHITECTURE.md](cf-reasoning-trainer/docs/ARCHITECTURE.md) and [VERIFICATION_SPEC.md](cf-reasoning-trainer/docs/VERIFICATION_SPEC.md).
 

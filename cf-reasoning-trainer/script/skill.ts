@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { calibrated, newState, predict, update, toAttempts, type Priors, type Submission } from "../server/training/skill-model";
+import { calibrated, newState, parsePriors, predict, update, toAttempts, type Priors, type Submission } from "../server/training/skill-model";
 
 const usage = `skill: offline work for the C2 skill model (docs/CLUB_PLATFORM_PLAN.md R5, R6, R15, D35)
 
@@ -12,6 +12,7 @@ Usage:
   npm run skill -- spike [--cutoff 2024-01-01]
   npm run skill -- fit   [--cutoff 2024-01-01] [--priors server/training/skill-priors.json]
   npm run skill -- eval  [--cutoff 2024-01-01] [--priors server/training/skill-priors.json] [--report docs/SKILL_MODEL_EVAL.md]
+  npm run skill -- eval-handle <handle> [--since 2024-01-01] [--priors server/training/skill-priors.json] [--json]
   Common: [--zip data/denkcf/users.zip] [--catalog data/cf-problemset.json]
 
 Data: denkCF/UsersCodeforcesSubmissionsEnd2024 (CC BY 4.0, anonymized handles), downloaded by
@@ -23,7 +24,11 @@ fit    calibration, tag priors and learning rates, from train attempts only; wri
 eval   prequential predictions on both test sets: constant rate, calibrated rating-only
        baseline and the skill model; writes the report. The gate (D35): the skill model beats
        the calibrated baseline on log loss and AUC on both test sets.
-Spends money: no. Network: one public Codeforces API call when the catalog cache is missing.`;
+eval-handle  the same scores for one Codeforces user, from their public history (no dataset
+       needed). Attempts before --since (default: the priors' cutoff) are learned from but not
+       scored. Also prints the solve rate inside the planner's stretch band.
+Spends money: no. Network: one public Codeforces API call when the catalog cache is missing;
+eval-handle makes a few public calls (user.info, user.rating, user.status), one per 2.2 s.`;
 
 export const DATASET = "denkCF/UsersCodeforcesSubmissionsEnd2024@94ac693b96ef3ad0e1e0070a38e0c97b98d92738";
 const HEADER = "handle,rating_at_submission,problem_rating,id_of_submission_task,verdict,time";
@@ -36,24 +41,8 @@ export function parseTaskId(id: string): string | null {
 /** Deterministic user-disjoint holdout: about 20% of handles. */
 export function inUserHoldout(handle: string) { return createHash("sha256").update(handle).digest()[0] % 5 === 0; }
 
-/** AUC by rank (ties averaged). */
-export function auc(scores: Float64Array, labels: Uint8Array): number {
-  const order = Array.from(scores.keys()).sort((a, b) => scores[a] - scores[b]);
-  let positives = 0, rankSum = 0;
-  for (let i = 0; i < order.length;) {
-    let j = i; while (j + 1 < order.length && scores[order[j + 1]] === scores[order[i]]) j++;
-    const rank = (i + j) / 2 + 1;
-    for (let k = i; k <= j; k++) if (labels[order[k]]) { positives++; rankSum += rank; }
-    i = j + 1;
-  }
-  const negatives = order.length - positives;
-  return positives && negatives ? (rankSum - positives * (positives + 1) / 2) / (positives * negatives) : NaN;
-}
-export function logLoss(scores: Float64Array, labels: Uint8Array): number {
-  let sum = 0;
-  for (let i = 0; i < scores.length; i++) { const p = Math.min(1 - 1e-9, Math.max(1e-9, scores[i])); sum -= labels[i] ? Math.log(p) : Math.log(1 - p); }
-  return sum / scores.length;
-}
+export { auc, logLoss } from "./metrics";
+import { auc, logLoss } from "./metrics";
 /** Two-parameter logistic regression P = σ(a + b·gap/100), fitted by Newton's method. */
 export function fitLogistic(gaps: ArrayLike<number>, labels: ArrayLike<number>, length = gaps.length) {
   let a = 0, b = 0;
@@ -281,6 +270,15 @@ ${ablation ? `Ablation (information, not a gate): the same model with tags turne
 - **Selection bias:** the data only has problems a student chose to submit to, and those are solved about 92% of the time at any rating gap. Calibrated probabilities are therefore P(solve | submitted), not P(solve | assigned). The recommender's stretch band uses the Codeforces scale instead (D35).
 - **Participant type:** the dataset has none, so contest, practice and upsolving after reading the editorial are mixed. The server does the same, so training matches serving (R13).
 - **Unrated students:** a student with no rating starts from 800 on the server. The dataset drops unrated rows, so that start is not evaluated here.
+
+## One user's accuracy
+
+\`npm run skill -- eval-handle <handle>\` runs the same comparison for one Codeforces user, from their public history (no dataset needed).
+- The history is replayed oldest first, as the server builds a student's skill. Each attempt is predicted before the model learns its outcome.
+- Only attempts from \`--since\` on are scored. The default is the priors' cutoff, so the priors never saw them; earlier attempts are learned from only.
+- It prints AUC and log loss for the skill model and the rating-only baseline, a 95% bootstrap interval for the AUC and for the model's lead, and the solve rate below, inside and above the planner's 40–70% stretch band. \`--json\` prints the same as JSON.
+- One user has a few hundred scored attempts at most, so the interval is wide, often ±0.08 AUC. Very strong users solve almost everything they submit, which leaves little to rank.
+- The same selection bias applies: these are problems the user chose to submit to.
 `;
 }
 
@@ -293,6 +291,19 @@ const cutoff = Date.parse(`${cutoffLabel}T00:00:00Z`) / 1000;
 const zip = value("--zip", "data/denkcf/users.zip"), catalog = value("--catalog", "data/cf-problemset.json");
 const priorsPath = value("--priors", "server/training/skill-priors.json");
 const command = args[0];
+if (command === "eval-handle") {
+  const handle = args[1];
+  if (!handle || handle.startsWith("--")) { console.error(usage); process.exit(1); }
+  const { fetchHandle, handleAttempts, scoreHandle, formatReport } = await import("./skill-handle");
+  const priors = parsePriors(JSON.parse(await readFile(priorsPath, "utf8")));
+  const sinceLabel = value("--since", priors.cutoff);
+  const since = Date.parse(`${sinceLabel}T00:00:00Z`) / 1000;
+  if (!Number.isFinite(since)) { console.error(`--since must be a date like 2024-01-01, not ${sinceLabel}`); process.exit(1); }
+  const fetched = await fetchHandle(handle);
+  const result = scoreHandle(handleAttempts(fetched.submissions, fetched.changes), priors, since);
+  console.log(args.includes("--json") ? JSON.stringify({ handle: fetched.handle, ...result }, null, 2) : formatReport(fetched.handle, result, priors));
+  return;
+}
 if (!["spike", "fit", "eval"].includes(command)) { console.error(usage); process.exit(1); }
 const started = Date.now();
 const d = await load(zip, catalog);
