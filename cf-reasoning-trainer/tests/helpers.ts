@@ -9,7 +9,7 @@ import { runMigrations } from "../script/migrations";
 import { createDatabase } from "../server/db";
 import { readConfig, type Config } from "../server/config";
 import { createApp, type LogEvent } from "../server/app";
-import type { CodeforcesClient } from "../server/codeforces/client";
+import { CodeforcesError, type CodeforcesClient } from "../server/codeforces/client";
 
 export async function freePort() {
   const server = createTcpServer();
@@ -40,7 +40,9 @@ export async function testDatabase() {
     await rm(resolved, { recursive: true });
   } };
 }
-export async function testApi(config: Config, database: ReturnType<typeof createDatabase>, cfClient?: CodeforcesClient,
+const offline = async (): Promise<never> => { throw new CodeforcesError("unavailable", 503); };
+export async function testApi(config: Config, database: ReturnType<typeof createDatabase>,
+  cfClient: CodeforcesClient = { problemset: offline, contests: offline, user: offline, ratings: offline, submissions: offline },
   statementOptions?: Parameters<typeof createApp>[5], aiChat?: Parameters<typeof createApp>[6],
   contestFetch: typeof fetch = async () => { throw new Error("offline in tests"); }) {
   const logs: LogEvent[] = [];

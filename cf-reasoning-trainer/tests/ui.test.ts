@@ -19,17 +19,18 @@ function renderRoute(path: string, signedIn: boolean, coverage?: unknown, accoun
   return renderToStaticMarkup(createElement(Router, { hook, children: createElement(App) }));
 }
 
-test("all seven primary routes render their real empty state and the same accessible navigation", () => {
+test("all eight primary routes render their real empty state and the same accessible navigation", () => {
   const headings = new Map([
     ["/dashboard", "Welcome, <span class=\"normal-case\">Synthetic User</span>"],
     ["/today", "Today&#x27;s Training"],
     ["/reasoning", "Reasoning Profile"],
     ["/clubs", "Clubs"],
     ["/sheets", "Sheets"],
+    ["/blogs", "Blogs"],
     ["/progress", "Progress and History"],
     ["/settings", "Training Settings"],
   ]);
-  assert.equal(navigation.length, 7);
+  assert.equal(navigation.length, 8);
   for (const item of navigation) {
     const html = renderRoute(item.href, true);
     assert.ok(html.includes(headings.get(item.href)!), `${item.href} page did not render`);

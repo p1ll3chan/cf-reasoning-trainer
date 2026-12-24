@@ -7,7 +7,7 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="275 tests" src="https://img.shields.io/badge/tests-275%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="290 tests" src="https://img.shields.io/badge/tests-290%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
 **myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
@@ -56,6 +56,7 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 - **Problem sheets:** famous lists such as Striver A2Z, Striver SDE, AtCoder Typical 90 and AOJ PCK, or your own uploaded from Excel or CSV.
 - **Honest goals:** while setting a target, see how often Codeforces users with a similar rating reached it in that time, up to six months ahead.
 - **Progress:** rating history, how often people like you reach the target, and a private 26-week practice heatmap.
+- **Blogs:** the newest posts from competitive programming and algorithm blogs, with links to more places to read.
 - **Ask your coach:** send a weekly suggestion or request to the club's mentors.
 
 **For mentors (faculty accounts)**
@@ -63,7 +64,8 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 - **Student profiles:** rating, topic strengths over the last 180 days, recent submissions, assignments and club-sheet progress for each student.
 - **Resource picks:** books, courses and practice sets matched to a student's weak topics and level, with optional AI ranking that sees only anonymous numbers and has a spending cap.
 - **Invite codes and club leads:** separate student and mentor codes, and a "club lead" role for a student who helps run the club. Leads see the club's weekly activity, never ratings, handles or submissions.
-- **Assignments** with due dates and comment threads, and **sheets shared** with the club.
+- **Assignments** with due dates and comment threads, and **sheets shared** with one or more clubs as you upload them.
+- **Club library:** links to notes, slides and videos, sorted by topic. Mentors and club leads add them; everyone in the club can open them.
 - **Club contests** with standings, **1v1 blitz races** and club chat.
 - **Coach requests:** a Monday digest with replies in the app.
 
@@ -94,7 +96,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 275 tests against real, disposable PostgreSQL databases
+npm test               # 290 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 

@@ -7,6 +7,8 @@ import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
 import type { createClubService } from "../clubs/service";
 import type { ClubCalendarService } from "../clubs/calendar";
+import type { ClubLibraryService } from "../clubs/library";
+import { clubLinkInput } from "../../shared/library";
 import { calendarRange, clubEventInput } from "../../shared/calendar";
 import { timeZone } from "../../shared/training";
 import { assignmentDoneInput, assignmentInput, clubNameInput, commentInput, deleteClubInput, inviteInput, joinInput, leadInput, roleInput } from "../../shared/clubs";
@@ -19,7 +21,7 @@ function input<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
   return parsed.data;
 }
 
-export function clubsRouter(clubs: ReturnType<typeof createClubService>, calendar: ClubCalendarService) {
+export function clubsRouter(clubs: ReturnType<typeof createClubService>, calendar: ClubCalendarService, library: ClubLibraryService) {
   const router = Router();
   router.use(requireAuth);
   // Single-process limits, like the auth limiter (server/routes/index.ts): joins (D13) and club creation (D19).
@@ -90,6 +92,18 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>, calenda
   }));
   router.delete("/:clubId/calendar/:eventId", asyncHandler(async (req, res) => {
     res.json(await calendar.remove(await member(req, "editCalendar"), id.parse(req.params.eventId)));
+  }));
+
+  // C10 club library: every member reads; owners, mentors and club leads write.
+  router.get("/:clubId/library", asyncHandler(async (req, res) => { res.json(await library.list(await member(req))); }));
+  router.post("/:clubId/library", asyncHandler(async (req, res) => {
+    res.status(201).json(await library.create(await member(req, "editLibrary"), input(clubLinkInput, req.body)));
+  }));
+  router.put("/:clubId/library/:linkId", asyncHandler(async (req, res) => {
+    res.json(await library.update(await member(req, "editLibrary"), id.parse(req.params.linkId), input(clubLinkInput, req.body)));
+  }));
+  router.delete("/:clubId/library/:linkId", asyncHandler(async (req, res) => {
+    res.json(await library.remove(await member(req, "editLibrary"), id.parse(req.params.linkId)));
   }));
 
   router.get("/:clubId/problems/lookup", asyncHandler(async (req, res) => {

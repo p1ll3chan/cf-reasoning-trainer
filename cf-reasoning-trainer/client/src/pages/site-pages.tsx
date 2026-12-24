@@ -98,7 +98,7 @@ export function PrivacyPage() {
       <ul>
         <li><b>Your account:</b> username, display name, email address and a bcrypt hash of your password. We never store your password in plain text.</li>
         <li><b>Public Codeforces data</b> for the handle you connect: your rating history and submissions, read from the public Codeforces API.</li>
-        <li><b>What you create:</b> training goals, daily plans and timer records, journal notes, problem sheets and tick-offs, club memberships, assignments, comments and club calendar events.</li>
+        <li><b>What you create:</b> training goals, daily plans and timer records, journal notes, problem sheets and tick-offs, club memberships, assignments, comments, club calendar events and club library links.</li>
         <li><b>Messages you send</b> through the contact form.</li>
       </ul>
       <h2>Who can see it</h2>

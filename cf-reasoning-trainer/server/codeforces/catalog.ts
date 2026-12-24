@@ -9,6 +9,15 @@ import { TRAINING_RATING_RANGE } from "../../shared/ratings";
 const [LOW, HIGH] = TRAINING_RATING_RANGE;
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+/** After an attempt to fetch the list for a missing problem, wait this long before the next one. */
+export const MISSING_COOLDOWN_MS = 10 * 60 * 1000;
+const MISSING_WAIT_MS = 30_000;
+/** Brings the saved list up to date because a problem wasn't found. False when Codeforces couldn't be reached. */
+export type FetchLatestProblems = () => Promise<boolean>;
+export const missingProblemMessage = (code: string, current: boolean) => current
+  ? `Codeforces doesn't list ${code}. Check the link. Problems from a running contest appear after it ends.`
+  : `${code} isn't in our problem list yet, and Codeforces can't be reached right now. Try again in about 10 minutes.`;
+
 export function createCatalogService(db: Database, pool: Pool, client: CodeforcesClient) {
   async function summary() {
     const [state] = await db.select().from(cfCatalogState).where(eq(cfCatalogState.id, 1));
@@ -72,5 +81,17 @@ export function createCatalogService(db: Database, pool: Pool, client: Codeforce
       throw error;
     } finally { await lock.query("select pg_advisory_unlock(730291)").catch(() => {}); lock.release(); }
   }
-  return { summary, list, refresh };
+  // Mistyped codes are common, so everyone shares one fetch and its result until the cooldown ends.
+  let latest: { at: number; result: Promise<boolean> } | null = null;
+  const fetchLatest: FetchLatestProblems = async () => {
+    if (!latest || Date.now() - latest.at >= MISSING_COOLDOWN_MS) latest = { at: Date.now(), result: (async () => {
+      const [state] = await db.select().from(cfCatalogState).where(eq(cfCatalogState.id, 1));
+      if (!state?.refreshedAt || Date.now() - state.refreshedAt.getTime() >= MISSING_COOLDOWN_MS) await refresh(true);
+      return true;
+    })().catch(() => false) };
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), MISSING_WAIT_MS); });
+    try { return await Promise.race([latest.result, late]); } finally { clearTimeout(timer); }
+  };
+  return { summary, list, refresh, fetchLatest };
 }

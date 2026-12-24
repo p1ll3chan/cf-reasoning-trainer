@@ -14,7 +14,8 @@ const contest = (id: string, title: string, url: string, start: number, seconds:
 };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
-const decode = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|([a-z]+));/gi, (all, dec, hex, word) =>
+/** Plain text from a bit of HTML: tags removed, entities decoded. */
+export const decode = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|([a-z]+));/gi, (all, dec, hex, word) =>
   dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[word.toLowerCase()] ?? all);
 
 /** AtCoder's contest page: the "Upcoming Contests" table, with start times in Japan time and an explicit offset. */

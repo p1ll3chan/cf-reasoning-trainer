@@ -38,13 +38,16 @@ export const sheetRowInput = z.object({
 }).strict();
 export type SheetRowInput = z.infer<typeof sheetRowInput>;
 
+/** The clubs a sheet is tagged with; members of each see it. Empty means private. */
+const clubIds = z.array(z.number().int().positive()).max(50, "Choose at most 50 clubs").transform(ids => [...new Set(ids)]);
 export const createSheetInput = z.object({
   title: z.string().trim().min(1, "Give the sheet a name").max(SHEET_LIMITS.sheetTitle),
   sourceName: z.string().trim().max(SHEET_LIMITS.sourceName).default(""),
   rows: z.array(sheetRowInput).min(1, "The file has no rows").max(SHEET_LIMITS.rows, `A sheet can have at most ${SHEET_LIMITS.rows} rows`),
+  clubIds: clubIds.default([]),
 }).strict();
 export const renameSheetInput = z.object({ title: z.string().trim().min(1, "Give the sheet a name").max(SHEET_LIMITS.sheetTitle) }).strict();
-export const shareSheetInput = z.object({ clubId: z.number().int().positive().nullable() }).strict();
+export const shareSheetInput = z.object({ clubIds }).strict();
 
 export type SheetItemDraft = { position: number; url: string; title: string; note: string | null; contestId: number | null; index: string | null };
 export type RowProblem = { row: number; reason: string };

@@ -9,10 +9,15 @@ import { SHEET_LIMITS, consistencyStats, normalizeRows, type PracticeDay, type c
 
 type CreateInput = z.output<typeof createSheetInput>;
 
-// The viewer may see sheet s: they own it, or they are in its club while its owner is still staff there.
-const VISIBLE = (viewer: string) => `(s.owner_id=${viewer} or (s.club_id is not null
-  and exists(select 1 from club_memberships v where v.club_id=s.club_id and v.user_id=${viewer})
-  and exists(select 1 from club_memberships o where o.club_id=s.club_id and o.user_id=s.owner_id and o.role in ('owner','mentor'))))`;
+// The clubs through which the viewer sees sheet s: tagged on it, the viewer is a member, and its owner is still staff there.
+// Clubs the viewer isn't in are never named to them.
+const SHARED_CLUBS = (viewer: string) => `sheet_clubs sc join clubs c on c.id=sc.club_id
+  join club_memberships v on v.club_id=sc.club_id and v.user_id=${viewer}
+  join club_memberships o on o.club_id=sc.club_id and o.user_id=s.owner_id and o.role in ('owner','mentor') where sc.sheet_id=s.id`;
+const CLUBS = (viewer: string) => `(select coalesce(json_agg(json_build_object('id',c.id,'name',c.name) order by c.name,c.id),'[]') from ${SHARED_CLUBS(viewer)}) as clubs`;
+// The viewer may see sheet s: they own it, or one of its clubs shows it to them.
+const VISIBLE = (viewer: string) => `(s.owner_id=${viewer} or exists(select 1 from ${SHARED_CLUBS(viewer)}))`;
+type SheetClub = { id: number; name: string };
 // Codeforces items resolve to the catalog key on read, so a newer contest matches after a catalog sync (OV9).
 const KEY = (i: string) => `('c:'||${i}.contest_id||':'||${i}.problem_index)`;
 // Done for one user: their own tick-off, or an accepted submission from their active profile (D43, like C1).
@@ -28,11 +33,11 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     finally { client.release(); }
   }
   async function visibleSheet(sheetId: number, userId: number) {
-    const { rows: [sheet] } = await pool.query(`select s.id,s.title,s.source_name as "sourceName",s.club_id as "clubId",s.owner_id as "ownerId",s.color,s.wallpaper,s.sticker,
-      s.created_at as "createdAt",c.name as "clubName",u.name as "ownerName" from sheets s join users u on u.id=s.owner_id
-      left join clubs c on c.id=s.club_id where s.id=$1 and ${VISIBLE("$2")}`, [sheetId, userId]);
+    const { rows: [sheet] } = await pool.query(`select s.id,s.title,s.source_name as "sourceName",${CLUBS("$2")},s.owner_id as "ownerId",s.color,s.wallpaper,s.sticker,
+      s.created_at as "createdAt",u.name as "ownerName" from sheets s join users u on u.id=s.owner_id
+      where s.id=$1 and ${VISIBLE("$2")}`, [sheetId, userId]);
     if (!sheet) throw new HttpError(404, "Sheet not found");
-    return sheet as { id: number; title: string; sourceName: string; clubId: number | null; ownerId: number; createdAt: Date; clubName: string | null; ownerName: string };
+    return sheet as { id: number; title: string; sourceName: string; clubs: SheetClub[]; ownerId: number; createdAt: Date; ownerName: string };
   }
   async function ownSheet(sheetId: number, userId: number) {
     const sheet = await visibleSheet(sheetId, userId);
@@ -41,12 +46,19 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
   }
 
   async function list(userId: number) {
-    const { rows } = await pool.query(`select s.id,s.title,s.color,s.wallpaper,s.sticker,s.source_name as "sourceName",s.club_id as "clubId",c.name as "clubName",s.owner_id=$1 as mine,u.name as "ownerName",s.created_at as "createdAt",
+    const { rows } = await pool.query(`select s.id,s.title,s.color,s.wallpaper,s.sticker,s.source_name as "sourceName",${CLUBS("$1")},s.owner_id=$1 as mine,u.name as "ownerName",s.created_at as "createdAt",
       (select count(*)::int from sheet_items i where i.sheet_id=s.id) as total,
       (select count(*)::int from sheet_items i where i.sheet_id=s.id and ${DONE("i", "$1")}) as done
-      from sheets s join users u on u.id=s.owner_id left join clubs c on c.id=s.club_id
+      from sheets s join users u on u.id=s.owner_id
       where ${VISIBLE("$1")} order by (s.owner_id=$1) desc, s.created_at desc, s.id desc`, [userId]);
     return rows;
+  }
+
+  /** Replaces the clubs a sheet is tagged with, after checking the caller may share with each one (D39). */
+  async function tagClubs(client: PoolClient, sheetId: number, userId: number, clubIds: number[]) {
+    for (const clubId of clubIds) await requireMembership(client, clubId, userId, "shareSheet");
+    await client.query("delete from sheet_clubs where sheet_id=$1 and not (club_id = any($2::int[]))", [sheetId, clubIds]);
+    await client.query("insert into sheet_clubs(sheet_id,club_id) select $1,unnest($2::int[]) on conflict do nothing", [sheetId, clubIds]);
   }
 
   async function create(userId: number, input: CreateInput) {
@@ -66,6 +78,7 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
         select $1, x.position, x.url, x.title, x.note, x.contest_id, x.problem_index
         from jsonb_to_recordset($2::jsonb) as x(position int, url text, title text, note text, contest_id int, problem_index text)`,
         [sheet.id, JSON.stringify(items.map(i => ({ position: i.position, url: i.url, title: i.title, note: i.note, contest_id: i.contestId, problem_index: i.index })))]);
+      await tagClubs(client, sheet.id, userId, input.clubIds);
       return { id: sheet.id, added: items.length, skipped };
     });
   }
@@ -109,18 +122,17 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     return { deleted: true };
   }
 
-  async function share(sheetId: number, userId: number, clubId: number | null) {
+  async function share(sheetId: number, userId: number, clubIds: number[]) {
     await ownSheet(sheetId, userId);
-    if (clubId !== null) await requireMembership(pool, clubId, userId, "shareSheet");
-    await pool.query("update sheets set club_id=$2 where id=$1", [sheetId, clubId]);
-    return { id: sheetId, clubId };
+    await tx(client => tagClubs(client, sheetId, userId, clubIds));
+    return { id: sheetId, clubIds };
   }
 
   /** Each current student's progress on one sheet shared with this club; staff only (D39). */
   async function clubProgress(clubId: number, sheetId: number, userId: number) {
     await requireMembership(pool, clubId, userId, "seeStudents");
-    const { rows: [sheet] } = await pool.query(`select s.id,s.title from sheets s where s.id=$1 and s.club_id=$2
-      and exists(select 1 from club_memberships o where o.club_id=s.club_id and o.user_id=s.owner_id and o.role in ('owner','mentor'))`, [sheetId, clubId]);
+    const { rows: [sheet] } = await pool.query(`select s.id,s.title from sheets s join sheet_clubs sc on sc.sheet_id=s.id where s.id=$1 and sc.club_id=$2
+      and exists(select 1 from club_memberships o where o.club_id=sc.club_id and o.user_id=s.owner_id and o.role in ('owner','mentor'))`, [sheetId, clubId]);
     if (!sheet) throw new HttpError(404, "Sheet not found");
     // One solved set per student, not one lookup per item (OV13).
     const { rows } = await pool.query(`with st as (select u.id,u.username,u.name from club_memberships cm join users u on u.id=cm.user_id
@@ -141,8 +153,8 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     const { rows } = await pool.query(`select s.id,s.title,u.name as "ownerName",
       (select count(*)::int from sheet_items i where i.sheet_id=s.id) as total,
       (select count(*)::int from sheet_items i where i.sheet_id=s.id and ${DONE("i", "$2")}) as done
-      from sheets s join users u on u.id=s.owner_id where s.club_id=$1
-      and exists(select 1 from club_memberships o where o.club_id=s.club_id and o.user_id=s.owner_id and o.role in ('owner','mentor'))
+      from sheets s join users u on u.id=s.owner_id join sheet_clubs sc on sc.sheet_id=s.id where sc.club_id=$1
+      and exists(select 1 from club_memberships o where o.club_id=sc.club_id and o.user_id=s.owner_id and o.role in ('owner','mentor'))
       order by s.created_at desc, s.id desc`, [clubId, userId]);
     return rows;
   }

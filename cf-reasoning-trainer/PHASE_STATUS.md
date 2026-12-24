@@ -489,3 +489,21 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - Faculty have their own Settings page (account and appearance). Sheets, clubs, contests and the leaderboard leave out the faculty member's own progress, practice, Blitz and join controls.
   - Both sign-in pages show a Student / Faculty switch. Someone signed in with the other type is told so and can sign out. Signing out returns to that account type's page.
   - This separates the pages only. The server still accepts goal and handle requests from a faculty account; they affect only that account's own data. Account types still can't be changed after sign-up.
+- **C10 club library (2026-12-25, user request, built and tested):** a Library tab in each club for links to notes, slides, videos and articles.
+  - **Who:** owners, mentors and club leads add, edit and delete (`editLibrary` action); every member can read. Other clubs get 404.
+  - **Links only:** no files are stored. Documents are shared as links, for example from Google Drive, and whoever owns the file controls access to it. Only http(s) links without a sign-in part are accepted, and each card shows the site it opens.
+  - **Rules:** `shared/library.ts`. 500 links per club, each link once per club, optional free-text topic and note. A link stays when its author leaves, without their name.
+  - **Server:** `server/clubs/library.ts`, `/api/clubs/:clubId/library`. **Migration 0022** adds `club_links`.
+  - **Client:** `client/src/components/club-library.tsx`. The mentor home's Resources panel links to it; those picks still come from the fixed catalog, and library links are not used in recommendations or AI ranking.
+  - **Not included:** file uploads, checking that links still work, and notifying students about new links.
+- **C11 club tags on sheets (2026-12-25, user request, built and tested):** a sheet can be shared with several clubs, chosen while uploading.
+  - Faculty uploads go to every club they run unless they untick one. For anyone else a sheet stays private until they choose. The tags can be changed on the sheet's page and are shown on its card. Famous sheets are unchanged: added first, shared from the sheet's page.
+  - **Server:** `clubIds` on create and share, checked for each club in one transaction. A viewer only sees the names of clubs they are in. The rule from D39 stays: a sheet shows while its owner is still staff in that club.
+  - **Migration 0023** adds `sheet_clubs`, copies every existing share into it, then drops `sheets.club_id`. The previous version can't run after it, so rolling back the code needs a new migration.
+- **Missing problems (built, not deployed):** when a club contest or an assignment names a Codeforces problem that isn't in the saved list, the server fetches the latest list and looks again (`catalog.fetchLatest`). Everyone shares one fetch, at most every 10 minutes and with a 30-second wait, so typos don't reach Codeforces. The message says whether the problem isn't listed or Codeforces can't be reached. Tests: `tests/missing-problem.test.ts`. The test helpers now use an offline Codeforces client by default.
+- **C12 blogs (2026-12-25, user request, built and tested):** a Blogs page for students and faculty.
+  - **Latest posts:** `server/blogs/service.ts` reads the RSS/Atom feeds of seven blogs listed in `shared/blogs.ts` when someone opens the page, at most every 12 hours each, or an hour after a failure. Only titles, dates, links and preview pictures are saved. A failing feed keeps its saved posts.
+  - **Gallery:** each post is a card with the picture its feed gives, about 640 px wide. The server downloads it from a fixed list of hosts the first time someone sees it (`blog_images`, `GET /api/blogs/images/:key`), so readers' browsers never contact the blogs. That route is public and has its own limit, because one page asks for about 20 pictures. Posts without a picture get a coloured cover.
+  - **Links only:** CP Digest, the two Codeforces lists and CodeChef publish no feed, so they appear as cards. AlgoMaster and ByteByteGo were added as extras.
+  - **Migration 0023** also adds `blog_sources`, `blog_posts` and `blog_images`.
+  - **Not included:** editing the list in the app, new-post notifications, and filtering out off-topic posts.

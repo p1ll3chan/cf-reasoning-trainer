@@ -20,6 +20,8 @@ import { reasoningRouter } from "../controllers/reasoning.controller";
 import type { createReasoningService } from "../reasoning/service";
 import type { createCoverageService } from "../reasoning/coverage";
 import type { ClubCalendarService } from "../clubs/calendar";
+import type { ClubLibraryService } from "../clubs/library";
+import type { BlogService } from "../blogs/service";
 import { clubsRouter } from "../controllers/clubs.controller";
 import type { createClubService } from "../clubs/service";
 import type { createSheetService } from "../sheets/service";
@@ -38,7 +40,7 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   catalog: ReturnType<typeof createCatalogService>, profiles: ReturnType<typeof createProfileService>, training: ReturnType<typeof createTrainingService>,
   reasoning: ReturnType<typeof createReasoningService>, coverage: ReturnType<typeof createCoverageService>,
   clubs: ReturnType<typeof createClubService>, sheets: ReturnType<typeof createSheetService>, contact: ReturnType<typeof createContactService>,
-  practice: PracticeService, world: ClubWorld, statements: StatementService, coach: CoachService, resources: ResourceService, calendar: ClubCalendarService) {
+  practice: PracticeService, world: ClubWorld, statements: StatementService, coach: CoachService, resources: ResourceService, calendar: ClubCalendarService, library: ClubLibraryService, blogs: BlogService) {
   const router = Router();
   const authCtrl = authController(auth, passport, config);
   const notesCtrl = notesController(notes);
@@ -76,7 +78,8 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.use("/clubs/:clubId/coach-requests", clubCoachRouter(coach));
   router.use("/clubs/:clubId/resources", clubResourcesRouter(resources));
   router.use("/coach", coachRouter(coach));
-  router.use("/clubs", clubsRouter(clubs, calendar));
+  router.use("/clubs", clubsRouter(clubs, calendar, library));
+  router.get("/blogs", requireAuth, asyncHandler(async (_req, res) => { res.json(await blogs.list()); }));
   router.use((_req, res) => { res.status(404).json({ message: "API route not found" }); });
   return router;
 }
