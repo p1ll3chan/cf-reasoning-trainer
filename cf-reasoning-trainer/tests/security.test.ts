@@ -151,7 +151,7 @@ test("database migrations reapply without data loss, enforce constraints, and re
   await runMigrations(fixture.database.pool, fixture.config.DATABASE_ID);
   assert.equal((await browser.request("GET", `/api/notes/${note.data.id}`)).data.body, "Preserve me");
   const migrations = await fixture.database.pool.query("select count(*)::int as count from drizzle.__drizzle_migrations");
-  assert.equal(migrations.rows[0].count, 21); // 0007-0008 (Phase 4.5), 0009_reference_solutions (Phase 5A-0), 0010_debrief_decisions (D3), 0011_official_tests_once (P1-c), 0012_clubs (C1), 0013_c2_skill_model (C2), 0014_c3_sheets (C3), 0015_u1_contact (U1), 0016_u2_u7_workspace_world (U2-U7), 0017_s1_s2_statements_coach_requests (S1-S2), 0018_c6_resource_recommendations (C6), 0019_c7_account_types_leads (C7), 0020_c8_statement_captures (C8)
+  assert.equal(migrations.rows[0].count, 22); // 0007-0008 (Phase 4.5), 0009_reference_solutions (Phase 5A-0), 0010_debrief_decisions (D3), 0011_official_tests_once (P1-c), 0012_clubs (C1), 0013_c2_skill_model (C2), 0014_c3_sheets (C3), 0015_u1_contact (U1), 0016_u2_u7_workspace_world (U2-U7), 0017_s1_s2_statements_coach_requests (S1-S2), 0018_c6_resource_recommendations (C6), 0019_c7_account_types_leads (C7), 0020_c8_statement_captures (C8), 0021_c9_club_calendar (C9)
   await assert.rejects(runMigrations(fixture.database.pool, randomUUID()), /identity mismatch/);
   await assert.rejects(fixture.database.pool.query("insert into training_notes (user_id,title,body) values (2147483647,'orphan','')"), { code: "23503" });
   await assert.rejects(fixture.database.pool.query("insert into training_notes (user_id,title,body) values ($1,' ','')", [response.data.user.id]), { code: "23514" });
