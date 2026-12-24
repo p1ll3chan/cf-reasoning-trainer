@@ -3,7 +3,6 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { CORRECTION_COUNT, correctionFeatures, FEATURE_COUNT, features, hazardChance, logit, MAX_GAP, MAX_STEPS, reachChance, type Fitted, STEP_DAYS, targetState, type RatingPoint, type TargetState } from "../server/training/target-model";
-import { ratingTrend } from "../server/practice/service";
 import { auc, logLoss } from "./metrics";
 
 const DAY = 86_400;
@@ -56,7 +55,19 @@ export function snapshots(users: readonly History[], holdout: boolean, from: num
   return out;
 }
 
-/** Straight line through the last 180 days (or all contests when under three), as on the progress page. */
+/** Least-squares line through a rating history: the progress page's old projection, kept as a baseline to beat. */
+export function ratingTrend(points: Array<{ at: Date; rating: number }>) {
+  if (points.length < 2) return null;
+  const xs = points.map(p => p.at.getTime() / 86_400_000), ys = points.map(p => p.rating);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const den = xs.reduce((s, x) => s + (x - mx) ** 2, 0);
+  if (den === 0) return null;
+  const slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den;
+  const residual = Math.sqrt(ys.reduce((s, y, i) => s + (y - (my + slope * (xs[i] - mx))) ** 2, 0) / Math.max(1, ys.length - 2));
+  return { slope, residual };
+}
+
+/** Straight line through the last 180 days (or all contests when under three), as the progress page used to show. */
 export function trendAt(h: History, at: number, rating: number, days: number): number | null {
   const past = h.points.filter(p => p.at <= at), recent = past.filter(p => p.at >= at - 180 * DAY);
   const line = ratingTrend((recent.length >= 3 ? recent : past).map(p => ({ at: new Date(p.at * 1000), rating: p.rating })));

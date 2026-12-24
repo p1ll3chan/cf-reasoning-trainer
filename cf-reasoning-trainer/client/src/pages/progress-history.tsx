@@ -1,4 +1,5 @@
 import { Bars, LineChart } from "@/components/charts";
+import { GoalOddsText } from "@/components/goal-odds";
 import { useAnalytics } from "@/lib/practice";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,28 +27,20 @@ function ProgressCharts({ userId }: { userId: number }) {
   if (!a) return null;
   const DAY = 86_400_000;
   const points = a.history.map(h => ({ x: Date.parse(h.at) / DAY, y: h.rating, title: `${h.contest}: ${h.rating}` }));
-  const p = a.projection;
-  const projection = p && a.deadline ? { x: Date.parse(`${a.deadline}T00:00:00Z`) / DAY, expected: p.expected, low: p.low, high: p.high } : null;
-  const reach = p?.reachDays != null ? new Date(Date.now() + p.reachDays * DAY).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : null;
-  return <section aria-label="Rating trend and projection" className="space-y-6">
+  return <section aria-label="Rating and goal" className="space-y-6">
     <div className="grid gap-6 xl:grid-cols-3">
       <div className="min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard xl:col-span-2">
-        <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">Rating, target and projection</h2>
-        {points.length ? <LineChart points={points} target={a.target} projection={projection}
-          label={`Rating over ${points.length} contests, now ${a.rating ?? "unrated"}${a.target ? `, target ${a.target}` : ""}${p ? `, trend points to about ${p.expected} by the deadline` : ""}`} />
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">Rating and target</h2>
+        {points.length ? <LineChart points={points} target={a.target}
+          label={`Rating over ${points.length} contests, now ${a.rating ?? "unrated"}${a.target ? `, target ${a.target}` : ""}`} />
           : <p className="text-sm text-muted-foreground">Your rating line starts after your first rated contest.</p>}
         <p className="text-xs text-muted-foreground"><span className="mr-3 inline-flex items-center gap-1"><span className="h-0.5 w-5 bg-foreground" />your rating</span>
-          {a.target && <span className="mr-3 inline-flex items-center gap-1"><span className="h-0.5 w-5 border-t-2 border-dashed border-[#B91C1C]" />target</span>}
-          {projection && <span className="inline-flex items-center gap-1"><span className="h-3 w-5 bg-[#FBBF24]/60" />likely range if the trend holds</span>}</p>
+          {a.target && <span className="mr-3 inline-flex items-center gap-1"><span className="h-0.5 w-5 border-t-2 border-dashed border-[#B91C1C]" />target</span>}</p>
       </div>
       <div className="min-w-0 space-y-3 border-[3px] border-foreground bg-highlight p-5 shadow-hard">
-        <h2 className="font-mono text-xs font-bold uppercase tracking-wide">Where your trend points</h2>
-        {!a.target ? <p className="text-sm">Set a target in <Link href="/settings" className="font-semibold underline">Settings</Link> to see a projection.</p>
-          : !p ? <p className="text-sm">A projection needs at least two rated contests. Each contest you enter makes it sharper.</p>
-          : <><p className="font-mono text-5xl font-bold leading-none">{p.expected}</p>
-            <p className="text-sm">by {a.deadline} ({p.days} days), likely between <strong>{p.low}</strong> and <strong>{p.high}</strong>.</p>
-            <p className="text-sm font-semibold">{p.expected >= a.target ? `On this trend you reach ${a.target}.` : reach ? `At this pace you'd reach ${a.target} around ${reach}.` : `This trend is flat or falling; ${a.target} needs a change of pace.`}</p>
-            <p className="font-mono text-[11px] leading-relaxed">{p.basis}</p></>}
+        <h2 className="font-mono text-xs font-bold uppercase tracking-wide">{a.target ? `Your goal: ${a.target} by ${a.deadline}` : "Your goal"}</h2>
+        {a.target && a.deadline ? <><GoalOddsText userId={userId} target={a.target} deadline={a.deadline} /><p className="text-sm"><Link href="/settings" className="font-semibold underline">Change your goal</Link></p></>
+          : <p className="text-sm">Set a target in <Link href="/settings" className="font-semibold underline">Settings</Link> to see how often people like you reach it.</p>}
       </div>
     </div>
     <div className="min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard">

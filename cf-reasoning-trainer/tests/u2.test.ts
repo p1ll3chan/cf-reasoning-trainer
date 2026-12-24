@@ -47,7 +47,7 @@ test("U2-U7: workspace, analytics, settings, default sheets and the club world",
       assert.equal((await b.request("GET", "/api/practice/problems/c:900:A")).data.source, echo, "a run saves the code");
     });
 
-    await t.test("analytics: null without a handle; real series and an honest projection with one", async () => {
+    await t.test("analytics: null without a handle; real series, and a goal the estimate can use, with one", async () => {
       const { b, id } = await person();
       assert.equal((await b.request("GET", "/api/practice/analytics")).data, null);
       const p = await profile(id, "Trend_Student", 1150);
@@ -59,9 +59,8 @@ test("U2-U7: workspace, analytics, settings, default sheets and the club world",
       const a = (await b.request("GET", "/api/practice/analytics")).data;
       assert.equal(a.history.length, 4); assert.equal(a.solvedTotal, 1); assert.equal(a.last30.solved, 1); assert.equal(a.daily.length, 30);
       assert.deepEqual(a.verdicts.map((v: { verdict: string }) => v.verdict).sort(), ["OK", "WRONG_ANSWER"]);
-      assert.ok(a.projection.expected > 1150, "a rising trend projects upward");
-      assert.ok(a.projection.low < a.projection.expected && a.projection.high > a.projection.expected);
-      assert.match(a.projection.basis, /not a promise/);
+      assert.equal("projection" in a, false, "the only forecast is the tested goal estimate");
+      assert.equal((await b.request("GET", `/api/training/goal-odds?target=${a.target}&deadline=${a.deadline}`)).data.status, "ok");
     });
 
     await t.test("settings: appearance is validated; focus tags need a goal; a focus set holds only unsolved tagged problems", async () => {

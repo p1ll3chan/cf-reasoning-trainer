@@ -30,32 +30,25 @@ export function Legend({ parts }: { parts: Array<{ label: string; value: number 
 }
 
 type Point = { x: number; y: number };
-/** Rating line with an optional target line and projection cone to a future x. */
-export function LineChart({ points, label, target, projection, height = 220, yLabel }: {
+/** Rating line with an optional target line. */
+export function LineChart({ points, label, target, height = 220, yLabel }: {
   points: Array<{ x: number; y: number; title?: string }>; label: string; target?: number | null; height?: number; yLabel?: (y: number) => string;
-  projection?: { x: number; expected: number; low: number; high: number } | null;
 }) {
   const W = 640, H = height, P = { l: 44, r: 14, t: 14, b: 26 };
   if (!points.length) return <p className="text-sm text-muted-foreground">No data yet.</p>;
-  const xs = [...points.map(p => p.x), ...(projection ? [projection.x] : [])];
-  const ys = [...points.map(p => p.y), ...(target ? [target] : []), ...(projection ? [projection.low, projection.high] : [])];
+  const xs = points.map(p => p.x);
+  const ys = [...points.map(p => p.y), ...(target ? [target] : [])];
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1);
   const y0 = Math.floor((Math.min(...ys) - 50) / 100) * 100, y1 = Math.ceil((Math.max(...ys) + 50) / 100) * 100;
   const sx = (x: number) => P.l + ((x - x0) / (x1 - x0)) * (W - P.l - P.r);
   const sy = (y: number) => P.t + (1 - (y - y0) / Math.max(1, y1 - y0)) * (H - P.t - P.b);
   const path = (pts: Point[]) => pts.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(" ");
   const ticks = Array.from({ length: 5 }, (_, i) => Math.round(y0 + ((y1 - y0) * i) / 4));
-  const last = points[points.length - 1];
   return <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
     {ticks.map(t => <g key={t}><line x1={P.l} x2={W - P.r} y1={sy(t)} y2={sy(t)} stroke="hsl(var(--foreground))" strokeOpacity="0.12" />
       <text x={P.l - 6} y={sy(t) + 4} textAnchor="end" className="fill-muted-foreground font-mono text-[10px]">{yLabel ? yLabel(t) : t}</text></g>)}
     {target && <g><line x1={P.l} x2={W - P.r} y1={sy(target)} y2={sy(target)} stroke="#B91C1C" strokeWidth="2" strokeDasharray="6 5" />
       <text x={W - P.r} y={sy(target) - 5} textAnchor="end" className="fill-[#B91C1C] font-mono text-[11px] font-bold">TARGET {target}</text></g>}
-    {projection && <g>
-      <path d={`M${sx(last.x)},${sy(last.y)} L${sx(projection.x)},${sy(projection.high)} L${sx(projection.x)},${sy(projection.low)} Z`} fill="#FBBF24" fillOpacity="0.35" />
-      <line x1={sx(last.x)} y1={sy(last.y)} x2={sx(projection.x)} y2={sy(projection.expected)} stroke="hsl(var(--foreground))" strokeWidth="2" strokeDasharray="4 4" />
-      <circle cx={sx(projection.x)} cy={sy(projection.expected)} r="4" fill="#FBBF24" stroke="hsl(var(--foreground))" strokeWidth="2" />
-    </g>}
     <path d={path(points)} fill="none" stroke="hsl(var(--foreground))" strokeWidth="3" strokeLinejoin="round" />
     {points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={i === points.length - 1 ? 5 : 2.5} fill={i === points.length - 1 ? "hsl(var(--primary))" : "hsl(var(--foreground))"}
       stroke="hsl(var(--foreground))" strokeWidth="1.5">{p.title && <title>{p.title}</title>}</circle>)}

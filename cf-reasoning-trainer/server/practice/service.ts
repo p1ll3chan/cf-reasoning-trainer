@@ -6,20 +6,8 @@ import { judge, runnerAvailable, type JudgeResult } from "../reasoning/runner";
 import { DEFAULT_APPEARANCE, type Appearance } from "../../shared/practice";
 import { TRAINING_RATING_RANGE } from "../../shared/ratings";
 
-const DAY = 86_400_000;
 
 /** Least-squares slope of rating over time, in points per day. */
-export function ratingTrend(points: Array<{ at: Date; rating: number }>) {
-  if (points.length < 2) return null;
-  const xs = points.map(p => p.at.getTime() / DAY), ys = points.map(p => p.rating);
-  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
-  const den = xs.reduce((s, x) => s + (x - mx) ** 2, 0);
-  if (den === 0) return null;
-  const slope = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0) / den;
-  const residual = Math.sqrt(ys.reduce((s, y, i) => s + (y - (my + slope * (xs[i] - mx))) ** 2, 0) / Math.max(1, ys.length - 2));
-  return { slope, residual };
-}
-
 export function createPracticeService(pool: Pool, options: { judge?: typeof judge; runnerAvailable?: () => Promise<boolean> } = {}) {
   const runJudge = options.judge ?? judge;
   const runnerReady = options.runnerAvailable ?? (() => runnerAvailable());
@@ -57,7 +45,7 @@ export function createPracticeService(pool: Pool, options: { judge?: typeof judg
     return runJudge({ language: "cpp17", source: input.source, tests: input.samples, timeLimitMs: 2000, memoryLimitMb: 256 });
   }
 
-  /** U4: the caller's real history as chart series, plus an honest trend projection to the target. */
+  /** U4: the caller's real history as chart series. */
   async function analytics(userId: number) {
     const { rows: [profile] } = await pool.query<{ id: number; rating: number | null; handle: string }>("select id,rating,handle from user_cf_profiles where user_id=$1 and active", [userId]);
     if (!profile) return null;
@@ -76,22 +64,9 @@ export function createPracticeService(pool: Pool, options: { judge?: typeof judg
       select t as tag,count(*) filter (where per.ok)::int as solved,count(*)::int as tried from per join cf_problems p on p.key=per.problem_key, unnest(p.tags) t
       where t not in ('*special') group by t order by 2 desc limit 14`, [profile.id]);
 
-    const recent = history.filter(h => h.at.getTime() >= Date.now() - 180 * DAY);
-    const trend = ratingTrend((recent.length >= 3 ? recent : history).map(h => ({ at: h.at, rating: h.rating })));
-    const current = profile.rating ?? history.at(-1)?.rating ?? null;
-    let projection: null | { days: number; expected: number; low: number; high: number; reachDays: number | null; basis: string } = null;
-    if (goal && current !== null && trend) {
-      const days = Math.max(0, Math.round((Date.parse(`${goal.deadline}T00:00:00Z`) - Date.now()) / DAY));
-      const expected = Math.round(current + trend.slope * days);
-      const spread = Math.round(Math.max(50, trend.residual));
-      const clamp = (n: number) => Math.max(0, Math.min(TRAINING_RATING_RANGE[1] + 500, n));
-      projection = { days, expected: clamp(expected), low: clamp(expected - spread), high: clamp(expected + spread),
-        reachDays: trend.slope > 0 && goal.target_rating > current ? Math.round((goal.target_rating - current) / trend.slope) : null,
-        basis: `Straight-line trend of ${recent.length >= 3 ? recent.length : history.length} rated contests (${trend.slope >= 0 ? "+" : ""}${(trend.slope * 30).toFixed(0)} a month). A trend, not a promise.` };
-    }
     const solvedTotal = bands.reduce((s, b) => s + b.solved, 0);
-    return { handle: profile.handle, rating: current, target: goal?.target_rating ?? null, deadline: goal?.deadline ?? null,
-      history: history.map(h => ({ at: h.at.toISOString(), rating: h.rating, contest: h.contest })), verdicts, daily, bands, tags, projection, solvedTotal,
+    return { handle: profile.handle, rating: profile.rating ?? history.at(-1)?.rating ?? null, target: goal?.target_rating ?? null, deadline: goal?.deadline ?? null,
+      history: history.map(h => ({ at: h.at.toISOString(), rating: h.rating, contest: h.contest })), verdicts, daily, bands, tags, solvedTotal,
       last30: { solved: daily.reduce((s, d) => s + d.solved, 0), activeDays: daily.filter(d => d.tried > 0).length } };
   }
 

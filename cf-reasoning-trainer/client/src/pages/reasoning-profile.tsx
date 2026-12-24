@@ -69,6 +69,6 @@ export default function ReasoningProfile() {
         </Panel>
       </div>
     </>}
-    <p className="text-sm"><Link href="/progress" className="font-semibold text-primary">See your progress and projection</Link> · <Link href="/knowledge-coverage" className="text-primary">Catalog and analysis coverage</Link></p>
+    <p className="text-sm"><Link href="/progress" className="font-semibold text-primary">See your progress and goal</Link> · <Link href="/knowledge-coverage" className="text-primary">Catalog and analysis coverage</Link></p>
   </div>;
 }

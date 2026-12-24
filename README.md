@@ -55,7 +55,7 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 - **Workspace:** each problem's statement and samples, an editor, a sandboxed sample runner and notes. The optional statement helper extension brings in statements that Codeforces won't serve to the app.
 - **Problem sheets:** famous lists such as Striver A2Z, Striver SDE, AtCoder Typical 90 and AOJ PCK, or your own uploaded from Excel or CSV.
 - **Honest goals:** while setting a target, see how often Codeforces users with a similar rating reached it in that time, up to six months ahead.
-- **Progress:** rating history, a projection toward the target and a private 26-week practice heatmap.
+- **Progress:** rating history, how often people like you reach the target, and a private 26-week practice heatmap.
 - **Ask your coach:** send a weekly suggestion or request to the club's mentors.
 
 **For mentors (faculty accounts)**
