@@ -458,7 +458,7 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
 - **Checks:**
   - 231/231 tests (club tests rewritten for account types and mentor codes; new lead and wrong-page sign-in tests); tsc clean.
   - Browser-checked on a throwaway demo: wrong-page refusal, faculty home, student profile, lead view, and the Students tab with lead toggles.
-- **Not done:** the account type is self-declared (no faculty verification). Faculty accounts can still open the student practice pages by URL; they are only hidden from the menu.
+- **Not done:** the account type is self-declared (no faculty verification). (Faculty opening student pages by URL was fixed on 2026-12-24, see "Faculty and student separation".)
 - **Same practice days everywhere (2026-12-23, after the demo):** the mentor home and the lead activity view now count a day the way the student's own page does: a problem solved for the first time, or a tick on a sheet shared with the club. Wrong answers alone and re-solves no longer count. Personal-sheet ticks stay private, so a student can still see more days than their mentor. A test covers this; 232/232 pass.
 - **Sign-in sidebar fix (2026-12-23):** after a form sign-in, the tab received its own "session changed" broadcast, reset its cache mid-load and cancelled the sidebar's queries. The sidebar then showed "Private account" and no handle until a reload. Each tab now tags its broadcasts and ignores its own; other tabs still sync. Checked in the browser.
 - **Production migrations (2026-12-23):** 0018 and 0019 applied to the Neon production branch after a snapshot (`before-0018-0019-2026-12-23`); 20/20 applied.
@@ -484,3 +484,8 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - **Google Calendar:** a link to Google's pre-filled event page. No Google sign-in, API or stored access; it's a one-time copy.
   - **Migration 0021** adds `contest_events`, `contest_sources` and `club_events`. The privacy page now mentions calendar events.
   - **Not included:** repeating events, reminders, and contests announced after a site's own list ends.
+- **Faculty and student separation (2026-12-24, user report, built and tested):** faculty were shown the student Codeforces handle and rating-target setup.
+  - `client/src/lib/workspace.ts` lists the student-only pages. Faculty who open one go to their clubs, including through a leftover `?next=` link.
+  - Faculty have their own Settings page (account and appearance). Sheets, clubs, contests and the leaderboard leave out the faculty member's own progress, practice, Blitz and join controls.
+  - Both sign-in pages show a Student / Faculty switch. Someone signed in with the other type is told so and can sign out. Signing out returns to that account type's page.
+  - This separates the pages only. The server still accepts goal and handle requests from a faculty account; they affect only that account's own data. Account types still can't be changed after sign-up.

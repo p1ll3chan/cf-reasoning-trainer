@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { registerSchema as insertUserSchema } from "@shared/contracts";
 import { useAuth } from "@/hooks/use-auth";
+import { afterAuth, safeNext } from "@/lib/workspace";
 import { Link, Redirect } from "wouter";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,27 +29,33 @@ import { Loader2 } from "lucide-react";
 // C7 D59: students and faculty have their own sign-in pages. Each page creates and signs in only its own kind
 // of account; a correct password on the wrong page is refused with a pointer to the right page.
 const PAGES = {
-  student: { sub: "student sign in", login: "Sign in to practise and see your club's work.", register: "For students: practise, then join your club with its invite code.",
-    side: "Your club's practice space", points: ["// daily Codeforces problems picked for your rating and weak topics", "// assignments and comments from your club's mentors", "// your journal and training timer stay private"],
-    other: { href: "/faculty/auth", label: "Faculty or mentor? Use Faculty sign in" } },
-  faculty: { sub: "faculty sign in", login: "Sign in to run your clubs and follow each student's progress.", register: "For faculty mentors: create a club, invite students, follow their progress.",
-    side: "Run your club", points: ["// see who practised today and who needs a look", "// open any student's profile: rating, topics, assignments, sheets", "// assign problems, share sheets, answer coach requests"],
-    other: { href: "/auth", label: "Student? Use Student sign in" } },
+  student: { name: "Student", sub: "student sign in", login: "Sign in to practise and see your club's work.", register: "For students: practise, then join your club with its invite code.",
+    side: "Your club's practice space", points: ["// daily Codeforces problems picked for your rating and weak topics", "// assignments and comments from your club's mentors", "// your journal and training timer stay private"] },
+  faculty: { name: "Faculty", sub: "faculty sign in", login: "Sign in to run your clubs and follow each student's progress.", register: "For faculty mentors: create a club, invite students, follow their progress.",
+    side: "Run your club", points: ["// see who practised today and who needs a look", "// open any student's profile: rating, topics, assignments, sheets", "// assign problems, share sheets, answer coach requests"] },
 } as const;
 
 export default function AuthPage({ kind = "student" }: { kind?: "student" | "faculty" }) {
   const page = PAGES[kind];
-  const { user, isLoading, error, retry, loginMutation, registerMutation } = useAuth();
+  const { user, isLoading, error, retry, loginMutation, registerMutation, logoutMutation } = useAuth();
   const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
-  // Only same-site paths: "/x" but never "//host" or a full URL (open-redirect guard).
-  const raw = params.get("next") ?? "";
-  const next = raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") ? raw : null;
+  const next = safeNext(params.get("next"));
 
   if (isLoading) return <p className="p-8" role="status">Loading your account…</p>;
   if (error) return <div className="space-y-3 p-8"><p role="alert">Unable to load your account.</p><Button onClick={() => void retry()}>Retry</Button></div>;
 
   // Sign-up starts onboarding (D52); sign-in returns to the page asked for, else the dashboard (D53).
-  if (user) return <Redirect to={registerMutation.isSuccess ? (user.accountType === "faculty" ? "/clubs" : "/welcome") : next ?? "/dashboard"} />;
+  // The user is set while the sign-up request is still finishing, so "pending" counts as just registered too.
+  if (user && (user.accountType === "faculty") === (kind === "faculty"))
+    return <Redirect to={afterAuth(kind, next, registerMutation.isPending || registerMutation.isSuccess)} />;
+  // Signed in with the other account type: say so, instead of silently opening that account's dashboard.
+  if (user) return <main className="flex min-h-screen items-center justify-center bg-background p-6">
+    <section className="w-full max-w-md space-y-4 border-[3px] border-foreground bg-card p-6 shadow-hard-lg">
+      <h1 className="text-3xl">{page.name} sign in</h1>
+      <p>You're signed in as <b>{user.name}</b>, a {kind === "faculty" ? "student" : "faculty"} account. {page.name} pages need a {kind} account, with its own username. Sign out first to use one.</p>
+      <div className="flex flex-wrap gap-3"><Button onClick={() => logoutMutation.mutate()} disabled={logoutMutation.isPending}>{logoutMutation.isPending ? "Signing out…" : "Sign out"}</Button>
+        <Link href="/dashboard" className="inline-flex min-h-11 items-center border-[3px] border-foreground bg-card px-4 text-sm font-bold uppercase">Stay signed in</Link></div>
+    </section></main>;
 
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
@@ -59,8 +66,14 @@ export default function AuthPage({ kind = "student" }: { kind?: "student" | "fac
             <h1 className="page-title">{BRAND.name}</h1>
             <p className="club-sub">{page.sub}</p>
           </div>
+          {/* Both account types up front, so nobody signs up for the wrong one. */}
+          <nav aria-label="Account type" className="grid grid-cols-2 border-[3px] border-foreground">
+            {(["student", "faculty"] as const).map(k => <Link key={k} href={`${k === "faculty" ? "/faculty/auth" : "/auth"}${params.toString() ? `?${params}` : ""}`} aria-current={k === kind ? "page" : undefined}
+              className={`flex min-h-14 flex-col items-center justify-center px-2 py-2 text-center ${k === kind ? "bg-foreground text-background" : "bg-card hover:bg-accent"}`}>
+              <span className="text-sm font-bold uppercase">{PAGES[k].name}</span><span className="text-xs">{k === "faculty" ? "I run or mentor a club" : "I practise and join clubs"}</span></Link>)}
+          </nav>
 
-          <Tabs defaultValue={params.get("mode") === "register" ? "register" : "login"} className="w-full">
+          <Tabs key={kind} defaultValue={params.get("mode") === "register" ? "register" : "login"} className="w-full">
             <TabsList className="grid w-full grid-cols-2 mb-6">
               <TabsTrigger value="login" className="text-base">Login</TabsTrigger>
               <TabsTrigger value="register" className="text-base">Register</TabsTrigger>
@@ -69,7 +82,7 @@ export default function AuthPage({ kind = "student" }: { kind?: "student" | "fac
             <TabsContent value="login">
               <Card className="shadow-hard-lg">
                 <CardHeader>
-                  <CardTitle>Welcome back</CardTitle>
+                  <CardTitle>{page.name} login</CardTitle>
                   <CardDescription>
                     {page.login}
                   </CardDescription>
@@ -87,7 +100,7 @@ export default function AuthPage({ kind = "student" }: { kind?: "student" | "fac
             <TabsContent value="register">
               <Card className="shadow-hard-lg">
                 <CardHeader>
-                  <CardTitle>Create an account</CardTitle>
+                  <CardTitle>Create a {kind} account</CardTitle>
                   <CardDescription>
                     {page.register}
                   </CardDescription>
@@ -102,7 +115,6 @@ export default function AuthPage({ kind = "student" }: { kind?: "student" | "fac
               </Card>
             </TabsContent>
           </Tabs>
-          <p className="text-sm"><Link href={page.other.href} className="font-semibold text-primary underline-offset-4 hover:underline">{page.other.label}</Link></p>
         </div>
       </div>
 

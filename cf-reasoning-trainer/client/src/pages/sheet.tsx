@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useParams } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFaculty } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,21 +19,22 @@ import { Donut } from "@/components/charts";
 import { SHEET_LIMITS } from "@shared/sheets";
 
 function ItemRow({ sheetId, item }: { sheetId: number; item: SheetItem }) {
+  const faculty = useIsFaculty(); // Faculty share sheets; ticks and the workspace are for the people solving them.
   const client = useQueryClient();
   const toggle = useMutation({ mutationFn: (checked: boolean) => send(checked ? "PUT" : "DELETE", `/api/sheets/${sheetId}/items/${item.id}/check`),
     onSuccess: () => refreshSheets(client) });
   const auto = item.done && !item.checked;
   return <li className="flex gap-3 px-4 py-3">
-    <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-start justify-center pt-1" title={auto ? "Solved on Codeforces" : undefined}>
+    {!faculty && <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-start justify-center pt-1" title={auto ? "Solved on Codeforces" : undefined}>
       <input type="checkbox" className="h-5 w-5 accent-[hsl(var(--success))]" checked={item.done} disabled={toggle.isPending || auto}
-        onChange={e => toggle.mutate(e.target.checked)} aria-label={`${item.done ? "Done" : "Not done"}: ${item.title}`} /></label>
+        onChange={e => toggle.mutate(e.target.checked)} aria-label={`${item.done ? "Done" : "Not done"}: ${item.title}`} /></label>}
     <div className="min-w-0 flex-1 space-y-1">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <a href={item.url} target="_blank" rel="noreferrer noopener" className="font-semibold text-primary">{item.problemName ?? item.title}</a>
         {item.rating && <span className="font-mono text-sm">{item.rating}</span>}
-        {!item.codeforces && <Badge variant="outline">tick off yourself</Badge>}
-        {auto && <Badge variant="success">solved on CF</Badge>}
-        {item.codeforces && (() => { const m = /codeforces\.com\/(?:problemset\/problem|contest)\/(\d+)(?:\/problem)?\/([A-Za-z][0-9]?)/.exec(item.url);
+        {!faculty && !item.codeforces && <Badge variant="outline">tick off yourself</Badge>}
+        {!faculty && auto && <Badge variant="success">solved on CF</Badge>}
+        {!faculty && item.codeforces && (() => { const m = /codeforces\.com\/(?:problemset\/problem|contest)\/(\d+)(?:\/problem)?\/([A-Za-z][0-9]?)/.exec(item.url);
           return m ? <Link href={`/practice/${encodeURIComponent(`c:${m[1]}:${m[2].toUpperCase()}`)}`} className="font-mono text-xs underline">workspace</Link> : null; })()}
       </div>
       {item.tags.length > 0 && <p className="font-mono text-xs text-muted-foreground">{item.tags.join(" · ")}</p>}
@@ -76,6 +78,7 @@ function OwnerTools({ sheet }: { sheet: SheetDetail }) {
 }
 
 export default function SheetPage() {
+  const faculty = useIsFaculty();
   const { id } = useParams<{ id: string }>(); const sheetId = Number(id);
   const sheet = useQuery({ queryKey: [`/api/sheets/${sheetId}`], queryFn: ({ signal }) => getJson<SheetDetail>(`/api/sheets/${sheetId}`, signal), enabled: Number.isInteger(sheetId) });
   if (sheet.isLoading) return <div className="space-y-4"><Skeleton className="h-12 w-72" /><Skeleton className="h-64" /></div>;
@@ -88,10 +91,10 @@ export default function SheetPage() {
         <h1 className="page-title mt-3 max-w-[80%]">{s.title}</h1>
       </Cover>
       <div className="flex flex-wrap items-center gap-5 p-5">
-        <Donut size={96} parts={[{ label: "done", value: done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.items.length - done), color: "hsl(var(--card))" }]}
-          label={`Your progress: ${done} of ${s.items.length} done`} center={<span className="font-mono text-lg font-bold">{s.items.length ? Math.round((done / s.items.length) * 100) : 0}%</span>} />
+        {!faculty && <Donut size={96} parts={[{ label: "done", value: done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.items.length - done), color: "hsl(var(--card))" }]}
+          label={`Your progress: ${done} of ${s.items.length} done`} center={<span className="font-mono text-lg font-bold">{s.items.length ? Math.round((done / s.items.length) * 100) : 0}%</span>} />}
         <div className="min-w-0 flex-1 space-y-2"><p className="club-sub">{s.items.length} problems · {s.clubName ? `shared with ${s.clubName}` : "private"}{s.mine ? "" : ` · by ${s.ownerName}`}</p>
-          <div className="max-w-md"><ProgressBar done={done} total={s.items.length} label="Your progress" /></div>
+          {!faculty && <div className="max-w-md"><ProgressBar done={done} total={s.items.length} label="Your progress" /></div>}
           {s.sourceName && <p className="truncate font-mono text-[11px] text-muted-foreground">from {s.sourceName}</p>}</div>
       </div></header>
     <div className={s.mine ? "grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start" : "max-w-4xl"}>

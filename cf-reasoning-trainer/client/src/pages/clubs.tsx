@@ -75,8 +75,8 @@ export default function ClubsPage() {
   const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
   const owned = clubs.data?.filter(c => c.role === "owner").length ?? 0;
   return <div className="space-y-8">
-    <header className="space-y-4"><h1 className="page-title">Clubs</h1>
-      <p className="club-sub">your school or college club</p><p className="text-muted-foreground">Practice with your school or college club. <Link href="/clubs/sharing" className="text-primary underline-offset-4 hover:underline">Who can see my data</Link></p></header>
+    <header className="space-y-4"><h1 className="page-title">{faculty ? "Manage clubs" : "Clubs"}</h1>
+      <p className="club-sub">{faculty ? "clubs you run or mentor" : "your school or college club"}</p>{!faculty && <p className="text-muted-foreground">Practice with your school or college club. <Link href="/clubs/sharing" className="text-primary underline-offset-4 hover:underline">Who can see my data</Link></p>}</header>
     <section aria-labelledby="mine-heading" className="space-y-3">
       <h2 id="mine-heading" className="text-base font-semibold">My clubs</h2>
       {clubs.isLoading ? <div className="space-y-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>

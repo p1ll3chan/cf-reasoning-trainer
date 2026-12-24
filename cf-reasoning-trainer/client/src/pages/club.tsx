@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, useIsFaculty } from "@/hooks/use-auth";
 import { ClubCalendarTab } from "@/components/club-calendar";
 import { ClubActivity } from "@/components/club-activity";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
@@ -299,7 +299,7 @@ export default function ClubPage() {
   const leave = useMutation({ mutationFn: () => send("POST", `/api/clubs/${clubId}/leave`), onSuccess: async () => { await refreshClubs(client); navigate("/clubs"); } });
   const [tab, setTab] = useState<string>("");
   useEffect(() => { if (club.data && !tab) setTab("home"); }, [club.data, tab]);
-  const { user } = useAuth();
+  const { user } = useAuth(); const faculty = useIsFaculty();
   const notes = useCoachNotifications();
   if (club.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
   if (club.isError || !club.data) return <div className="space-y-3"><p role="alert">{err(club.error) ?? "Club not found"}</p><Link href="/clubs" className="text-primary underline-offset-4 hover:underline">Back to clubs</Link></div>;
@@ -321,7 +321,7 @@ export default function ClubPage() {
       <div className="overflow-x-auto"><TabsList className="h-auto [&>button]:min-h-11">
         <TabsTrigger value="home">Club home</TabsTrigger>
         <TabsTrigger value="calendar">Calendar</TabsTrigger>
-        <TabsTrigger value="blitz">Blitz</TabsTrigger>
+        {!faculty && <TabsTrigger value="blitz">Blitz</TabsTrigger>}
         <TabsTrigger value="contests">Contests</TabsTrigger>
         {!staff && <TabsTrigger value="mine">My assignments</TabsTrigger>}
         {staff && <TabsTrigger value="students">Students</TabsTrigger>}
@@ -334,7 +334,7 @@ export default function ClubPage() {
       {c.lead && tab !== "calendar" && <div className="pt-4"><ClubActivity club={c} /></div>}
       <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
       <TabsContent value="calendar" className="pt-4"><ClubCalendarTab clubId={clubId} openContests={() => setTab("contests")} /></TabsContent>
-      <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>
+      {!faculty && <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>}
       <TabsContent value="contests" className="pt-4"><ContestsTab clubId={clubId} /></TabsContent>
       <TabsContent value="requests" className="pt-4">{staff && <CoachInbox clubId={clubId} />}</TabsContent>
       <TabsContent value="ask" className="pt-4"><div className="max-w-2xl border-[3px] border-foreground bg-card p-4 shadow-hard"><AskCoach clubId={clubId} /></div></TabsContent>

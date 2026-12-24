@@ -5,6 +5,7 @@ import { Link, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSpreadsheet } from "lucide-react";
 import { PageHeading, StateCard } from "@/components/page-state";
+import { useIsFaculty } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ export function ProgressBar({ done, total, label }: { done: number; total: numbe
 }
 
 function UploadCard() {
+  const faculty = useIsFaculty();
   const client = useQueryClient(); const [, navigate] = useLocation();
   const [rows, setRows] = useState<SheetRowInput[] | null>(null);
   const [fileName, setFileName] = useState(""); const [title, setTitle] = useState("");
@@ -47,7 +49,7 @@ function UploadCard() {
   }
   function submit(event: FormEvent) { event.preventDefault(); if (rows && title.trim()) upload.mutate(); }
   return <Card><CardHeader><CardTitle>Upload a sheet</CardTitle>
-    <CardDescription>An .xlsx, .xls, .ods or .csv with one problem per row: a link column (or titles that are links), optional title and notes. Codeforces problems are tracked from your submissions; anything else you tick off yourself. The file is read in your browser.</CardDescription></CardHeader>
+    <CardDescription>An .xlsx, .xls, .ods or .csv with one problem per row: a link column (or titles that are links), optional title and notes. {faculty ? "Codeforces problems are tracked from each student's submissions; they tick off the rest." : "Codeforces problems are tracked from your submissions; anything else you tick off yourself."} The file is read in your browser.</CardDescription></CardHeader>
     <CardContent><form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5"><Label htmlFor="sheet-file">Spreadsheet</Label>
         <Input id="sheet-file" type="file" accept=".xlsx,.xls,.ods,.csv,text/csv" onChange={e => void choose(e)} aria-describedby="sheet-file-help" />
@@ -104,6 +106,7 @@ function ConsistencyCard() {
 }
 
 function SheetCard({ s }: { s: SheetSummary }) {
+  const faculty = useIsFaculty();
   const [styling, setStyling] = useState(false);
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
   if (styling) return <li><StylePicker sheetId={s.id} look={s} onDone={() => setStyling(false)} /></li>;
@@ -111,10 +114,10 @@ function SheetCard({ s }: { s: SheetSummary }) {
     <Link href={`/sheets/${s.id}`} className="flex flex-1 flex-col">
       <Cover look={s} className="h-24" />
       <div className="flex flex-1 items-center gap-3 p-3">
-        <Donut size={64} parts={[{ label: "done", value: s.done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.total - s.done), color: "hsl(var(--card))" }]}
-          label={`${s.title}: ${s.done} of ${s.total} done`} center={<span className="font-mono text-xs font-bold">{pct}%</span>} />
+        {!faculty && <Donut size={64} parts={[{ label: "done", value: s.done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.total - s.done), color: "hsl(var(--card))" }]}
+          label={`${s.title}: ${s.done} of ${s.total} done`} center={<span className="font-mono text-xs font-bold">{pct}%</span>} />}
         <span className="min-w-0 flex-1"><span className="block font-display text-lg font-extrabold uppercase leading-tight">{s.title}</span>
-          <span className="block font-mono text-[11px] text-muted-foreground">{s.done}/{s.total} done</span>
+          <span className="block font-mono text-[11px] text-muted-foreground">{faculty ? `${s.total} problems` : `${s.done}/${s.total} done`}</span>
           <span className="mt-1 flex flex-wrap gap-1">{s.clubName ? <Badge variant="outline">{s.clubName}</Badge> : <Badge variant="outline">Private</Badge>}{!s.mine && <span className="text-xs text-muted-foreground">by {s.ownerName}</span>}</span></span>
       </div></Link>
     {s.mine && <button type="button" onClick={() => setStyling(true)} className="border-t-2 border-foreground px-3 py-1.5 text-left font-mono text-[11px] font-bold uppercase hover:bg-highlight">Change look</button>}
@@ -122,12 +125,13 @@ function SheetCard({ s }: { s: SheetSummary }) {
 }
 
 function Library({ owned }: { owned: string[] }) {
+  const faculty = useIsFaculty();
   const client = useQueryClient(); const [, navigate] = useLocation();
   const templates = useQuery({ queryKey: ["/api/sheets/templates"], staleTime: Infinity, queryFn: ({ signal }) => getJson<SheetTemplateSummary[]>("/api/sheets/templates", signal) });
   const add = useMutation({ mutationFn: (id: string) => send<{ id: number }>("POST", `/api/sheets/templates/${id}`), onSuccess: async r => { await refreshSheets(client); navigate(`/sheets/${r.id}`); } });
   return <section aria-labelledby="library" className="space-y-3">
     <h2 id="library" className="text-2xl">Famous sheets</h2>
-    <p className="text-sm text-muted-foreground">Add a well-known list to your sheets. Links open on the original site; you tick them off as you go.</p>
+    <p className="text-sm text-muted-foreground">Add a well-known list to your sheets. {faculty ? "Then share it with a club from the sheet's page." : "Links open on the original site; you tick them off as you go."}</p>
     {templates.isLoading ? <Skeleton className="h-40" /> : <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{templates.data?.map(t => {
       const has = owned.includes(t.title);
       return <li key={t.id} className="flex flex-col border-[3px] border-foreground bg-card shadow-hard">
@@ -141,16 +145,17 @@ function Library({ owned }: { owned: string[] }) {
 }
 
 export default function SheetsPage() {
+  const faculty = useIsFaculty();
   const sheets = useQuery({ queryKey: ["/api/sheets"], queryFn: ({ signal }) => getJson<SheetSummary[]>("/api/sheets", signal) });
   const mine = sheets.data?.filter(s => s.mine) ?? [], shared = sheets.data?.filter(s => !s.mine) ?? [];
   const gallery = (items: SheetSummary[]) => <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{items.map(s => <SheetCard key={s.id} s={s} />)}</ul>;
   return <div className="space-y-10">
-    <PageHeading eyebrow="problem sheets" title="Sheets" description="Your problem lists as a gallery. Give each one its own colour, wallpaper and sticker." />
+    <PageHeading eyebrow="problem sheets" title="Sheets" description={faculty ? "Problem lists to share with your clubs. Open a club to see each student's progress on them." : "Your problem lists as a gallery. Give each one its own colour, wallpaper and sticker."} />
     <section aria-labelledby="my-sheets" className="space-y-3"><h2 id="my-sheets" className="text-2xl">My sheets</h2>
       {sheets.isLoading ? <Skeleton className="h-40" /> : sheets.isError ? <p role="alert">Couldn't load your sheets.</p>
-        : mine.length ? gallery(mine) : <StateCard icon={<FileSpreadsheet className="h-5 w-5" />} title="No sheets yet" description="Add a famous sheet below, upload a spreadsheet, or build a focus set in Settings." />}</section>
+        : mine.length ? gallery(mine) : <StateCard icon={<FileSpreadsheet className="h-5 w-5" />} title="No sheets yet" description={faculty ? "Add a famous sheet below or upload a spreadsheet, then share it with a club." : "Add a famous sheet below, upload a spreadsheet, or build a focus set in Settings."} />}</section>
     {shared.length > 0 && <section aria-labelledby="club-sheets" className="space-y-3"><h2 id="club-sheets" className="text-2xl">From your clubs</h2>{gallery(shared)}</section>}
     <Library owned={mine.map(s => s.title)} />
-    <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0"><UploadCard /><ConsistencyCard /></div>
+    <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0"><UploadCard />{!faculty && <ConsistencyCard />}</div>
   </div>;
 }
