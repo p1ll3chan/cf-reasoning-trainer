@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { authResultSchema, publicUserSchema, type PublicUser, type RegisterInput, type LoginInput } from "@shared/contracts";
 import { apiRequest, ApiError, resetSessionCache, setCsrfToken } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { rememberAccountType } from "@/lib/workspace";
 
 // BroadcastChannel also delivers to other channel objects in the same tab, so each tab tags its messages
 // and ignores its own. Without this, a sign-in reset this tab's cache a second time mid-load and cancelled
@@ -30,6 +31,9 @@ function useAuthState() {
     window.addEventListener("cf-session-expired", expired);
     return () => window.removeEventListener("cf-session-expired", expired);
   }, [client]);
+  // Sign-out and expired sessions return to the right sign-in page (student or faculty).
+  const type = current.data?.accountType;
+  useEffect(() => { if (type) rememberAccountType(type); }, [type]);
   useEffect(() => {
     if (current.data === null) {
       void client.cancelQueries({ predicate: query => query.queryKey[0] !== "/api/user" }).then(() => {
@@ -45,10 +49,12 @@ function useAuthState() {
   const loginMutation = useMutation({ mutationFn: (input: LoginInput) => authenticate("/api/login", input), onSuccess, onError });
   const registerMutation = useMutation({ mutationFn: (input: RegisterInput) => authenticate("/api/register", input), onSuccess, onError });
   const logoutMutation = useMutation({ mutationFn: async () => { await apiRequest("POST", "/api/logout"); },
-    onSuccess: async () => { setCsrfToken(); await resetSessionCache(client, null); notifyTabs(); }, onError,
+    onSuccess: async () => { registerMutation.reset(); setCsrfToken(); await resetSessionCache(client, null); notifyTabs(); }, onError,
   });
   return { user: current.data ?? null, isLoading: current.isLoading, error: current.error, retry: current.refetch, loginMutation, registerMutation, logoutMutation };
 }
 const AuthContext = createContext<ReturnType<typeof useAuthState> | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) { const value = useAuthState(); return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>; }
 export function useAuth() { const value = useContext(AuthContext); if (!value) throw new Error("useAuth must be used within AuthProvider"); return value; }
+/** True in the faculty workspace: no Codeforces handle, target or practice of its own. */
+export const useIsFaculty = () => useAuth().user?.accountType === "faculty";

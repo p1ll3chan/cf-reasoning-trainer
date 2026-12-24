@@ -15,8 +15,8 @@ export type CfProfile = {
 };
 export type Catalog = { total: number; eligible: number; unrated: number; untagged: number; refreshedAt: string | null; lastError: string | null;
   problems: { key: string; name: string; rating: number; solvedCount: number | null; url: string | null }[] };
-export function useCfProfile(userId: number) {
-  return useQuery({ queryKey: ["/api/codeforces/profile", userId], queryFn: async ({ signal }) =>
+export function useCfProfile(userId: number, enabled = true) {
+  return useQuery({ queryKey: ["/api/codeforces/profile", userId], enabled, queryFn: async ({ signal }) =>
     await (await apiRequest("GET", "/api/codeforces/profile", undefined, signal)).json() as CfProfile | null });
 }
 export function useCatalog(userId: number) {

@@ -19,12 +19,12 @@ export default function Layout({ children }: { children: ReactNode }) {
   // The account label must always be true (D21): once a student is in a club, mentors see their data.
   const sharing = useQuery({ queryKey: ["/api/clubs/sharing"], queryFn: ({ signal }) => getJson<Sharing>("/api/clubs/sharing", signal), enabled: !!user });
   const shared = sharing.data?.sharesData ? sharing.data.sharedWithMentors : 0;
-  const cf = useCfProfile(user!.id);
   const wallpaper = useApplyAppearance();
   const coachNotes = useCoachNotifications(!!user);
   const clubBadge = (coachNotes.data?.coachDigest ?? 0) + (coachNotes.data?.newReplies ?? 0);
-  const rank = rankOf(cf.data?.rating);
   const faculty = user?.accountType === "faculty";
+  const cf = useCfProfile(user!.id, !faculty);
+  const rank = rankOf(cf.data?.rating);
   const items = faculty ? facultyNavigation : navigation;
   const [location] = useLocation();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -66,7 +66,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <span className="font-mono text-xs text-muted-foreground">{rank.name}{cf.data.rating !== null ? ` · ${cf.data.rating}` : ""}</span></p>
           : <p className="club-sub">practice and club training</p>}
       </div>
-      <nav className="flex flex-1 flex-col gap-2" aria-label="Training areas">
+      <nav className="flex flex-1 flex-col gap-2" aria-label={faculty ? "Faculty areas" : "Training areas"}>
         {items.map(item => {
           const Icon = icons[item.icon];
           const active = location === item.href;

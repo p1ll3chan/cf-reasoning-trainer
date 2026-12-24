@@ -5,12 +5,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import App from "../client/src/App";
 import { queryClient } from "../client/src/lib/queryClient";
-import { navigation } from "../client/src/lib/navigation";
+import { facultyNavigation, navigation } from "../client/src/lib/navigation";
+import { afterAuth, isStudentPage, safeNext, signInPath } from "../client/src/lib/workspace";
 
 const testUser = { id: 9271, username: "synthetic_user", name: "Synthetic User" };
-function renderRoute(path: string, signedIn: boolean, coverage?: unknown) {
+function renderRoute(path: string, signedIn: boolean, coverage?: unknown, accountType: "student" | "faculty" = "student") {
   queryClient.clear();
-  queryClient.setQueryData(["/api/user"], signedIn ? testUser : null);
+  queryClient.setQueryData(["/api/user"], signedIn ? { ...testUser, accountType } : null);
   if (signedIn) queryClient.setQueryData(["/api/codeforces/profile", testUser.id], null);
   if (signedIn) queryClient.setQueryData(["/api/training/overview", testUser.id], { serverNow: "2026-10-13T00:00:00Z", goal: null, profile: null, today: null, progress: null });
   if (signedIn && coverage) queryClient.setQueryData(["/api/reasoning/coverage", testUser.id], coverage);
@@ -92,4 +93,44 @@ test("removed product paths render the not-found page with no legacy navigation"
     assert.match(html, /Page not found/);
     assert.doesNotMatch(html, /aria-label="Training areas"/);
   }
+});
+
+test("faculty never see the Codeforces, target or practice pages (D59, D64)", () => {
+  const faculty = (path: string) => renderRoute(path, true, undefined, "faculty");
+  const studentOnly = /Codeforces handle|Target rating|rating goal|Set your target|Your consistency|Who can see my data/i;
+  for (const item of facultyNavigation) {
+    const html = faculty(item.href);
+    assert.match(html, /aria-label="Faculty areas"/, `${item.href} did not render`);
+    assert.doesNotMatch(html, studentOnly, `${item.href} shows student setup`);
+    for (const page of ["/today", "/reasoning", "/progress"]) assert.ok(!html.includes(`href="${page}"`), `${item.href} links to ${page}`);
+  }
+  assert.match(faculty("/settings"), /Account Settings/);
+  for (const page of ["/welcome", "/today", "/reasoning", "/knowledge-coverage", "/progress", "/statement-helper", "/practice/c:4:A", "/clubs/sharing"]) {
+    assert.ok(isStudentPage(page), page);
+    assert.doesNotMatch(faculty(page), /<h1/, `${page} must redirect faculty, not render`);
+  }
+  // Students keep all of it.
+  assert.match(renderRoute("/settings", true), /Codeforces handle/);
+  assert.match(renderRoute("/welcome", true), /Connect your Codeforces handle/);
+  assert.match(renderRoute("/sheets", true), /Sheets/);
+});
+
+test("each account type has its own sign-in page, and lands in its own workspace", () => {
+  assert.match(renderRoute("/auth", false), /Student login/);
+  assert.match(renderRoute("/faculty/auth", false), /Faculty login/);
+  for (const page of ["/auth", "/faculty/auth"]) assert.match(renderRoute(page, false), /aria-label="Account type"/);
+  assert.match(renderRoute("/faculty/auth", true), /a student account/, "a signed-in student is told why, not sent to the student dashboard");
+  assert.match(renderRoute("/auth", true, undefined, "faculty"), /a faculty account/);
+  // Sign-up opens that type's own first step; sign-in ignores a page meant for the other type.
+  assert.equal(afterAuth("faculty", "/settings", true), "/clubs");
+  assert.equal(afterAuth("student", null, true), "/welcome");
+  assert.equal(afterAuth("faculty", "/welcome", false), "/dashboard");
+  assert.equal(afterAuth("faculty", "/practice/c:4:A?x=1", false), "/dashboard");
+  assert.equal(afterAuth("faculty", "/clubs/3", false), "/clubs/3");
+  assert.equal(afterAuth("student", "/today", false), "/today");
+  assert.equal(signInPath("/settings", "faculty"), "/faculty/auth?next=%2Fsettings", "signing out returns faculty to the faculty page");
+  assert.equal(signInPath("/clubs/3", null), "/auth?next=%2Fclubs%2F3");
+  assert.equal(signInPath("/clubs/3/students/9", "student"), "/faculty/auth?next=%2Fclubs%2F3%2Fstudents%2F9");
+  assert.equal(signInPath("/today", "faculty"), "/auth?next=%2Ftoday");
+  assert.deepEqual(["//evil.test", "/\\evil.test", "https://evil.test", "", "/clubs"].map(safeNext), [null, null, null, null, "/clubs"]);
 });

@@ -4,7 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider, useAuth } from "@/hooks/use-auth";
+import { AuthProvider, useAuth, useIsFaculty } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import AuthPage from "@/pages/auth-page";
 import Dashboard from "@/pages/dashboard";
@@ -13,6 +13,7 @@ import ReasoningProfile from "@/pages/reasoning-profile";
 import KnowledgeCoverage from "@/pages/knowledge-coverage";
 import ProgressHistory from "@/pages/progress-history";
 import TrainingSettings from "@/pages/training-settings";
+import FacultySettings from "@/pages/faculty-settings";
 import ClubsPage, { SharingPage } from "@/pages/clubs";
 import ClubPage from "@/pages/club";
 import StudentProfilePage from "@/pages/student-profile";
@@ -26,6 +27,9 @@ import { AboutPage, ContactPage, PrivacyPage, TermsPage } from "@/pages/site-pag
 import NotFound from "@/pages/not-found";
 import Layout from "@/components/layout";
 import { navigation, type TrainingRoute } from "@/lib/navigation";
+import { isStudentPage, lastAccountType, signInPath } from "@/lib/workspace";
+
+function SettingsPage() { return useIsFaculty() ? <FacultySettings /> : <TrainingSettings />; }
 
 const pages: Record<TrainingRoute, ComponentType> = {
   "/dashboard": Dashboard,
@@ -34,7 +38,7 @@ const pages: Record<TrainingRoute, ComponentType> = {
   "/clubs": ClubsPage,
   "/sheets": SheetsPage,
   "/progress": ProgressHistory,
-  "/settings": TrainingSettings,
+  "/settings": SettingsPage,
 };
 
 function ProtectedArea({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
@@ -43,7 +47,9 @@ function ProtectedArea({ children, bare = false }: { children: ReactNode; bare?:
   if (isLoading) return <p className="p-8" role="status">Loading your account…</p>;
   if (error) return <div className="space-y-3 p-8"><p role="alert">Unable to load your account.</p><Button onClick={() => void retry()}>Retry</Button></div>;
   // Signed-out visitors sign in and come back to the page they asked for (U1 D53).
-  if (!user) return <Redirect to={`${location.startsWith("/clubs/") && location.includes("/students/") ? "/faculty/auth" : "/auth"}?next=${encodeURIComponent(location)}`} />;
+  if (!user) return <Redirect to={signInPath(location, lastAccountType())} />;
+  // D64: practice, targets and Codeforces setup are student pages; faculty go to their clubs instead.
+  if (user.accountType === "faculty" && isStudentPage(location)) return <Redirect to="/dashboard" replace />;
   return bare ? <>{children}</> : <Layout key={user.id}>{children}</Layout>;
 }
 export default function App() {

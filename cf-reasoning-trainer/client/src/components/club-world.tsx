@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, send } from "@/lib/clubs";
+import { useIsFaculty } from "@/hooks/use-auth";
 import { rankOf } from "@/lib/player";
 import { TRAINING_RATING_RANGE } from "@shared/ratings";
 
@@ -57,6 +58,7 @@ export function ClubChat({ clubId }: { clubId: number }) {
 }
 
 export function Leaderboard({ clubId }: { clubId: number }) {
+  const faculty = useIsFaculty();
   const client = useQueryClient();
   const key = [`${base(clubId)}/leaderboard`];
   const board = useQuery({ queryKey: key, queryFn: ({ signal }) => getJson<Board>(`${base(clubId)}/leaderboard`, signal) });
@@ -66,11 +68,12 @@ export function Leaderboard({ clubId }: { clubId: number }) {
   return <Box title="Consistency leaderboard" icon={<Trophy className="h-4 w-4" aria-hidden="true" />}>
     {board.isLoading ? <Skeleton className="h-48" /> : board.isError ? <p role="alert">{errText(board.error)}</p> : b && <div className="space-y-3">
       <p className="text-xs text-muted-foreground">Ranked by active days, streak and topic spread over the last 30 days, never by rating.</p>
-      <label className="flex items-center justify-between gap-3 border-2 border-foreground bg-background p-2 text-sm">
+      {/* Faculty watch the board; one who joined earlier can still leave it. */}
+      {(!faculty || b.me.on) && <label className="flex items-center justify-between gap-3 border-2 border-foreground bg-background p-2 text-sm">
         <span>{b.me.on ? "You're on the board and can be challenged to Blitz." : "Join to appear here and take Blitz challenges."}</span>
         <Button size="sm" variant={b.me.on ? "outline" : "default"} disabled={toggle.isPending} onClick={() => toggle.mutate(!b.me.on)}>{b.me.on ? "Leave board" : "Join board"}</Button>
-      </label>
-      {b.rows.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has joined yet. Be the first.</p>
+      </label>}
+      {b.rows.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has joined yet.{faculty ? " Students choose to join." : " Be the first."}</p>
         : <ol className="space-y-1.5">{b.rows.map((r, i) => <li key={r.userId} className={`grid grid-cols-[2rem_1fr_auto] items-center gap-2 border-2 border-foreground px-2 py-1.5 ${r.me ? "bg-primary/30" : i === 0 ? "bg-highlight" : "bg-background"}`}>
           <span className="font-display text-xl font-extrabold">{i === 0 ? <Crown className="h-5 w-5" aria-label="First" /> : i + 1}</span>
           <span className="min-w-0"><span className="block truncate font-semibold">{r.name}{r.me ? " (you)" : ""}</span>
@@ -176,6 +179,7 @@ export function ContestsTab({ clubId }: { clubId: number }) {
 }
 
 function ContestView({ clubId, contestId }: { clubId: number; contestId: number }) {
+  const faculty = useIsFaculty();
   const client = useQueryClient();
   const key = [`${base(clubId)}/contests/${contestId}`];
   const detail = useQuery({ queryKey: key, refetchInterval: 30000, queryFn: ({ signal }) => getJson<ContestDetail>(`${base(clubId)}/contests/${contestId}`, signal) });
@@ -189,13 +193,13 @@ function ContestView({ clubId, contestId }: { clubId: number; contestId: number 
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <p className="font-mono text-3xl font-bold">{now < start ? `starts in ${clock(start - now)}` : now < end ? clock(end - now) : "ended"}</p>
-        {d.started && <Button size="sm" variant="outline" className="ml-auto" disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? "Syncing…" : "Sync my submissions"}</Button>}
+        {d.started && !faculty && <Button size="sm" variant="outline" className="ml-auto" disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? "Syncing…" : "Sync my submissions"}</Button>}
       </div>
       {!d.started ? <p className="text-sm">{d.problems.length} problems, revealed at the start. Solve them on Codeforces; standings come from your accepted submissions.</p>
         : <ul className="grid gap-2 sm:grid-cols-2">{d.problems.map(p => <li key={p.key} className="flex items-center gap-2 border-2 border-foreground bg-background px-2 py-1.5">
           <span className="font-display text-lg font-extrabold">{p.letter}</span>
           <a href={p.url ?? "#"} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate font-semibold text-primary">{p.name}</a>
-          <Link href={`/practice/${encodeURIComponent(p.key)}`} className="text-xs underline">workspace</Link></li>)}</ul>}
+          {!faculty && <Link href={`/practice/${encodeURIComponent(p.key)}`} className="text-xs underline">workspace</Link>}</li>)}</ul>}
       {d.started && <div className="overflow-x-auto"><table className="w-full border-collapse text-sm">
         <thead><tr className="bg-foreground text-background"><th className="p-2 text-left">#</th><th className="p-2 text-left">Member</th><th className="p-2">Solved</th><th className="p-2">Penalty</th>
           {d.problems.map(p => <th key={p.key} className="p-2">{p.letter}</th>)}</tr></thead>
