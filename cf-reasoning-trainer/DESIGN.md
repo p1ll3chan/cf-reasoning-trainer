@@ -161,7 +161,7 @@ Headings differ from body by size and face, not by weight alone.
 
 ## Layout
 
-- **Structure:** a sidebar on desktop, a top bar with a menu on mobile, and content up to 1200px wide.
+- **Structure:** a sidebar on desktop, a top bar with a menu on mobile, and content up to 1200px wide. Pages with the problem and editor side by side (Today and Practice) use the full window, up to 1920px.
 - **Grid:** disciplined. Poster energy lives only in the page-title sticker and section heads.
 - **Spacing:** a 4px base unit. Sections are 48px apart, cards have 16–24px padding, and fields have 14px gaps.
 - **Tables** are preferred to card grids for lists of people and problems.
@@ -199,6 +199,7 @@ Headings differ from body by size and face, not by weight alone.
 - **Inputs:** paper with a 2px ink border, square, 44px tall; a pink focus outline; error text in red below the field.
 - **Cards:** paper, a 3px border and a 4px shadow. Never nest a card inside a card; use a dashed box or a table inside.
 - **Badges:** mono, 11px, uppercase, a 2px border, square. Role badges use the role colours; others are paper.
+- **League shields:** a flat shield with a 3px ink edge and an ink emblem, one colour per league (`shared/leagues.ts`: bronze #D99A6C, silver #D4D4D8, gold #FDE047, platinum #5EEAD4, diamond #7DD3FC, crown #C4B5FD, champion #FB923C). These colours are only for leagues, and the league is always named in text beside the shield.
 - **Alerts:** a 3px border. Green for success, amber for warning, red for error, paper for info. Always ink text, always a sentence that says what happened and what to do.
 - **Page title:** a black sticker tilted −1.5° with the pink 6px shadow, followed by a mono `//` subtitle with the page's key numbers.
 - **Navigation:** uppercase links with a 2px border. The active link is pink with a shadow. Inside a club the sidebar lists that club's sections instead of the general pages, with "All clubs" first to go back. Pages don't repeat navigation as a row of tabs.

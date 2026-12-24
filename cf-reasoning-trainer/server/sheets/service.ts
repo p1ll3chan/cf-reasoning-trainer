@@ -177,5 +177,16 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     return { timeZone, timeZoneFromGoal: !!goal, today, lastSyncedAt: profile?.lastSyncedAt ?? null, ...consistencyStats(rows, today) };
   }
 
-  return { list, create, detail, setCheck, rename, setStyle, remove, share, clubSheets, clubProgress, consistency };
+  /** Sheets completed in the last `days`, newest first. The finish is the day the last item was first solved or ticked. */
+  async function finished(userId: number, days: number) {
+    const { rows } = await pool.query<{ sheetId: number; title: string; at: string }>(`select x.id as "sheetId",x.title,x.at_ as at from (
+        select s.id,s.title,(select case when count(*)>0 and bool_and(d.at_ is not null) then max(d.at_) end from sheet_items i cross join lateral (select least(
+            (select c.checked_at from sheet_item_checks c where c.item_id=i.id and c.user_id=$1),
+            (select min(sub.created_at) from user_cf_submissions sub join user_cf_profiles p on p.id=sub.profile_id where p.user_id=$1 and p.active and sub.verdict='OK' and i.contest_id is not null and sub.problem_key=${KEY("i")})) as at_) d
+          where i.sheet_id=s.id) as at_ from sheets s where ${VISIBLE("$1")}) x
+      where x.at_>$3::timestamptz-make_interval(days => $2) order by x.at_ desc limit 5`, [userId, days, now()]);
+    return rows;
+  }
+
+  return { list, finished, create, detail, setCheck, rename, setStyle, remove, share, clubSheets, clubProgress, consistency };
 }

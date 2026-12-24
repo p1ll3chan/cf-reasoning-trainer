@@ -43,3 +43,9 @@ export function postsFor(posts: BlogPost[], source: string | null): BlogPost[] {
   const seen = new Map<string, number>();
   return posts.filter(p => { const n = seen.get(p.source) ?? 0; seen.set(p.source, n + 1); return n < BLOG_LIMITS.mixed; });
 }
+
+/** The post Home suggests: the newest from an algorithms blog in the last 60 days, otherwise the newest of all. Expects newest first. */
+export function postToRead(posts: BlogPost[], now = Date.now()): BlogPost | undefined {
+  const algorithms = (p: BlogPost) => p.source === "petr" || blogById.get(p.source)?.group === BLOG_GROUPS[1];
+  return posts.find(p => algorithms(p) && now - Date.parse(p.publishedAt) < 60 * 86_400_000) ?? posts[0];
+}

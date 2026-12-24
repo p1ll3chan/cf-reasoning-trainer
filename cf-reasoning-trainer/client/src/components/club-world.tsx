@@ -10,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, send } from "@/lib/clubs";
 import { useIsFaculty } from "@/hooks/use-auth";
 import { rankOf } from "@/lib/player";
+import { BadgeMark, LeagueRules, Shield } from "@/components/league";
+import { LEAGUES, rankFor, topBadges } from "@shared/leagues";
 import { TRAINING_RATING_RANGE } from "@shared/ratings";
 
 type Message = { id: number; body: string; createdAt: string; userId: number | null; name: string; role: string | null; mine: boolean };
@@ -57,6 +59,18 @@ export function ClubChat({ clubId }: { clubId: number }) {
   </Box>;
 }
 
+function BoardRow({ row: r, place }: { row: Board["rows"][number]; place: number }) {
+  const rank = rankFor(r.score), badges = topBadges(r);
+  return <li className={`flex items-start gap-2 border-2 border-foreground p-2 ${r.me ? "bg-primary/30" : "bg-background"}`}>
+    <span className="w-6 shrink-0 pt-2 text-center font-display text-xl font-extrabold leading-none">{place === 1 ? <Crown className="mx-auto h-5 w-5" aria-label="First" /> : place}</span>
+    <Shield league={rank?.league ?? LEAGUES[0]} division={rank?.division} locked={!rank} />
+    <span className="min-w-0 flex-1 space-y-1"><span className="block truncate font-semibold leading-tight">{r.name}{r.me ? " (you)" : ""}</span>
+      <span className="block font-mono text-xs"><strong className="uppercase">{rank?.label ?? "No league yet"}</strong> · {r.score} pts</span>
+      <span className="block font-mono text-[11px] text-muted-foreground">{r.activeDays30}/30 days · {r.tags30} {r.tags30 === 1 ? "topic" : "topics"}</span>
+      {badges.length > 0 && <span className="flex flex-wrap gap-1 pt-0.5">{badges.map(x => <BadgeMark key={x.id} badge={x} />)}</span>}</span>
+    <span className="flex shrink-0 items-center gap-1 pt-1 font-mono text-sm font-bold"><Flame className="h-4 w-4 text-[#F97316]" aria-hidden="true" />{r.streak}<span className="sr-only"> day streak</span></span></li>;
+}
+
 export function Leaderboard({ clubId }: { clubId: number }) {
   const faculty = useIsFaculty();
   const client = useQueryClient();
@@ -67,18 +81,14 @@ export function Leaderboard({ clubId }: { clubId: number }) {
   const b = board.data;
   return <Box title="Consistency leaderboard" icon={<Trophy className="h-4 w-4" aria-hidden="true" />}>
     {board.isLoading ? <Skeleton className="h-48" /> : board.isError ? <p role="alert">{errText(board.error)}</p> : b && <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Ranked by active days, streak and topic spread over the last 30 days, never by rating.</p>
+      <div><p className="text-xs text-muted-foreground">Ranked by active days, streak and topic spread over the last 30 days, never by rating.</p><LeagueRules /></div>
       {/* Faculty watch the board; one who joined earlier can still leave it. */}
       {(!faculty || b.me.on) && <label className="flex items-center justify-between gap-3 border-2 border-foreground bg-background p-2 text-sm">
-        <span>{b.me.on ? "You're on the board and can be challenged to Blitz." : "Join to appear here and take Blitz challenges."}</span>
+        <span>{b.me.on ? "You're on the board and can be challenged to Blitz." : "Join to show your league, badges and streak here and take Blitz challenges."}</span>
         <Button size="sm" variant={b.me.on ? "outline" : "default"} disabled={toggle.isPending} onClick={() => toggle.mutate(!b.me.on)}>{b.me.on ? "Leave board" : "Join board"}</Button>
       </label>}
       {b.rows.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has joined yet.{faculty ? " Students choose to join." : " Be the first."}</p>
-        : <ol className="space-y-1.5">{b.rows.map((r, i) => <li key={r.userId} className={`grid grid-cols-[2rem_1fr_auto] items-center gap-2 border-2 border-foreground px-2 py-1.5 ${r.me ? "bg-primary/30" : i === 0 ? "bg-highlight" : "bg-background"}`}>
-          <span className="font-display text-xl font-extrabold">{i === 0 ? <Crown className="h-5 w-5" aria-label="First" /> : i + 1}</span>
-          <span className="min-w-0"><span className="block truncate font-semibold">{r.name}{r.me ? " (you)" : ""}</span>
-            <span className="block truncate font-mono text-[10px] text-muted-foreground">{r.activeDays30}/30 days · {r.tags30} topics{r.topTags.length ? ` · ${r.topTags.slice(0, 3).join(", ")}` : ""}</span></span>
-          <span className="flex items-center gap-1 font-mono text-sm font-bold"><Flame className="h-4 w-4 text-[#F97316]" aria-hidden="true" />{r.streak}</span></li>)}</ol>}
+        : <ol className="space-y-2">{b.rows.map((r, i) => <BoardRow key={r.userId} row={r} place={i + 1} />)}</ol>}
       {b.hidden > 0 && <p className="font-mono text-[11px] text-muted-foreground">{b.hidden} member{b.hidden === 1 ? "" : "s"} not on the board.</p>}
     </div>}
   </Box>;

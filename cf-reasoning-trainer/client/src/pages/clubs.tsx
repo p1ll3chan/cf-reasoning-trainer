@@ -10,6 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getJson, refreshClubs, roleLabel, send, type MyClub, type Sharing } from "@/lib/clubs";
+import { ArrowRight } from "lucide-react";
+import { Cover } from "@/components/sheet-look";
+import { clubPath, type ClubSectionId } from "@/lib/navigation";
 import { CLUB_LIMITS } from "@shared/clubs";
 
 type Preview = { role?: "student" | "mentor"; clubId: number; clubName: string; mentorCount: number; alreadyMember: boolean };
@@ -22,7 +25,7 @@ function JoinForm({ faculty }: { faculty: boolean }) {
     onSuccess: async ({ clubId }) => { await refreshClubs(client); navigate(`/clubs/${clubId}`); } });
   const error = (check.error ?? join.error) as Error | null;
   function submit(event: FormEvent) { event.preventDefault(); if (code.trim()) check.mutate(); }
-  return <section aria-labelledby="join-heading" className="space-y-3">
+  return <section aria-labelledby="join-heading" className="space-y-3 border-[3px] border-foreground bg-card p-4 shadow-hard sm:p-5">
     <h2 id="join-heading" className="text-base font-semibold">Join with a code</h2>
     <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
       <div className="flex-1 space-y-1"><Label htmlFor="invite-code">{faculty ? "Mentor code from the club owner" : "Invite code from your club"}</Label>
@@ -57,7 +60,7 @@ function CreateForm({ ownedCount }: { ownedCount: number }) {
   const create = useMutation({ mutationFn: () => send<{ id: number }>("POST", "/api/clubs", { name }),
     onSuccess: async ({ id }) => { await refreshClubs(client); navigate(`/clubs/${id}`); } });
   const atLimit = ownedCount >= CLUB_LIMITS.ownedClubs;
-  return <section aria-labelledby="create-heading" className="space-y-3">
+  return <section aria-labelledby="create-heading" className="space-y-3 border-[3px] border-foreground bg-card p-4 shadow-hard sm:p-5">
     <h2 id="create-heading" className="text-base font-semibold">Start a club</h2>
     <form onSubmit={e => { e.preventDefault(); if (name.trim()) create.mutate(); }} className="flex flex-col gap-2 sm:flex-row sm:items-end">
       <div className="flex-1 space-y-1"><Label htmlFor="club-name">Club name</Label>
@@ -67,6 +70,26 @@ function CreateForm({ ownedCount }: { ownedCount: number }) {
     {atLimit && <p className="text-sm text-muted-foreground">You own {CLUB_LIMITS.ownedClubs} clubs, the most allowed.</p>}
     {create.isError && <p role="alert" className="text-sm text-destructive">{(create.error as Error).message}</p>}
   </section>;
+}
+
+// Each club keeps one cover, picked from its id, so it is easy to spot in the list.
+const COVERS = [["pink", "lambda"], ["sky", "grid"], ["amber", "dots"], ["violet", "waves"], ["green", "stripes"]];
+const initials = (name: string) => { const words = name.trim().split(/\s+/); return (words.length > 1 ? words.slice(0, 2).map(w => [...w][0]) : [...words[0]].slice(0, 2)).join(""); };
+/** `wide`: the only club, so the cover sits beside the text and the card fills the row. */
+function ClubCard({ club, wide }: { club: MyClub; wide: boolean }) {
+  const [color, wallpaper] = COVERS[club.id % COVERS.length], staff = club.role !== "student";
+  const shortcuts: Array<[ClubSectionId, string]> = staff ? [["students", "Students"], ["assignments", "Assignments"], ["requests", "Requests"]] : [["mine", "Assignments"], ["contests", "Contests"], ["calendar", "Calendar"]];
+  return <li className={`relative flex min-w-0 flex-col border-[3px] border-foreground bg-card shadow-hard-lg ${wide ? "md:flex-row" : ""}`}>
+    <Cover look={{ color, wallpaper, sticker: "" }} className={`flex h-32 shrink-0 items-center justify-center ${wide ? "md:h-auto md:min-h-52 md:w-72 md:border-b-0 md:border-r-[3px]" : ""}`}>
+      <span aria-hidden="true" className="flex h-20 min-w-20 items-center justify-center border-[3px] border-foreground bg-card px-2 font-display text-4xl font-extrabold uppercase shadow-hard">{initials(club.name)}</span></Cover>
+    <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 sm:p-5">
+      {/* The link covers the whole card; the shortcuts sit above it. */}
+      <h3 className="break-words font-display text-2xl font-extrabold uppercase leading-tight"><Link href={clubPath(club.id)} className="after:absolute after:inset-0 hover:underline hover:decoration-primary hover:decoration-4 hover:underline-offset-4 focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-[3px] focus-visible:after:outline-offset-4 focus-visible:after:outline-ring">{club.name}</Link></h3>
+      <p className="flex flex-wrap items-center gap-2 font-mono text-xs"><Badge variant={club.role}>{roleLabel[club.role]}</Badge>{club.lead && <Badge variant="outline">Club lead</Badge>}<span>{club.memberCount} {club.memberCount === 1 ? "member" : "members"}</span></p>
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">{shortcuts.map(([id, label]) => <Link key={id} href={clubPath(club.id, id)} aria-label={`${label}, ${club.name}`}
+        className="relative inline-flex min-h-11 items-center border-2 border-foreground bg-background px-3 text-xs font-bold uppercase hover:bg-accent focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring">{label}</Link>)}
+        <ArrowRight className="ml-auto h-6 w-6" aria-hidden="true" /></div>
+    </div></li>;
 }
 
 export default function ClubsPage() {
@@ -79,14 +102,10 @@ export default function ClubsPage() {
       <p className="club-sub">{faculty ? "clubs you run or mentor" : "your school or college club"}</p>{!faculty && <p className="text-muted-foreground">Practice with your school or college club. <Link href="/clubs/sharing" className="text-primary underline-offset-4 hover:underline">Who can see my data</Link></p>}</header>
     <section aria-labelledby="mine-heading" className="space-y-3">
       <h2 id="mine-heading" className="text-base font-semibold">My clubs</h2>
-      {clubs.isLoading ? <div className="space-y-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
+      {clubs.isLoading ? <Skeleton className="h-52" />
         : clubs.isError ? <p role="alert">Couldn't load your clubs. <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => void clubs.refetch()}>Try again</button></p>
         : !clubs.data?.length ? <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{faculty ? "No clubs yet. Start one below, or join with a mentor code from a club owner." : "You're not in a club yet. Join with the code from your club."}</p>
-        : <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{clubs.data.map(club => <li key={club.id}>
-            <Link href={`/clubs/${club.id}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <span className="font-medium">{club.name}</span>
-              <span className="flex items-center gap-3 text-sm text-muted-foreground"><Badge variant={club.role}>{roleLabel[club.role]}</Badge>{club.memberCount} members</span>
-            </Link></li>)}</ul>}
+        : <ul className={`grid gap-6 ${clubs.data.length > 1 ? "sm:grid-cols-2 xl:grid-cols-3" : ""}`}>{clubs.data.map(club => <ClubCard key={club.id} club={club} wide={clubs.data.length === 1} />)}</ul>}
     </section>
     <JoinForm faculty={faculty} />
     {/* C7 D59: clubs are created from faculty accounts. */}

@@ -6,10 +6,11 @@ import { missingProblemMessage, type FetchLatestProblems } from "../codeforces/c
 import { HttpError } from "../http";
 import type { Membership } from "./access";
 import { allows } from "./access";
-import { consistencyScore, standings } from "../../shared/practice";
+import { standings } from "../../shared/practice";
+import { statsScore } from "../../shared/leagues";
+import { practiceStats, type Consistency } from "../practice/practice-stats";
 import { parseCodeforcesProblem } from "../../shared/sheets";
 
-type Consistency = (userId: number) => Promise<{ streak: number; heatmap: Array<{ day: string; count: number }> }>;
 type SyncUser = (userId: number) => Promise<void>;
 
 export function createClubWorld(pool: Pool, deps: { consistency: Consistency; syncUser: SyncUser; fetchLatestProblems: FetchLatestProblems; now?: () => Date }) {
@@ -34,20 +35,9 @@ export function createClubWorld(pool: Pool, deps: { consistency: Consistency; sy
       `select cm.user_id as "userId",u.name,cm.role,cm.on_leaderboard as on,p.handle from club_memberships cm join users u on u.id=cm.user_id
        left join user_cf_profiles p on p.user_id=cm.user_id and p.active where cm.club_id=$1`, [m.clubId]);
     const shown = members.filter(x => x.on);
-    const { rows: stats } = await pool.query<{ userId: number; solved30: number; tags30: number; tags: string[] | null }>(
-      `with firsts as (select p.user_id,s.problem_key,min(s.created_at) as at_ from user_cf_submissions s join user_cf_profiles p on p.id=s.profile_id and p.active
-         where s.verdict='OK' and p.user_id = any($1::int[]) group by 1,2)
-       select f.user_id as "userId",count(distinct f.problem_key)::int as solved30,count(distinct t)::int as tags30,array_agg(distinct t) filter (where t is not null) as tags
-       from firsts f left join cf_problems cp on cp.key=f.problem_key left join lateral unnest(cp.tags) t on t<>'*special'
-       where f.at_ >= now()-interval '30 days' group by 1`, [shown.map(x => x.userId)]);
-    const rows = await Promise.all(shown.map(async x => {
-      const c = await deps.consistency(x.userId);
-      const activeDays30 = c.heatmap.slice(-30).filter(d => d.count > 0).length;
-      const s = stats.find(r => r.userId === x.userId);
-      return { userId: x.userId, name: x.name, handle: x.handle, role: x.role, me: x.userId === m.userId, streak: c.streak, activeDays30,
-        solved30: s?.solved30 ?? 0, tags30: s?.tags30 ?? 0, topTags: (s?.tags ?? []).slice(0, 5),
-        score: consistencyScore(activeDays30, c.streak, s?.tags30 ?? 0) };
-    }));
+    const stats = await practiceStats(pool, deps.consistency, shown.map(x => x.userId));
+    const rows = shown.map(x => { const s = stats.get(x.userId)!;
+      return { userId: x.userId, name: x.name, handle: x.handle, role: x.role, me: x.userId === m.userId, ...s, score: statsScore(s) }; });
     rows.sort((a, b) => b.score - a.score || b.streak - a.streak || a.name.localeCompare(b.name));
     return { me: { on: members.find(x => x.userId === m.userId)?.on ?? false }, hidden: members.length - shown.length, rows };
   }
