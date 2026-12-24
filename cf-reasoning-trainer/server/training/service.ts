@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, lt, sql } from "drizzle-orm";
 import type { Pool } from "pg";
 import type { GoalInput, GoalOdds, TrainingEvent } from "../../shared/training";
+import { TRACK_FROM, tenths, trackStatus, type GoalTrack } from "../../shared/progress";
 import { createHash } from "node:crypto";
 import { daysBetween, bandPerformance, capacityForDay, localDay, recommendDay, type Candidate, type PastAssignment } from "./planner";
 import { EVIDENCE_FOR_REASON, fitStudent, ratingAt, stretchRanker, tagOffset, toAttempts, type Priors, type SkillAttempt } from "./skill-model";
@@ -20,6 +21,7 @@ function goalDto(row: typeof trainingGoals.$inferSelect): GoalInput {
     intensity: row.intensity as GoalInput["intensity"], focus: row.focus as GoalInput["focus"],
     progression: row.progression as GoalInput["progression"], timeZone: row.timeZone };
 }
+const shiftDay = (day: string, by: number) => new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
 function past(row: Assignment): PastAssignment { return row; }
 export type Recommender = "rules" | "skill" | "split";
 /** Tags too broad to be a useful "focus on" suggestion (U1 outside voice F11). */
@@ -105,11 +107,18 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
   }
   /** T1: the share of similar Codeforces users who reached `target` by `deadline`. The caller's own only, never on a club route. */
   async function goalOdds(userId: number, target: number, deadline: string): Promise<GoalOdds> {
+    return oddsAt(await ratingPoints(userId), Math.floor(now().getTime() / 1000), target, deadline);
+  }
+  async function ratingPoints(userId: number) {
     const profile = await profileFor(userId);
-    const points = profile ? (await db.select({ at: cfRatingChanges.updatedAt, rating: cfRatingChanges.newRating }).from(cfRatingChanges)
+    return profile ? (await db.select({ at: cfRatingChanges.updatedAt, rating: cfRatingChanges.newRating }).from(cfRatingChanges)
       .where(eq(cfRatingChanges.profileId, profile.id)).orderBy(asc(cfRatingChanges.updatedAt))).map(p => ({ at: Math.floor(p.at.getTime() / 1000), rating: p.rating })) : [];
+  }
+  /** The estimate as it stood at `seconds`, from the contests up to then. */
+  function oddsAt(all: { at: number; rating: number }[], seconds: number, target: number, deadline: string): GoalOdds {
+    const points = all.filter(p => p.at <= seconds);
     if (!points.length) return { status: "unrated" };
-    const seconds = Math.floor(now().getTime() / 1000), days = Math.round(Date.parse(`${deadline}T00:00:00Z`) / 86_400_000 - seconds / 86_400);
+    const days = Math.round(Date.parse(`${deadline}T00:00:00Z`) / 86_400_000 - seconds / 86_400);
     if (points[points.length - 1].rating >= target) return { status: "reached" };
     if (days < 1) return { status: "past" };
     const state = targetState(points, seconds);
@@ -117,14 +126,50 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
     if (target - state.rating > MAX_GAP) return { status: "too_far" };
     return { status: "ok", rating: state.rating, target, chance: Math.round(reachChance(loadTargetModel(), state, target, Math.min(days, SHOWN_DAYS)) * 1000) / 1000, days: Math.min(days, SHOWN_DAYS), capped: days > SHOWN_DAYS };
   }
+  /** Progress: whether the caller is on track for their own target, since when, and what they have done about it. Never on a club route. */
+  async function goalTrack(userId: number): Promise<GoalTrack | null> {
+    const goal = await goalFor(userId);
+    if (!goal) return null;
+    const DAY = 86_400, seconds = Math.floor(now().getTime() / 1000), setAt = Math.floor(goal.targetSetAt.getTime() / 1000);
+    const { targetRating: target, deadline } = goal, points = await ratingPoints(userId);
+    const odds = oddsAt(points, seconds, target, deadline), status = trackStatus(odds);
+    const first = seconds - setAt >= 7 * DAY ? oddsAt(points, setAt, target, deadline) : null;
+    const good = (o: GoalOdds) => o.status === "ok" && tenths(o.chance) >= TRACK_FROM.onTrack ? o : null;
+    let closer: GoalTrack["closer"] = null, later: GoalTrack["later"] = null;
+    if (status === "unlikely" || status === "too_far") {
+      const rating = points[points.length - 1].rating;
+      for (let t = Math.ceil(target / 50) * 50 - 50; t > rating && t >= TRAINING_RATING_RANGE[0] && !closer; t -= 50) { const o = good(oddsAt(points, seconds, t, deadline)); if (o) closer = { target: t, chance: o.chance }; }
+      // Only dates inside the period the estimate was tested on.
+      for (let d = 30; d <= SHOWN_DAYS && !later; d += 30) { const day = new Date((seconds + d * DAY) * 1000).toISOString().slice(0, 10);
+        if (day <= deadline) continue; const o = good(oddsAt(points, seconds, target, day)); if (o) later = { deadline: day, chance: o.chance }; }
+    }
+    // Practice days against the plan, in the student's own time zone. Today only counts once it has practice.
+    const today = localDay(now(), goal.timeZone), monthAgo = shiftDay(today, -29), setDay = localDay(goal.targetSetAt, goal.timeZone);
+    const since = setDay > monthAgo ? setDay : monthAgo;
+    const practised = new Set((await pool.query<{ day: string }>(`select distinct (at_ at time zone $2)::date::text as day from (
+        select min(s.created_at) as at_ from user_cf_submissions s join user_cf_profiles p on p.id=s.profile_id and p.active where p.user_id=$1 and s.verdict='OK' group by s.problem_key
+        union all select checked_at from sheet_item_checks where user_id=$1
+        union all select finished_at from training_assignments where user_id=$1 and finished_at is not null and thinking_ms+implementation_ms>0) t
+      where at_ > now() - interval '32 days'`, [userId, goal.timeZone])).rows.map(r => r.day));
+    const overrides = new Map((await db.select().from(trainingDayOverrides).where(eq(trainingDayOverrides.userId, userId))).map(o => [o.day, o]));
+    const plan = goalDto(goal), days = { planned: 0, kept: 0, extra: 0, since };
+    for (let day = since; day <= today; day = shiftDay(day, 1)) {
+      const did = practised.has(day);
+      if (capacityForDay(plan, day, overrides.get(day)) >= 15) { if (did || day < today) days.planned++; if (did) days.kept++; }
+      else if (did) days.extra++;
+    }
+    return { target, deadline, odds, start: first?.status === "ok" ? { chance: first.chance, rating: first.rating, at: goal.targetSetAt.toISOString() } : null,
+      days, contests30: points.filter(p => p.at > seconds - 30 * DAY).length, closer, later };
+  }
   async function setGoal(userId: number, input: GoalInput) {
     const today = localDay(now(), input.timeZone);
     if (input.deadline < today) throw new HttpError(400, "Deadline must be today or later in your time zone");
     if (daysBetween(today, input.deadline) > 1095) throw new HttpError(400, "Choose a deadline within three years");
-    await db.insert(trainingGoals).values({ userId, ...input, trainingDays: [...input.trainingDays].sort((a, b) => a - b), updatedAt: now() })
+    await db.insert(trainingGoals).values({ userId, ...input, trainingDays: [...input.trainingDays].sort((a, b) => a - b), updatedAt: now(), targetSetAt: now() })
       .onConflictDoUpdate({ target: trainingGoals.userId, set: { targetRating: input.targetRating, deadline: input.deadline,
         dailyMinutes: input.dailyMinutes, trainingDays: [...input.trainingDays].sort((a, b) => a - b),
-        intensity: input.intensity, focus: input.focus, progression: input.progression, timeZone: input.timeZone, updatedAt: now() } });
+        intensity: input.intensity, focus: input.focus, progression: input.progression, timeZone: input.timeZone, updatedAt: now(),
+        targetSetAt: sql`case when ${trainingGoals.targetRating}=${input.targetRating} and ${trainingGoals.deadline}=${input.deadline}::date then ${trainingGoals.targetSetAt} else ${now().toISOString()}::timestamptz end` } });
     const [existingDay] = await db.select({ day: trainingDays.day }).from(trainingDays)
       .where(and(eq(trainingDays.userId, userId), eq(trainingDays.day, today)));
     if (existingDay && await profileFor(userId)) await planToday(userId);
@@ -317,5 +362,5 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
       .from(trainingAssignments).innerJoin(cfProblems, eq(trainingAssignments.problemKey, cfProblems.key))
       .where(filter).orderBy(desc(trainingAssignments.id)).limit(limit);
   }
-  return { overview, setGoal, setDayOverride, planToday, event, history, goalOdds, skillProfile, pool };
+  return { overview, goalTrack, setGoal, setDayOverride, planToday, event, history, goalOdds, skillProfile, pool };
 }

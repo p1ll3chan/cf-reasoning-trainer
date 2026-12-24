@@ -26,7 +26,7 @@ function GoalEditor({ initial, userId, skillMode }: { initial: GoalInput | null;
   const [invalid, setInvalid] = useState("");
   const save = useMutation({ mutationFn: async (goal: GoalInput) => {
     await apiRequest("PUT", "/api/training/goal", goal);
-  }, onSuccess: async () => { setInvalid(""); await cache.invalidateQueries({ queryKey: ["/api/training/overview", userId] }); } });
+  }, onSuccess: async () => { setInvalid(""); await cache.invalidateQueries({ predicate: q => typeof q.queryKey[0] === "string" && /^\/api\/(training|practice)/.test(q.queryKey[0]) }); } });
   function update<K extends keyof GoalInput>(field: K, value: GoalInput[K]) { setForm(current => ({ ...current, [field]: value })); }
   function submit(event: FormEvent) {
     event.preventDefault();

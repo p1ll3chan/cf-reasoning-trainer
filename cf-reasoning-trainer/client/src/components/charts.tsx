@@ -30,15 +30,15 @@ export function Legend({ parts }: { parts: Array<{ label: string; value: number 
 }
 
 type Point = { x: number; y: number };
-/** Rating line with an optional target line. */
-export function LineChart({ points, label, target, height = 220, yLabel }: {
-  points: Array<{ x: number; y: number; title?: string }>; label: string; target?: number | null; height?: number; yLabel?: (y: number) => string;
+/** Rating line with an optional target line, and the target's deadline as a day number like the points. */
+export function LineChart({ points, label, target, deadline, height = 220, yLabel }: {
+  points: Array<{ x: number; y: number; title?: string }>; label: string; target?: number | null; deadline?: number | null; height?: number; yLabel?: (y: number) => string;
 }) {
   const W = 640, H = height, P = { l: 44, r: 14, t: 14, b: 26 };
   if (!points.length) return <p className="text-sm text-muted-foreground">No data yet.</p>;
   const xs = points.map(p => p.x);
   const ys = [...points.map(p => p.y), ...(target ? [target] : [])];
-  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1, ...(deadline ? [deadline] : []));
   const y0 = Math.floor((Math.min(...ys) - 50) / 100) * 100, y1 = Math.ceil((Math.max(...ys) + 50) / 100) * 100;
   const sx = (x: number) => P.l + ((x - x0) / (x1 - x0)) * (W - P.l - P.r);
   const sy = (y: number) => P.t + (1 - (y - y0) / Math.max(1, y1 - y0)) * (H - P.t - P.b);
@@ -48,7 +48,9 @@ export function LineChart({ points, label, target, height = 220, yLabel }: {
     {ticks.map(t => <g key={t}><line x1={P.l} x2={W - P.r} y1={sy(t)} y2={sy(t)} stroke="hsl(var(--foreground))" strokeOpacity="0.12" />
       <text x={P.l - 6} y={sy(t) + 4} textAnchor="end" className="fill-muted-foreground font-mono text-[10px]">{yLabel ? yLabel(t) : t}</text></g>)}
     {target && <g><line x1={P.l} x2={W - P.r} y1={sy(target)} y2={sy(target)} stroke="#B91C1C" strokeWidth="2" strokeDasharray="6 5" />
-      <text x={W - P.r} y={sy(target) - 5} textAnchor="end" className="fill-[#B91C1C] font-mono text-[11px] font-bold">TARGET {target}</text></g>}
+      <text x={P.l + 4} y={sy(target) - 5} className="fill-[#B91C1C] font-mono text-[11px] font-bold">TARGET {target}</text></g>}
+    {deadline && deadline >= x0 && <g><line x1={sx(deadline)} x2={sx(deadline)} y1={P.t} y2={H - P.b} stroke="#B91C1C" strokeWidth="2" strokeDasharray="2 4" />
+      <text x={sx(deadline)} y={H - 8} textAnchor="end" className="fill-[#B91C1C] font-mono text-[11px] font-bold">DEADLINE</text></g>}
     <path d={path(points)} fill="none" stroke="hsl(var(--foreground))" strokeWidth="3" strokeLinejoin="round" />
     {points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={i === points.length - 1 ? 5 : 2.5} fill={i === points.length - 1 ? "hsl(var(--primary))" : "hsl(var(--foreground))"}
       stroke="hsl(var(--foreground))" strokeWidth="1.5">{p.title && <title>{p.title}</title>}</circle>)}
