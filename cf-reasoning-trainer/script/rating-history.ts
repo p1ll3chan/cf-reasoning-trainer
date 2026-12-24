@@ -11,12 +11,12 @@ import { gzipSync } from "node:zlib";
 
 const API = "https://codeforces.com/api/";
 const GAP_MS = 2200;
-const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+export const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 type Change = { handle: string; ratingUpdateTimeSeconds: number; oldRating: number; newRating: number };
 
 let next = 0;
 /** One call per 2.2 s with retries; "unavailable" when Codeforces says the contest has no rating changes. */
-async function call<T>(query: string): Promise<T | "unavailable"> {
+export async function call<T>(query: string): Promise<T | "unavailable"> {
   for (let attempt = 0; ; attempt++) {
     await pause(Math.max(0, next - Date.now()));
     next = Date.now() + GAP_MS;

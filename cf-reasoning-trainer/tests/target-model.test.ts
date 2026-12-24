@@ -26,7 +26,7 @@ test("loading: one history per hashed handle in time order, veterans marked", as
     await writeFile(path.join(dir, "3.csv.gz"), gzipSync(""));
     const { users, rows, contests } = await loadHistories(dir);
     assert.deepEqual([users.length, rows, contests], [2, 3, 2]);
-    assert.deepEqual(users[0], { points: [{ at: T0, rating: 500 }, { at: T0 + DAY, rating: 600 }], contestsBefore: 0, holdout: true });
+    assert.deepEqual(users[0], { id: "00aa", points: [{ at: T0, rating: 500 }, { at: T0 + DAY, rating: 600 }], contestsBefore: 0, holdout: true });
     assert.equal(users[1].contestsBefore, 6);
   } finally { await rm(dir, { recursive: true }); }
 });
@@ -38,7 +38,7 @@ function simulate(count: number, seed: number): History[] {
     let rating = 900 + Math.floor(rng() * 800), at = T0 - 200 * DAY * rng();
     const drift = rng() * 12 - 4, every = 7 + rng() * 40, points = [];
     while (at < T0 + 900 * DAY) { points.push({ at: Math.round(at), rating: Math.round(rating) }); rating += drift + (rng() + rng() + rng() - 1.5) * 80; at += every * DAY * (0.5 + rng()); if (rng() < 0.02) break; }
-    return { points, contestsBefore: 6, holdout: u % 5 === 0 };
+    return { id: String(u), points, contestsBefore: 6, holdout: u % 5 === 0 };
   });
 }
 

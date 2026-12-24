@@ -6,7 +6,7 @@ import { CORRECTION_COUNT, correctionFeatures, FEATURE_COUNT, features, hazardCh
 import { auc, logLoss } from "./metrics";
 
 const DAY = 86_400;
-export type History = { points: RatingPoint[]; contestsBefore: number; holdout: boolean };
+export type History = { id: string; points: RatingPoint[]; contestsBefore: number; holdout: boolean };
 
 /** One history per hashed handle, oldest first. A first contest with a rating already set means earlier, unseen contests. */
 export async function loadHistories(dir: string): Promise<{ users: History[]; rows: number; contests: number }> {
@@ -23,7 +23,7 @@ export async function loadHistories(dir: string): Promise<{ users: History[]; ro
     const [user, at, before, after] = line.split(",");
     // The hash is uniform, so its first byte gives a stable 20% of users for the holdout.
     let h = byUser.get(user);
-    if (!h) byUser.set(user, h = { points: [], contestsBefore: Number(before) === 0 ? 0 : 6, holdout: parseInt(user.slice(0, 2), 16) % 5 === 0 });
+    if (!h) byUser.set(user, h = { id: user, points: [], contestsBefore: Number(before) === 0 ? 0 : 6, holdout: parseInt(user.slice(0, 2), 16) % 5 === 0 });
     h.points.push({ at: Number(at), rating: Number(after) }); rows++;
   }
   for (const h of byUser.values()) h.points.sort((a, b) => a.at - b.at);
