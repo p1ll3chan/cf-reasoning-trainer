@@ -3,14 +3,21 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import SiteLayout, { usePageTitle } from "@/components/site-layout";
+import { Flame } from "lucide-react";
+import { Shield } from "@/components/league";
+import { TrackAnswer } from "@/components/progress-track";
 import { useAuth } from "@/hooks/use-auth";
 import { BRAND } from "@shared/brand";
+import { CLUB_LIMITS } from "@shared/clubs";
+import { rankFor, statsScore } from "@shared/leagues";
 
 export const FAQ = [
   { q: "Does it need my Codeforces password?", a: "No. You only enter your public Codeforces handle. We read your public rating and submissions from the Codeforces API, the same data anyone can see on your profile." },
-  { q: "Who can see my data?", a: "You do. If you join a club, its mentors see your rating, recent submissions, assignments and progress on club sheets. Your notes, training timer, personal sheets and streak stay private. You can see exactly who has access on the \"Who can see my data\" page." },
-  { q: "Does it judge my code?", a: "Your verdict comes from Codeforces: you submit there as usual, and solved problems update here after a sync. We never copy Codeforces problem statements." },
+  { q: "Who can see my data?", a: "You do. If you join a club, its mentors see your rating, recent submissions, assignments and progress on club sheets. Your notes, training timer, personal sheets and target stay private. Other members see your league and streak only if you join the club leaderboard. You can see exactly who has access on the \"Who can see my data\" page." },
+  { q: "Does it judge my code?", a: "Your verdict comes from Codeforces: you submit there as usual, and solved problems update here after a sync. An optional browser helper can show a statement you opened beside your editor, visible only to you." },
   { q: "What does it cost?", a: "Free for students and clubs during the beta. No card needed." },
+  { q: "Can several clubs use it?", a: `Yes. Every club has its own members, sheets, calendar and leaderboard, and can't see another club's. A club holds up to ${CLUB_LIMITS.members} members, and one faculty account can own ${CLUB_LIMITS.ownedClubs} clubs.` },
+  { q: "Will it get me to my target rating?", a: "It can't promise that. It shows how often similar Codeforces users reached the same target in the same time, and whether your own odds are improving." },
   { q: "I'm a beginner. Is this for me?", a: "Yes. Daily problems start from your rating (or 800 if you're unrated) and move with you. The plan is built around the time you actually have each day." },
 ] as const;
 
@@ -21,13 +28,44 @@ function DemoToday() {
       <span className="border-2 border-foreground bg-highlight px-2 py-0.5 font-mono text-[11px] font-bold uppercase">Growth</span>
       <span className="font-mono text-sm">1857B · 1100</span></div>
     <p className="font-display text-2xl font-extrabold uppercase leading-tight">Maximum Rounding</p>
-    <p className="border-2 border-dashed border-foreground bg-background p-2.5 text-sm"><b>Why this problem:</b> <span className="font-mono text-[13px]">greedy skill 1040 (from 9 attempts) vs problem 1100: 41% Codeforces-scale chance</span></p>
     <div className="grid grid-cols-3 gap-2 border-2 border-foreground p-3 text-center">
       {[["Thinking", "00:12:40"], ["Paused", "00:00:00"], ["Implementing", "00:00:00"]].map(([label, time]) =>
         <div key={label}><span className="text-xs text-muted-foreground">{label}</span><p className="font-mono text-lg font-bold">{time}</p></div>)}
     </div>
   </div>;
 }
+
+// The real panels with sample people, so the page shows the product as it is.
+const SAMPLE_BOARD = [{ name: "Asha", activeDays30: 27, streak: 24, tags30: 21 }, { name: "Ben", activeDays30: 20, streak: 9, tags30: 12 }, { name: "Chitra", activeDays30: 11, streak: 6, tags30: 8 }];
+function DemoBoard() {
+  return <figure className="space-y-2"><ol aria-label="Example leaderboard" className="border-[3px] border-foreground bg-card shadow-hard-lg">{SAMPLE_BOARD.map((p, i) => { const rank = rankFor(statsScore(p))!;
+    return <li key={p.name} className={`flex items-center gap-3 p-3 ${i ? "border-t-2 border-foreground" : ""}`}><span className="w-5 text-center font-display text-xl font-extrabold">{i + 1}</span><Shield league={rank.league} division={rank.division} />
+      <span className="min-w-0 flex-1"><strong className="block">{p.name}</strong><span className="font-mono text-xs"><b className="uppercase">{rank.label}</b> · {p.activeDays30}/30 days</span></span>
+      <span className="flex items-center gap-1 font-mono text-sm font-bold"><Flame className="h-4 w-4 text-[#F97316]" aria-hidden="true" />{p.streak}<span className="sr-only"> day streak</span></span></li>; })}</ol>
+    <figcaption className="font-mono text-xs text-muted-foreground">Sample members</figcaption></figure>;
+}
+function DemoTrack() {
+  const deadline = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+  return <figure className="space-y-2"><TrackAnswer sample track={{ target: 1400, deadline, odds: { status: "ok", rating: 1290, target: 1400, chance: 0.4, days: 90, capped: false },
+    start: { chance: 0.3, rating: 1240, at: deadline }, days: { planned: 0, kept: 0, extra: 0, since: deadline }, contests30: 0, closer: null, later: null }} />
+    <figcaption className="font-mono text-xs text-muted-foreground">Sample student</figcaption></figure>;
+}
+
+const CLUB_TOOLS = [
+  ["Calendar", "Club sessions next to upcoming Codeforces, AtCoder and other online contests."],
+  ["Contests", "Build a club round from Codeforces problems and watch the standings."],
+  ["Blitz", "Two members race on a problem neither has tried."],
+  ["Assignments", "Set problems with due dates and discuss each one in its own thread."],
+  ["Sheets", "Upload any Excel list. Codeforces problems tick off as members solve them."],
+  ["Library", "Keep the club's notes, links and videos in one shelf."],
+  ["Ask the coach", "Students send questions; coaches get them in a weekly digest."],
+  ["Chat and blogs", "Talk as a club, and read new algorithm posts from well-known blogs."],
+] as const;
+const SETUP = [
+  ["Create the club", "A faculty account takes a minute. Name the club and you have its space."],
+  ["Share one code", "Post the invite code in your group chat. Mentors get a code of their own."],
+  ["Members connect Codeforces", "Each student adds a public handle. Their history comes in, and practice starts that day."],
+] as const;
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -49,7 +87,7 @@ export default function LandingPage() {
         <div className="space-y-6">
           <p className="sticker-settle inline-block -rotate-[1.5deg] bg-primary px-3 py-1 font-display text-sm font-extrabold uppercase text-foreground shadow-[4px_4px_0_hsl(var(--background))]">{BRAND.name}</p>
           <h1 id="hero-title" className="text-[2.5rem] leading-[1.02] sm:text-6xl lg:text-[4.25rem]">Run your school's competitive programming club</h1>
-          <p className="max-w-xl text-lg opacity-90">Daily Codeforces practice picked for each member, mentor assignments, sheets and streaks in one place.</p>
+          <p className="max-w-xl text-lg opacity-90">Daily Codeforces practice for each member, leagues that reward showing up, and one place for contests, sheets and mentoring.</p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">{primary}
             {!user && <Link href="/auth?mode=register&next=%2Fclubs" className="inline-flex min-h-12 items-center font-bold underline decoration-primary decoration-2 underline-offset-4">Join with an invite code</Link>}</div>
           <p className="font-mono text-sm opacity-70">// free during the beta · no card · your Codeforces password is never asked</p>
@@ -61,12 +99,24 @@ export default function LandingPage() {
     <section aria-labelledby="day-title" className="mx-auto max-w-[1100px] px-4 py-16">
       <h2 id="day-title" className="text-3xl sm:text-4xl">How a day looks</h2>
       <ol className="mt-8 grid gap-6 md:grid-cols-3">
-        {[["Open today's plan", "Three problems sized to the minutes you set, each with the reason it was picked."],
+        {[["Open today's plan", "Problems at your level, sized to the minutes you have."],
           ["Think, then code", "A timer separates thinking from implementing, so you see where your time really goes."],
-          ["Solve on Codeforces", "Submit there as usual. Your progress, streak and weak topics update after a sync."]].map(([title, body], i) =>
+          ["Solve on Codeforces", "Submit there as usual. Your progress, league and weak topics update after a sync."]].map(([title, body], i) =>
           <li key={title} className="flex gap-4"><span className="font-mono text-3xl font-bold text-primary [-webkit-text-stroke:1px_hsl(var(--foreground))]">{i + 1}</span>
             <div><h3 className="text-xl">{title}</h3><p className="mt-1 text-muted-foreground">{body}</p></div></li>)}
       </ol>
+    </section>
+
+    <section aria-labelledby="motivate-title" className="border-t-[3px] border-foreground bg-card">
+      <h2 id="motivate-title" className="sr-only">Reasons to keep practising</h2>
+      <div className="mx-auto max-w-[1100px] space-y-16 px-4 py-16">
+        <div className="grid items-center gap-8 lg:grid-cols-2"><div className="space-y-3"><h3 className="text-3xl sm:text-4xl">Leagues for showing up, not for rating</h3>
+          <p className="max-w-xl text-lg">Climb from Bronze to Champion by practising often, keeping a streak and trying new topics. A beginner who practises every day can outrank the club's strongest coder.</p>
+          <p className="text-muted-foreground">Members choose whether to appear on the leaderboard.</p></div><DemoBoard /></div>
+        <div className="grid items-center gap-8 lg:grid-cols-2"><div className="space-y-3 lg:order-2"><h3 className="text-3xl sm:text-4xl">Know if you're on track</h3>
+          <p className="max-w-xl text-lg">Set a target rating and a date. See how often people like you reached it, whether your odds are improving, and which topics to work on next.</p>
+          <p className="text-muted-foreground">Fitted on five years of public contest results, then tested on people it had never seen. Only you see yours.</p></div><DemoTrack /></div>
+      </div>
     </section>
 
     <section aria-labelledby="who-title" className="border-y-[3px] border-foreground bg-card">
@@ -74,24 +124,38 @@ export default function LandingPage() {
         <h2 id="who-title" className="sr-only">Who it's for</h2>
         <div className="space-y-4"><p className="inline-block border-2 border-foreground bg-role-student px-2 py-0.5 font-mono text-xs font-bold uppercase">For students</p>
           <ul className="space-y-3 text-lg">
-            <li><b>A daily plan at your level.</b> Problems in your stretch zone, weighted toward your weakest topics.</li>
-            <li><b>Sheets that track themselves.</b> Upload any Excel list; Codeforces problems tick off when you solve them.</li>
-            <li><b>A streak worth keeping.</b> See your practice days, weekly counts and topic skills grow.</li>
+            <li><b>A daily plan at your level.</b> Problems matched to your rating, your target and your free time.</li>
+            <li><b>One Home for the day.</b> Today's problems, the next contests to register for, and the ones you still have to finish.</li>
+            <li><b>Weak topics, with a fix.</b> See your weakest topics and get ten problems on any of them.</li>
           </ul></div>
         <div className="space-y-4"><p className="inline-block border-2 border-foreground bg-role-mentor px-2 py-0.5 font-mono text-xs font-bold uppercase">For mentors and club owners</p>
           <ul className="space-y-3 text-lg">
-            <li><b>Invite with one code.</b> Students join your club; roles keep owners, mentors and students apart.</li>
-            <li><b>Assign and follow up.</b> Assign problems with due dates and talk in a thread on each one.</li>
+            <li><b>Invite with one code.</b> Students join your club, and you can make trusted ones club leads.</li>
+            <li><b>Know how today went.</b> Who practised, what they solved and what is overdue, on one page.</li>
             <li><b>See who needs help.</b> Each student's rating, recent work and sheet progress, only while they're in your club.</li>
           </ul></div>
       </div>
     </section>
 
+    <section aria-labelledby="tools-title" className="mx-auto max-w-[1100px] px-4 py-16">
+      <h2 id="tools-title" className="text-3xl sm:text-4xl">Everything the club shares</h2>
+      <dl className="mt-8 grid border-t-2 border-foreground md:grid-cols-2 md:gap-x-10">{CLUB_TOOLS.map(([name, text]) =>
+        <div key={name} className="grid gap-1 border-b-2 border-foreground py-4 sm:grid-cols-[10.5rem_1fr]"><dt className="font-display text-lg font-extrabold uppercase leading-tight">{name}</dt><dd>{text}</dd></div>)}</dl>
+    </section>
+
+    <section aria-labelledby="setup-title" className="border-y-[3px] border-foreground bg-highlight text-[#111111]">
+      <div className="mx-auto max-w-[1100px] px-4 py-16">
+        <h2 id="setup-title" className="text-3xl sm:text-4xl">Any club can start today</h2>
+        <ol className="mt-8 grid gap-6 md:grid-cols-3">{SETUP.map(([title, body], i) => <li key={title} className="border-t-[3px] border-[#111111] pt-3"><span className="font-mono text-sm font-bold">Step {i + 1}</span><h3 className="text-xl">{title}</h3><p className="mt-1">{body}</p></li>)}</ol>
+        <p className="mt-8 max-w-2xl text-lg"><b>Room for more than one club.</b> Each club is separate, with up to {CLUB_LIMITS.members} members. Students can belong to several, such as a college club and a training camp.</p>
+      </div>
+    </section>
+
     <section aria-labelledby="proof-title" className="mx-auto max-w-[1100px] px-4 py-16">
-      <h2 id="proof-title" className="text-3xl sm:text-4xl">Picks you can check</h2>
+      <h2 id="proof-title" className="text-3xl sm:text-4xl">Numbers you can check</h2>
       <div className="mt-6 grid items-center gap-8 md:grid-cols-[auto_1fr]">
         <div className="border-[3px] border-foreground bg-highlight px-6 py-5 shadow-hard"><p className="font-mono text-5xl font-bold">0.80</p><p className="font-mono text-xs font-bold uppercase">AUC vs 0.74 for rating alone</p></div>
-        <p className="max-w-2xl text-lg">Our skill model was tested on 7.7 million public Codeforces attempts from 15,000 players, on attempts it never saw. It predicts which problems you'll solve better than your rating does, and every daily pick says why it was chosen.</p>
+        <p className="max-w-2xl text-lg">Our skill model was tested on 7.7 million public Codeforces attempts from 15,000 players, on attempts it never saw. It predicts which problems you'll solve better than your rating does. We use it to find your weakest topics.</p>
       </div>
     </section>
 

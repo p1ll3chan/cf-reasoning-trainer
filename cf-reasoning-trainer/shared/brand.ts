@@ -3,5 +3,5 @@ export const BRAND = {
   name: "myicpcteam",
   short: "MICT",
   tagline: "The practice space for school and college competitive programming clubs",
-  description: "Daily Codeforces practice picked for each member, mentor assignments, problem sheets and streaks, in one place for your club.",
+  description: "Daily Codeforces practice for each member, practice leagues, contests, problem sheets and mentoring, in one place for your club.",
 } as const;

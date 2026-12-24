@@ -169,6 +169,13 @@
       "when": 1798142104253,
       "tag": "0023_c11_sheet_clubs_blogs",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798150901462,
+      "tag": "0024_progress_target_set_at",
+      "breakpoints": true
     }
   ]
 }

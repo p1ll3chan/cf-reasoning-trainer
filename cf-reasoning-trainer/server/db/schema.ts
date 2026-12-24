@@ -126,6 +126,8 @@ export const trainingGoals = pgTable("training_goals", {
   progression: varchar("progression", { length: 16 }).notNull(), timeZone: varchar("time_zone", { length: 64 }).notNull(),
   // U7: Codeforces tags the student wants more of; the planner and focus sets prefer them.
   focusTags: jsonb("focus_tags").$type<string[]>().default([]).notNull(),
+  // When the target or deadline last changed (not the minutes or days), so Progress can compare the odds since then.
+  targetSetAt: timestamp("target_set_at", { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [

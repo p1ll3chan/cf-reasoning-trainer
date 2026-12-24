@@ -27,7 +27,7 @@ test("all eight primary routes render their real empty state and the same access
     ["/clubs", "Clubs"],
     ["/sheets", "Sheets"],
     ["/blogs", "Blogs"],
-    ["/progress", "Progress and History"],
+    ["/progress", "Where you stand on your target"],
     ["/settings", "Training Settings"],
   ]);
   assert.equal(navigation.length, 8);
@@ -44,6 +44,7 @@ test("all eight primary routes render their real empty state and the same access
   assert.match(renderRoute("/reasoning", true), /No reasoning profile yet/);
   assert.match(renderRoute("/reasoning", true), /href="\/knowledge-coverage"/);
   assert.match(renderRoute("/progress", true), /No imported Codeforces history/);
+  for (const tab of ["Overview", "History", "Journal"]) assert.match(renderRoute("/progress", true), new RegExp(`role="tab"[^>]*>${tab}<`));
   assert.match(renderRoute("/settings", true), /Training goal not set/);
   assert.match(renderRoute("/clubs", true), /Join with a code/);
   assert.match(renderRoute("/clubs", true), /Private account/, "no club, so the account label stays private (D21)");
@@ -78,6 +79,9 @@ test("public site: front page, About, Contact, Privacy and Terms render for visi
   assert.match(home, /Run your school&#x27;s competitive programming club/);
   assert.match(home, /href="\/faculty\/auth\?mode=register&amp;next=%2Fclubs"[^>]*>Start a club/);
   assert.match(home, /Free for students and clubs during the beta/, "D50 cost answer");
+  assert.match(home, /Leagues for showing up, not for rating/); assert.match(home, /Any club can start today/); assert.match(home, /up to 200 members/);
+  assert.match(home, /aria-label="Are you on track"/, "the real panel with sample data"); assert.match(home, /Sample student/);
+  assert.doesNotMatch(home, /every daily pick says why/, "the live planner gives no reason for a pick");
   assert.doesNotMatch(home, /aria-label="Training areas"/, "the public site has its own header, not the app sidebar");
   assert.match(renderRoute("/", true), /Open dashboard/, "signed-in visitors see the front page with a way in (D53)");
   assert.match(renderRoute("/about", false), /How it works with Codeforces/);

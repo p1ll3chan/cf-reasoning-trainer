@@ -13,6 +13,7 @@ export function trainingRouter(service: ReturnType<typeof createTrainingService>
   // The caller's own topic skills (U1 D48); there is no route to another user's.
   router.get("/skill", asyncHandler(async (req, res) => { res.json(await service.skillProfile(req.user!.id)); }));
   router.get("/goal-odds", asyncHandler(async (req, res) => { const q = goalOddsQuery.parse(req.query); res.json(await service.goalOdds(req.user!.id, q.target, q.deadline)); }));
+  router.get("/track", asyncHandler(async (req, res) => { res.json(await service.goalTrack(req.user!.id)); }));
   router.put("/goal", asyncHandler(async (req, res) => { res.json(await service.setGoal(req.user!.id, goalInput.parse(req.body))); }));
   router.put("/day", asyncHandler(async (req, res) => { res.json(await service.setDayOverride(req.user!.id, dayOverrideInput.parse(req.body))); }));
   router.post("/plan", asyncHandler(async (req, res) => { res.json(await service.planToday(req.user!.id)); }));
