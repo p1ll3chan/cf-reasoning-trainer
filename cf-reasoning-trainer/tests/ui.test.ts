@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import App from "../client/src/App";
 import { queryClient } from "../client/src/lib/queryClient";
-import { clubOf, clubPath, clubSections, currentSection, facultyNavigation, navigation } from "../client/src/lib/navigation";
+import { clubOf, clubPath, clubSections, currentSection, facultyNavigation, isWidePage, navigation } from "../client/src/lib/navigation";
 import { afterAuth, isStudentPage, safeNext, signInPath } from "../client/src/lib/workspace";
 
 const testUser = { id: 9271, username: "synthetic_user", name: "Synthetic User" };
@@ -163,4 +163,37 @@ test("inside a club the sidebar lists that club's sections for the member's role
   assert.ok(active(contests, "/clubs/7?tab=contests")); assert.match(contests, /<h1[^>]*>Contests<\/h1>/); assert.doesNotMatch(contests, /Leave club|tab=members/);
   assert.ok(active(render("/clubs/7/students/3", "", "owner"), "/clubs/7?tab=students"));
   assert.match(render("/clubs", "", "student"), /aria-label="Training areas"/);
+});
+
+test("the problem pages use the full window, and clubs are cards with shortcuts", () => {
+  assert.deepEqual(["/today", "/practice/c:4:A", "/dashboard", "/progress"].map(isWidePage), [true, true, false, false]);
+  const html = (role: string) => { queryClient.clear(); queryClient.setQueryData(["/api/user"], { ...testUser, accountType: role === "owner" ? "faculty" : "student" });
+    queryClient.setQueryData(["/api/codeforces/profile", testUser.id], null);
+    queryClient.setQueryData(["/api/clubs"], [{ id: 7, name: "Test Club", role, lead: false, memberCount: 1 }]);
+    const hook = (): [string, (to: string) => void] => ["/clubs", () => {}];
+    return renderToStaticMarkup(createElement(Router, { hook, children: createElement(App) })); };
+  const student = html("student"), owner = html("owner");
+  assert.match(student, /href="\/clubs\/7"[^>]*>Test Club</); assert.match(student, />1 member</); assert.match(student, /aria-label="Assignments, Test Club"/);
+  assert.match(student, /tab=mine/); assert.doesNotMatch(student, /tab=requests/); assert.match(owner, /tab=requests/);
+});
+
+test("student Home shows today's problems, contests with a register link, unfinished problems, news and one post", () => {
+  const html = (p: string, data: Record<string, unknown>) => { queryClient.clear(); queryClient.setQueryData(["/api/user"], { ...testUser, accountType: "student" });
+    for (const [key, value] of Object.entries(data)) queryClient.setQueryData(JSON.parse(key), value);
+    const hook = (): [string, (to: string) => void] => [p, () => {}]; return renderToStaticMarkup(createElement(Router, { hook, children: createElement(App) })); };
+  const soon = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString(), zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const contest = { id: "codeforces:1", kind: "codeforces", title: "Round 1", startsAt: soon(5), endsAt: soon(7), url: "https://codeforces.com/contests/1", clubId: null, clubName: null };
+  const feed = { contests: [contest, { ...contest, id: "club-contest:1", kind: "club-contest", title: "Friday race", url: null, clubId: 7, clubName: "Test Club" }], contestsLoading: false, practice: { activeDays30: 15, streak: 7, tags30: 4 },
+    unfinished: [{ problemKey: "c:50:B", name: "Left over", rating: 1200, contest: "Round 50", triedAt: soon(-9), tries: 2 }], week: { solved: 5, days: 3, minutes: 40 }, previousWeek: { solved: 2, days: 3, minutes: 60 },
+    news: [{ id: "link:1", kind: "link", clubId: 7, clubName: "Test Club", title: "Graph notes", at: soon(-3) }], wins: [{ kind: "rating", rating: 1010, contest: "Round 49", at: soon(-30) }] };
+  const profile = { handle: "sam", rating: 1000, maxRating: 1010, historyComplete: true, lastSyncedAt: soon(-1), lastError: null, ratingHistory: [] };
+  const page = html("/dashboard", { [JSON.stringify(["/api/home", zone])]: feed, [JSON.stringify(["/api/codeforces/profile", testUser.id])]: profile,
+    '["/api/clubs"]': [{ id: 7, name: "Test Club", role: "student", lead: false, memberCount: 3 }],
+    '["/api/blogs"]': { posts: [{ source: "cp-digest", title: "A post", url: "https://example.com/post", publishedAt: soon(-9), image: null }], sources: [] },
+    [JSON.stringify(["/api/training/overview", testUser.id])]: { serverNow: soon(0), goal: { targetRating: 1400, deadline: "2099-01-01", dailyMinutes: 60, trainingDays: [0, 1, 2, 3, 4, 5, 6] }, profile: null, progress: null,
+      today: { day: "2026-12-25", capacityMinutes: 60, generated: true, assignments: [{ id: 1, name: "First one", rating: 1000, plannedMinutes: 30, status: "completed", outcome: "solved" }, { id: 2, name: "Second one", rating: 1100, plannedMinutes: 30, status: "pending" }] } } });
+  assert.match(page, /1 of 2 done/); assert.match(page, /First one/);
+  assert.match(page, /href="https:\/\/codeforces\.com\/contests\/1"[^>]*aria-label="Register for Round 1/); assert.match(page, /href="\/clubs\/7\?tab=contests"/);
+  assert.match(page, /href="\/practice\/c%3A50%3AB"/); assert.match(page, /3 more/); assert.match(page, /20 fewer/); assert.match(page, /href="\/clubs\/7\?tab=library"/); assert.match(page, /New best rating: 1010/); assert.match(page, /A post/);
+  assert.match(page, />Gold II</); assert.match(page, /Week streak/); assert.match(page, /to Gold I</);
 });

@@ -49,3 +49,6 @@ export function clubOf(location: string) {
   const match = /^\/clubs\/([1-9]\d*)(\/students\/[^/]+)?\/?$/.exec(location);
   return match ? { id: Number(match[1]), student: !!match[2] } : null;
 }
+
+/** Pages with the problem and editor side by side use the whole window; reading pages keep a comfortable line length. */
+export const isWidePage = (location: string) => location === "/today" || location.startsWith("/practice/");

@@ -489,7 +489,17 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - Faculty have their own Settings page (account and appearance). Sheets, clubs, contests and the leaderboard leave out the faculty member's own progress, practice, Blitz and join controls.
   - Both sign-in pages show a Student / Faculty switch. Someone signed in with the other type is told so and can sign out. Signing out returns to that account type's page.
   - This separates the pages only. The server still accepts goal and handle requests from a faculty account; they affect only that account's own data. Account types still can't be changed after sign-up.
-- **Editable resources (2026-12-25, user request, built and tested, not deployed):** the mentor home's Resources panel shows the club's own library links first, focus topics first, with add, edit and delete in place.
+- **Leagues and badges (2026-12-25, user request, built and tested, not deployed):** seven leagues (Bronze to Champion; three steps each below Champion) and seven badges on the club leaderboard, plus a "Your league" block on the student Home.
+  - Both come from the numbers the board already showed (active days, streak, topics over 30 days) and its existing score, never the rating (`shared/leagues.ts`). Nothing is stored and there is no migration, so a league or badge can be lost after a break.
+  - Only members who joined the board are shown, as before. The Home block is the student's own. `server/practice/practice-stats.ts` serves both, so they agree.
+- **Fuller student Home (2026-12-25, user request, built and tested, not deployed):** seven additions, served by one read, `GET /api/home` (`server/home/service.ts`). No migration.
+  - Today's problems with their status; the next three contests from the C9 feed and the student's clubs (a Codeforces round is always included when one is listed) with a countdown and a register link.
+  - Problems to finish: tried in a finished contest in the last 180 days, never solved (the same problem in the other division counts), rated at most 400 above the student.
+  - Last 7 days against the 7 before; club news from the last 14 days, without the caller's own additions; wins from the last 30 days; one blog post (algorithms blogs first).
+  - All of it is the caller's own data or what their clubs already show them. Nothing new is shared with mentors or other students.
+- **Wider Today and club cards (2026-12-25, user request, built and tested, not deployed):** Today and Practice use the full window (up to 1920px), the editor is taller, and the statement stays in view while the code side scrolls.
+  - The Clubs page shows each club as a card with a cover, initials, role, member count and shortcuts to three sections. The join and create forms are cards too.
+- **Editable resources (2026-12-25, user request, built, tested and live):** the mentor home's Resources panel shows the club's own library links first, focus topics first, with add, edit and delete in place.
   - The built-in picks are now suggestions with an "Add to library" button; students see one only once it is added. The AI step still ranks only the built-in list.
   - Club leads can't open that panel (it uses students' results), so the Library page has the whole built-in list under "Suggestions to add" for every editor.
 - **Club sidebar (2026-12-25, user request, built, tested and live):** inside a club the sidebar lists that club's sections (`clubSections` in `client/src/lib/navigation.ts`) instead of the general pages, with "All clubs" to go back. The tab row is gone.

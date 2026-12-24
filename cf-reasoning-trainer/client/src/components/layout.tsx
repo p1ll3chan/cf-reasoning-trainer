@@ -6,7 +6,7 @@ import { getJson, type ClubDetail, type Sharing } from "@/lib/clubs";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { clubOf, clubPath, clubSections, currentSection, facultyNavigation, navigation, type ClubSectionId } from "@/lib/navigation";
+import { clubOf, clubPath, clubSections, currentSection, facultyNavigation, isWidePage, navigation, type ClubSectionId } from "@/lib/navigation";
 import { useCfProfile } from "@/lib/codeforces";
 import { rankOf } from "@/lib/player";
 import { useApplyAppearance } from "@/lib/appearance";
@@ -112,6 +112,6 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
     </aside>
 
-    <main id="main-content" className={`min-w-0 flex-1 ${wallpaper}`}><div className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-10 lg:px-10">{children}</div></main>
+    <main id="main-content" className={`min-w-0 flex-1 ${wallpaper}`}><div className={`mx-auto px-4 ${isWidePage(location) ? "max-w-[120rem] py-6 sm:px-6" : "max-w-6xl space-y-10 py-8 sm:px-6 sm:py-10 lg:px-10"}`}>{children}</div></main>
   </div>;
 }

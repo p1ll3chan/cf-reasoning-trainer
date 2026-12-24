@@ -3,6 +3,7 @@ import { createClubWorld } from "./clubs/world";
 import { createClubCalendar } from "./clubs/calendar";
 import { createClubLibrary } from "./clubs/library";
 import { createBlogService } from "./blogs/service";
+import { createHomeService } from "./home/service";
 import { createContestFeed } from "./clubs/contest-feed";
 import { createClubService } from "./clubs/service";
 import { createSheetService } from "./sheets/service";
@@ -87,6 +88,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   const catalog = createCatalogService(database.db, database.pool, client);
   const clubService = createClubService(database.pool, catalog.fetchLatest), sheetService = createSheetService(database.pool);
   const profileService = createProfileService(database.db, database.pool, client);
+  const contestFeed = createContestFeed(database.pool, { codeforces: client, fetchImpl: feedFetch });
   app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
     catalog, profileService,
     createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
@@ -101,7 +103,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
       modelStudent: config.AI_COACH_MODEL_STUDENT, modelClub: config.AI_COACH_MODEL_CLUB,
       inputUsdPerM: config.AI_COACH_INPUT_USD_PER_M, outputUsdPerM: config.AI_COACH_OUTPUT_USD_PER_M,
       spendLimitUsd: config.AI_COACH_SPEND_LIMIT_USD, dailyCallsPerClub: config.AI_COACH_DAILY_CALLS_PER_CLUB }),
-    createClubCalendar(database.pool, createContestFeed(database.pool, { codeforces: client, fetchImpl: feedFetch })), createClubLibrary(database.pool), blogs));
+    createClubCalendar(database.pool, contestFeed), createClubLibrary(database.pool), blogs, createHomeService(database.pool, contestFeed, sheetService)));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

@@ -1,5 +1,6 @@
 import { MentorHome } from "@/components/mentor-home";
 import { ClubActivity } from "@/components/club-activity";
+import { Block, ClubNewsBlock, LeagueBlock, PostToRead, TodayProblems, UnfinishedProblems, UpcomingContests, WeekBlock, WinsBlock, useHome } from "@/components/home-sections";
 import { PixelQuotes } from "@/components/pixel-quotes";
 import { useCoachNotifications } from "@/components/coach-requests";
 // The focused dashboard (U1 D48, D51, state matrix, D58): where you stand, one next action, then why.
@@ -23,13 +24,6 @@ import { ProgressBar } from "@/pages/sheets";
 
 function refreshAll(client: ReturnType<typeof useQueryClient>) {
   return client.invalidateQueries({ predicate: q => typeof q.queryKey[0] === "string" && /^\/api\/(codeforces|training|sheets)/.test(q.queryKey[0]) });
-}
-
-function Block({ title, children, retry, failed, className = "" }: { title: string; children: ReactNode; retry?: () => void; failed?: boolean; className?: string }) {
-  return <section aria-label={title} className={`min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard ${className}`}>
-    <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">{title}</h2>
-    {failed ? <p role="alert" className="text-sm">Couldn't load this. <button type="button" className="text-primary" onClick={retry}>Retry</button></p> : children}
-  </section>;
 }
 
 function Sparkline({ points }: { points: number[] }) {
@@ -120,6 +114,8 @@ function StudentDashboard() {
   const clubWork = useQuery({ queryKey: [`/api/clubs/${studentClub?.id}/assignments`], enabled: !!studentClub,
     queryFn: ({ signal }) => getJson<{ assignments: Assignment[] }>(`/api/clubs/${studentClub!.id}/assignments`, signal) });
 
+  const home = useHome();
+
   const p = profile.data, o = training.data, goal = o?.goal ?? null;
   const handle = p?.handle ?? null;
   // C5: a mentor who doesn't practise on Codeforces gets their club first, not a "connect your handle" wall.
@@ -161,6 +157,12 @@ function StudentDashboard() {
     <PixelQuotes />
     <CoachUpdates />
 
+    {/* Next first: today's problems and the contests to join, then how it is going, then what else is new. */}
+    <div className={`grid items-start gap-6 ${p !== null ? "lg:grid-cols-2" : ""}`}>
+      {p !== null && <TodayProblems training={o} failed={training.isError} retry={() => void training.refetch()} />}
+      <UpcomingContests home={home} clubId={clubs.data?.[0]?.id ?? null} />
+    </div>
+
     {p !== null && <div className="grid gap-6 md:grid-cols-3">
       <Block title="Rating" failed={profile.isError} retry={() => void profile.refetch()}>
         {profile.isLoading ? <Skeleton className="h-24" /> : rating === null
@@ -201,7 +203,13 @@ function StudentDashboard() {
       </Block>
     </div>}
 
-    <div className="grid gap-6 md:grid-cols-2">
+    {(p || (home.data?.practice.activeDays30 ?? 0) > 0) && <LeagueBlock home={home} />}
+    {p && <div className="grid items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <UnfinishedProblems home={home} /><WeekBlock home={home} /><WinsBlock home={home} />
+    </div>}
+
+    <div className="grid items-start gap-6 md:grid-cols-2">
+      {!!clubs.data?.length && <ClubNewsBlock home={home} severalClubs={clubs.data.length > 1} />}
       {studentClub && <Block title={studentClub.name} failed={clubWork.isError} retry={() => void clubWork.refetch()}>
         {(() => { const next = clubWork.data?.assignments.filter(a => !a.done).sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))[0];
           return clubWork.isLoading ? <Skeleton className="h-12" /> : next
@@ -215,5 +223,6 @@ function StudentDashboard() {
           <ProgressBar done={top.done} total={top.total} label={top.title} /></div></Block>
           : !studentClub && !mentorOnly ? <Block title="Next steps"><p className="text-sm">Bring your practice together: <Link href="/sheets" className="text-primary">upload a problem sheet</Link> or <Link href="/clubs" className="text-primary">join your club</Link>.</p></Block> : null; })()}
     </div>
+    <PostToRead />
   </div>;
 }

@@ -81,7 +81,7 @@ function CodeEditor({ value, onChange, onRun }: { value: string; onChange: (v: s
       requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = s + 1 + indent.length; });
     }
   }
-  return <div className="flex h-[26rem] overflow-hidden border-2 border-foreground bg-[#111111] font-mono text-[13px] leading-5 text-[#F4F4F0] xl:h-[32rem]">
+  return <div className="flex h-[26rem] overflow-hidden border-2 border-foreground bg-[#111111] font-mono text-[13px] leading-5 text-[#F4F4F0] lg:h-[max(26rem,60vh)]">
     <div ref={gutter} aria-hidden="true" className="select-none overflow-hidden bg-[#1c1c1c] px-2 py-2 text-right text-[#737373]">
       {Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}</div>
     <textarea ref={area} value={value} onChange={e => onChange(e.target.value)} onKeyDown={key} spellCheck={false} autoCapitalize="off" autoCorrect="off"
@@ -102,8 +102,8 @@ function Notes({ problemKey, initial }: { problemKey: string; initial: string })
           className={`px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${mode === m ? "bg-background text-foreground" : ""}`}>{m}</button>)}</div></>}>
     {mode === "write"
       ? <textarea value={text} onChange={e => setText(e.target.value)} placeholder={NOTES_TEMPLATE} aria-label="Notes in Markdown"
-          className="h-[26rem] w-full resize-none border-2 border-foreground bg-background p-2 font-mono text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-primary xl:h-[32rem]" />
-      : <div className="prose prose-sm h-[26rem] max-w-none overflow-y-auto border-2 border-foreground bg-background p-3 xl:h-[32rem] prose-code:bg-highlight prose-code:px-1 prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[#111111]"
+          className="h-[26rem] w-full resize-none border-2 border-foreground bg-background p-2 font-mono text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-primary lg:h-[max(26rem,60vh)]" />
+      : <div className="prose prose-sm h-[26rem] max-w-none overflow-y-auto border-2 border-foreground bg-background p-3 lg:h-[max(26rem,60vh)] prose-code:bg-highlight prose-code:px-1 prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[#111111]"
           dangerouslySetInnerHTML={{ __html: html || "<p><em>Nothing written yet.</em></p>" }} />}
     {!text && mode === "write" && <button type="button" className="mt-2 text-xs text-primary" onClick={() => setText(NOTES_TEMPLATE)}>Start from a template</button>}
   </Pane>;
@@ -194,7 +194,7 @@ export function PracticeWorkspace({ problemKey, assignment, userId, serverNow }:
     </div>
 
     <div ref={grid} className="grid gap-4 lg:[grid-template-columns:var(--ws-left)_14px_var(--ws-right)] lg:gap-0" style={{ ["--ws-left" as string]: `minmax(0,${split}fr)`, ["--ws-right" as string]: `minmax(0,${100 - split}fr)` }}>
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-4 lg:self-start">
           <div role="tablist" aria-label="Problem side" className="hidden gap-2 lg:flex">
             {(["statement", "notes", "coach"] as const).map(tab => <button key={tab} role="tab" type="button" aria-selected={leftTab === tab} onClick={() => setLeftTab(tab)} className={tabButton(leftTab === tab)}>{tab}</button>)}
           </div>

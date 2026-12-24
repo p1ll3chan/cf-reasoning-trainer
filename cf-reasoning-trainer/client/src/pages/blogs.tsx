@@ -2,27 +2,15 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
+import { PostCard } from "@/components/post-card";
 import { PageHeading } from "@/components/page-state";
-import { Cover } from "@/components/sheet-look";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getJson, shortDate } from "@/lib/clubs";
-import { BLOGS, BLOG_GROUPS, blogById, postsFor, type BlogFeed, type BlogPost } from "@shared/blogs";
+import { getJson } from "@/lib/clubs";
+import { BLOGS, BLOG_GROUPS, blogById, postsFor, type BlogFeed } from "@shared/blogs";
 
 function OutLink({ href, children }: { href: string; children: string }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-0 items-center font-semibold text-primary underline-offset-4 hover:underline">
     <span className="min-w-0 break-words">{children}<ExternalLink className="ml-1 inline h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></span></a>;
-}
-
-// The cover of a post without a picture, one look per blog so its posts are easy to spot.
-const COLORS = ["pink", "sky", "amber", "violet"], PATTERNS = ["lambda", "grid", "dots", "waves"];
-function PostCard({ post }: { post: BlogPost }) {
-  const [broken, setBroken] = useState(false);
-  const n = BLOGS.findIndex(b => b.id === post.source), name = blogById.get(post.source)?.name ?? "";
-  return <li className="min-w-0"><a href={post.url} target="_blank" rel="noopener noreferrer" className="press flex h-full flex-col border-[3px] border-foreground bg-card shadow-hard focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring">
-    {post.image && !broken ? <img src={post.image} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="aspect-video w-full border-b-[3px] border-foreground bg-white object-cover" />
-      : <Cover look={{ color: COLORS[n % COLORS.length], wallpaper: PATTERNS[n % PATTERNS.length], sticker: "" }} className="flex aspect-video items-end p-3"><span aria-hidden="true" className="min-w-0 break-words font-display text-2xl font-extrabold uppercase leading-none text-[#111111]">{name}</span></Cover>}
-    <span className="flex flex-1 flex-col gap-2 p-3"><span className="line-clamp-3 break-words font-semibold leading-snug">{post.title}</span>
-      <span className="mt-auto font-mono text-xs text-muted-foreground">{name} · {shortDate(post.publishedAt)}<ExternalLink className="ml-1 inline h-3 w-3" aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></span></span></a></li>;
 }
 
 function LatestPosts() {
@@ -39,7 +27,7 @@ function LatestPosts() {
       return <button key={b?.id ?? ""} type="button" aria-pressed={on} onClick={() => setPicked(b?.id ?? null)} className={`min-h-11 border-2 border-foreground px-3 text-xs font-bold uppercase ${on ? "bg-foreground text-background" : "bg-background"}`}>{b?.name ?? "All"}</button>; })}</div>}
     {failing.length > 0 && <p role="status" className="border-[3px] border-foreground bg-highlight px-4 py-2 text-sm text-[#111111]">Couldn't check for new posts from {failing.join(", ")} just now. We'll try again on our own.</p>}
     {posts.length === 0 ? <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">No posts loaded yet. You can still open each blog below.</p>
-      : <ol className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{postsFor(posts, source).map(p => <PostCard key={`${p.source} ${p.url}`} post={p} />)}</ol>}
+      : <ol className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{postsFor(posts, source).map(p => <li key={`${p.source} ${p.url}`} className="min-w-0"><PostCard post={p} /></li>)}</ol>}
   </div>;
 }
 
