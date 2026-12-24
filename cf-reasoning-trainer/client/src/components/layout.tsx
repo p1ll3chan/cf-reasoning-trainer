@@ -1,11 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, useLocation } from "wouter";
-import { BrainCircuit, CalendarDays, ChartNoAxesCombined, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Newspaper, Settings2, Users, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { ArrowLeft, BrainCircuit, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, FileSpreadsheet, GraduationCap, Home, Inbox, LayoutDashboard, Library, LogOut, Menu, MessageCircle, Newspaper, Settings2, Ticket, Trophy, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { getJson, type Sharing } from "@/lib/clubs";
+import { getJson, type ClubDetail, type Sharing } from "@/lib/clubs";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
-import { facultyNavigation, navigation } from "@/lib/navigation";
+import { Skeleton } from "@/components/ui/skeleton";
+import { clubOf, clubPath, clubSections, currentSection, facultyNavigation, navigation, type ClubSectionId } from "@/lib/navigation";
 import { useCfProfile } from "@/lib/codeforces";
 import { rankOf } from "@/lib/player";
 import { useApplyAppearance } from "@/lib/appearance";
@@ -13,6 +14,8 @@ import { BRAND } from "@shared/brand";
 import { useCoachNotifications } from "@/components/coach-requests";
 
 const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, sheets: FileSpreadsheet, blogs: Newspaper, progress: ChartNoAxesCombined, settings: Settings2 };
+const sectionIcons: Record<ClubSectionId, LucideIcon> = { home: Home, calendar: CalendarDays, blitz: Zap, contests: Trophy, mine: ClipboardCheck, students: GraduationCap, assignments: ClipboardList,
+  requests: Inbox, ask: MessageCircle, sheets: FileSpreadsheet, library: Library, members: Users, invites: Ticket };
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logoutMutation } = useAuth();
@@ -33,13 +36,33 @@ export default function Layout({ children }: { children: ReactNode }) {
   const toggleCollapsed = () => setCollapsed(c => { window.localStorage.setItem("sidebar-collapsed", c ? "0" : "1"); return !c; });
   const fold = (cls: string) => collapsed ? cls : ""; // classes applied only while folded (all md:-prefixed, so phones are unaffected)
 
-  useEffect(() => { setIsMobileOpen(false); }, [location]);
+  // Inside a club, its sections take the place of the general pages. A club that can't be opened keeps the general menu.
+  const inside = clubOf(location); const search = useSearch();
+  const club = useQuery({ queryKey: [`/api/clubs/${inside?.id}`], queryFn: ({ signal }) => getJson<ClubDetail>(`/api/clubs/${inside!.id}`, signal), enabled: !!inside });
+  const clubId = inside && (club.data || !club.isError) ? inside.id : null;
+  const sections = club.data ? clubSections(club.data.role, faculty) : [];
+  const section = inside?.student ? "students" : club.data && currentSection(search, sections).id;
+
+  useEffect(() => { setIsMobileOpen(false); }, [location, search]);
   useEffect(() => {
     if (!isMobileOpen) return;
     const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setIsMobileOpen(false); };
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [isMobileOpen]);
+
+  // On a short screen the menu scrolls, so keep the open page's link in view.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => { nav.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); }, [location, section]);
+  const brand = <Link href="/" className="inline-block bg-foreground px-3 py-1.5 font-display text-lg font-extrabold uppercase leading-none text-background shadow-[4px_4px_0_hsl(var(--primary))]">{BRAND.name}</Link>;
+  const navItem = ({ href, label, icon: Icon, active = false, badge = 0 }: { href: string; label: string; icon: LucideIcon; active?: boolean; badge?: number }) =>
+    <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setIsMobileOpen(false)}
+      title={collapsed ? label : undefined} aria-label={collapsed ? `${label}${badge > 0 ? `, ${badge} coach updates` : ""}` : undefined}
+      className={`relative flex min-h-11 shrink-0 items-center gap-3 border-2 ${fold("md:justify-center md:px-0")} border-foreground px-3 py-2 text-[13px] font-bold uppercase tracking-[0.03em] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-ring ${active ? "bg-primary shadow-hard" : "bg-card hover:bg-accent"}`}>
+      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={fold("md:sr-only")}>{label}</span>
+      {badge > 0 && <span className={`ml-auto border-2 ${fold("md:absolute md:-right-1 md:-top-2 md:ml-0")} border-foreground bg-primary px-1.5 font-mono text-[10px]`}
+        aria-label={`${badge} coach update${badge === 1 ? "" : "s"}`}>{badge}</span>}
+    </Link>;
 
   return <div className="min-h-screen bg-background text-foreground md:flex">
     <header className="sticky top-0 z-50 flex h-16 items-center justify-between border-b-[3px] border-foreground bg-card px-4 md:hidden">
@@ -53,31 +76,28 @@ export default function Layout({ children }: { children: ReactNode }) {
 
     {isMobileOpen && <button type="button" className="fixed inset-0 top-16 z-30 bg-foreground/30 md:hidden" aria-label="Close navigation" onClick={() => setIsMobileOpen(false)} />}
     <aside id="primary-navigation" className={`fixed inset-y-0 top-16 left-0 z-40 flex w-72 flex-col border-r-[3px] border-foreground bg-card px-4 py-6 transition-[transform,width] md:sticky ${fold("md:w-[4.75rem] md:px-3")} md:top-0 md:h-screen md:translate-x-0 md:visible ${isMobileOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`} aria-label="Primary navigation">
-      <div className={`mb-6 hidden md:flex ${collapsed ? "justify-center" : "justify-start"}`}>
+      <div className={`${clubId ? "mb-3" : "mb-6"} hidden items-center gap-3 md:flex ${collapsed ? "justify-center" : "justify-start"}`}>
         <button type="button" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-controls="primary-navigation" title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} className="flex h-11 w-11 items-center justify-center border-2 border-foreground bg-card shadow-hard hover:bg-accent focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring">
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
+        {clubId && !collapsed && brand}
       </div>
-      <div className={`mb-8 hidden space-y-2 md:block ${fold("md:hidden")}`}>
-        <Link href="/" className="inline-block bg-foreground px-3 py-1.5 font-display text-lg font-extrabold uppercase leading-none text-background shadow-[4px_4px_0_hsl(var(--primary))]">{BRAND.name}</Link>
+      {!clubId && <div className={`mb-6 hidden space-y-2 md:block ${fold("md:hidden")}`}>
+        {brand}
         {faculty ? <p className="pt-2"><span className="inline-block border-2 border-foreground bg-highlight px-2 py-0.5 font-mono text-[11px] font-bold uppercase">Faculty workspace</span></p>
           : cf.data ? <p className="pt-2"><span className="block text-lg font-extrabold" style={{ color: rank.color }}>{cf.data.handle}</span>
           <span className="font-mono text-xs text-muted-foreground">{rank.name}{cf.data.rating !== null ? ` · ${cf.data.rating}` : ""}</span></p>
           : <p className="club-sub">practice and club training</p>}
-      </div>
-      <nav className="flex flex-1 flex-col gap-2" aria-label={faculty ? "Faculty areas" : "Training areas"}>
-        {items.map(item => {
-          const Icon = icons[item.icon];
-          const active = location === item.href;
-          return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} onClick={() => setIsMobileOpen(false)}
-            title={collapsed ? item.label : undefined} aria-label={collapsed ? `${item.label}${item.icon === "clubs" && clubBadge > 0 ? `, ${clubBadge} coach updates` : ""}` : undefined}
-            className={`relative flex min-h-11 items-center gap-3 border-2 ${fold("md:justify-center md:px-0")} border-foreground px-3 py-2 text-[13px] font-bold uppercase tracking-[0.03em] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring ${active ? "bg-primary shadow-hard" : "bg-card hover:bg-accent"}`}>
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={fold("md:sr-only")}>{item.label}</span>
-            {item.icon === "clubs" && clubBadge > 0 && <span className={`ml-auto border-2 ${fold("md:absolute md:-right-2 md:-top-2 md:ml-0")} border-foreground bg-primary px-1.5 font-mono text-[10px]`}
-              aria-label={`${clubBadge} coach update${clubBadge === 1 ? "" : "s"}`}>{clubBadge}</span>}
-          </Link>;
-        })}
+      </div>}
+      <nav ref={nav} className={`-mx-1 flex min-h-0 flex-1 flex-col ${clubId ? "gap-1.5" : "gap-2"} overflow-y-auto px-1 pb-2 pt-2 ${collapsed ? "[scrollbar-width:none]" : "[scrollbar-width:thin]"}`} aria-label={clubId ? "Club areas" : faculty ? "Faculty areas" : "Training areas"}>
+        {clubId ? <>
+          {navItem({ href: "/clubs", label: "All clubs", icon: ArrowLeft })}
+          <p className={`break-words px-1 pb-0.5 pt-2 font-display text-base font-extrabold uppercase leading-tight ${fold("md:sr-only")}`}>{club.data?.name ?? "Loading club…"}</p>
+          {club.data ? sections.map(s => navItem({ href: clubPath(clubId, s.id), label: s.label, icon: sectionIcons[s.id], active: s.id === section,
+            badge: s.id === "requests" ? coachNotes.data?.coachDigest : s.id === "ask" ? coachNotes.data?.newReplies : 0 }))
+            : [0, 1, 2, 3].map(n => <Skeleton key={n} className="h-11 shrink-0" />)}
+        </> : items.map(item => navItem({ href: item.href, label: item.label, icon: icons[item.icon], active: location === item.href, badge: item.icon === "clubs" ? clubBadge : 0 }))}
       </nav>
       <div className="border-t-2 border-foreground pt-5">
         <div className={`mb-4 flex min-w-0 items-center gap-3 px-2 ${fold("md:justify-center md:px-0")}`} title={collapsed ? user?.name : undefined}>

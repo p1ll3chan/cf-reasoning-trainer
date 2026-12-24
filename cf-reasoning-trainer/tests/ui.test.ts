@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import App from "../client/src/App";
 import { queryClient } from "../client/src/lib/queryClient";
-import { facultyNavigation, navigation } from "../client/src/lib/navigation";
+import { clubOf, clubPath, clubSections, currentSection, facultyNavigation, navigation } from "../client/src/lib/navigation";
 import { afterAuth, isStudentPage, safeNext, signInPath } from "../client/src/lib/workspace";
 
 const testUser = { id: 9271, username: "synthetic_user", name: "Synthetic User" };
@@ -134,4 +134,33 @@ test("each account type has its own sign-in page, and lands in its own workspace
   assert.equal(signInPath("/clubs/3/students/9", "student"), "/faculty/auth?next=%2Fclubs%2F3%2Fstudents%2F9");
   assert.equal(signInPath("/today", "faculty"), "/auth?next=%2Ftoday");
   assert.deepEqual(["//evil.test", "/\\evil.test", "https://evil.test", "", "/clubs"].map(safeNext), [null, null, null, null, "/clubs"]);
+});
+
+test("inside a club the sidebar lists that club's sections for the member's role", () => {
+  const ids = (role: "owner" | "mentor" | "student", faculty: boolean) => clubSections(role, faculty).map(s => s.id).join(" ");
+  assert.equal(ids("owner", true), "home calendar contests students assignments requests sheets library members invites");
+  assert.equal(ids("mentor", true), "home calendar contests students assignments requests sheets library");
+  assert.equal(ids("mentor", false), "home calendar blitz contests students assignments requests sheets library");
+  assert.equal(ids("student", false), "home calendar blitz contests mine ask sheets library");
+  assert.equal(currentSection("tab=library", clubSections("student", false)).id, "library");
+  assert.equal(currentSection("tab=members", clubSections("student", false)).id, "home", "a section the member can't open falls back to the club home");
+  assert.deepEqual([clubPath(7), clubPath(7, "contests")], ["/clubs/7", "/clubs/7?tab=contests"]);
+  assert.deepEqual([clubOf("/clubs/7"), clubOf("/clubs/7/students/3"), clubOf("/clubs"), clubOf("/clubs/sharing")], [{ id: 7, student: false }, { id: 7, student: true }, null, null]);
+
+  const render = (path: string, search: string, role: string) => {
+    queryClient.clear();
+    queryClient.setQueryData(["/api/user"], { ...testUser, accountType: role === "owner" ? "faculty" : "student" });
+    queryClient.setQueryData(["/api/codeforces/profile", testUser.id], null);
+    queryClient.setQueryData(["/api/clubs/7"], { id: 7, name: "Test Club", role, lead: false, memberCount: 3, studentCount: 1, ownerCount: 1, limits: { ownedClubs: 5, members: 200, activeCodes: 5 } });
+    const hook = (): [string, (to: string) => void] => [path, () => {}];
+    return renderToStaticMarkup(createElement(Router, { hook, ssrSearch: search, children: createElement(App) }));
+  };
+  const active = (html: string, href: string) => new RegExp(`<a(?=[^>]*href="${href.replace("?", "\\?")}")(?=[^>]*aria-current="page")`).test(html);
+  const home = render("/clubs/7", "", "owner");
+  assert.match(home, /aria-label="Club areas"/); assert.match(home, /href="\/clubs"[^>]*>.*?All clubs/); assert.ok(active(home, "/clubs/7")); assert.match(home, /Leave club/);
+  assert.doesNotMatch(home, /href="\/settings"|role="tablist"/, "general pages and tabs are not repeated");
+  const contests = render("/clubs/7", "tab=contests", "student");
+  assert.ok(active(contests, "/clubs/7?tab=contests")); assert.match(contests, /<h1[^>]*>Contests<\/h1>/); assert.doesNotMatch(contests, /Leave club|tab=members/);
+  assert.ok(active(render("/clubs/7/students/3", "", "owner"), "/clubs/7?tab=students"));
+  assert.match(render("/clubs", "", "student"), /aria-label="Training areas"/);
 });

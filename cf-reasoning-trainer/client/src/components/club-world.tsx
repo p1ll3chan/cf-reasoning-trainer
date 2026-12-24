@@ -149,7 +149,7 @@ export function ContestsTab({ clubId }: { clubId: number }) {
     onSuccess: async r => { setCreating(false); setForm({ title: "", start: "", duration: 120, problems: "" }); await client.invalidateQueries({ queryKey: [`${base(clubId)}/contests`] }); setOpen(r.id); } });
   const now = useNow(30000);
   const selected = open ?? list.data?.contests[0]?.id ?? null;
-  return <div className="grid gap-6 xl:grid-cols-[minmax(0,20rem)_1fr]">
+  return <div className={`grid gap-6 ${selected ? "xl:grid-cols-[minmax(0,20rem)_1fr]" : ""}`}>
     <div className="space-y-4">
       {list.data?.canCreate && (creating
         ? <Box title="New contest" icon={<Plus className="h-4 w-4" aria-hidden="true" />}><form className="space-y-3" onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate(); }}>

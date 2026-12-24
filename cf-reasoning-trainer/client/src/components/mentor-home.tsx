@@ -1,5 +1,6 @@
 // C5 mentor home: "how is my club doing today" for owners and mentors, on the dashboard.
 // Only data the sharing page lists as shared with mentors (server/clubs/service.ts overview()).
+import { clubPath } from "@/lib/navigation";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Inbox } from "lucide-react";
@@ -55,13 +56,13 @@ function ClubToday({ club }: { club: MyClub }) {
         <p className="club-sub">today · {shortDate(q.data.today)} · {totals.students} student{totals.students === 1 ? "" : "s"}</p></div>
       <Link href={`/clubs/${club.id}`} className="text-sm font-semibold text-primary">Open club</Link>
     </div>
-    {!students.length ? <p className="text-sm">No students yet. <Link href={`/clubs/${club.id}`} className="text-primary">Create an invite code</Link> and share it with your club.</p> : <>
+    {!students.length ? <p className="text-sm">No students yet. <Link href={clubPath(club.id, "invites")} className="text-primary">Create an invite code</Link> and share it with your club.</p> : <>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
       <Stat label="practised today" value={`${totals.practisedToday}/${totals.students}`} tone={totals.practisedToday ? "bg-success" : "bg-card"} />
       <Stat label="problems solved today" value={String(totals.solvedToday)} />
       <Stat label="idle 3+ days" value={String(totals.idle3)} tone={totals.idle3 ? "bg-highlight" : "bg-card"} />
       <Stat label="overdue assignments" value={String(totals.overdue)} tone={totals.overdue ? "bg-highlight" : "bg-card"} />
-      <Stat label="requests waiting" value={String(totals.waitingRequests)} tone={totals.waitingRequests ? "bg-primary" : "bg-card"} href={`/clubs/${club.id}`} />
+      <Stat label="requests waiting" value={String(totals.waitingRequests)} tone={totals.waitingRequests ? "bg-primary" : "bg-card"} href={clubPath(club.id, "requests")} />
     </div>
     {flagged.length > 0 && <div className="space-y-2" aria-label="Needs a look today">
       <p className="flex items-center gap-2 font-mono text-xs font-bold uppercase"><AlertTriangle className="h-4 w-4" aria-hidden="true" />Needs a look today</p>
