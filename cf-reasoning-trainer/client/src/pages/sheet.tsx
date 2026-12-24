@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getJson, refreshClubs, send, type MyClub } from "@/lib/clubs";
+import { ClubPicker } from "@/components/club-picker";
 import { refreshSheets, type SheetDetail, type SheetItem } from "@/lib/sheets";
 import { ProgressBar } from "@/pages/sheets";
 import { Cover } from "@/components/sheet-look";
@@ -50,7 +50,7 @@ function OwnerTools({ sheet }: { sheet: SheetDetail }) {
   const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
   const staffClubs = clubs.data?.filter(c => c.role !== "student") ?? [];
   const rename = useMutation({ mutationFn: () => send("PATCH", `/api/sheets/${sheet.id}`, { title }), onSuccess: () => refreshSheets(client) });
-  const share = useMutation({ mutationFn: (clubId: number | null) => send("POST", `/api/sheets/${sheet.id}/share`, { clubId }),
+  const share = useMutation({ mutationFn: (clubIds: number[]) => send("POST", `/api/sheets/${sheet.id}/share`, { clubIds }),
     onSuccess: async () => { await refreshSheets(client); await refreshClubs(client); } });
   const remove = useMutation({ mutationFn: () => send("DELETE", `/api/sheets/${sheet.id}`), onSuccess: async () => { await refreshSheets(client); navigate("/sheets"); } });
   return <section aria-labelledby="owner-heading" className="space-y-4 border-[3px] border-foreground bg-card p-4 shadow-hard">
@@ -58,18 +58,14 @@ function OwnerTools({ sheet }: { sheet: SheetDetail }) {
     <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e: FormEvent) => { e.preventDefault(); if (title.trim()) rename.mutate(); }}>
       <div className="flex-1 space-y-1.5"><Label htmlFor="rename">Sheet name</Label><Input id="rename" value={title} maxLength={SHEET_LIMITS.sheetTitle} onChange={e => setTitle(e.target.value)} /></div>
       <Button type="submit" variant="outline" disabled={rename.isPending || !title.trim() || title === sheet.title}>Rename</Button></form>
-    <div className="space-y-1.5"><Label htmlFor="share">Share with a club</Label>
-      <Select value={sheet.clubId ? String(sheet.clubId) : "none"} onValueChange={v => share.mutate(v === "none" ? null : Number(v))} disabled={share.isPending}>
-        <SelectTrigger id="share"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="none">Not shared (private)</SelectItem>
-          {staffClubs.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent></Select>
-      <p className="text-xs text-muted-foreground">Members of the club see this sheet and their own progress. Mentors and owners see each student's progress on it.
-        {!staffClubs.length && " You can share only with clubs where you're a mentor or owner."}</p>
+    <div className="space-y-1.5">
+      <ClubPicker clubs={staffClubs} value={sheet.clubs.map(c => c.id)} onChange={ids => share.mutate(ids)} disabled={share.isPending} />
+      {!clubs.isLoading && !staffClubs.length && <p className="text-xs text-muted-foreground">You can share only with clubs where you're a mentor or owner.</p>}
       {share.isError && <p role="alert" className="text-sm text-destructive">{(share.error as Error).message}</p>}</div>
     <Button variant="destructive" onClick={() => setDeleting(true)}>Delete sheet</Button>
     <AlertDialog open={deleting} onOpenChange={setDeleting}><AlertDialogContent>
       <AlertDialogTitle>Delete {sheet.title}?</AlertDialogTitle>
-      <AlertDialogDescription>This removes the sheet and everyone's tick-offs on it{sheet.clubName ? `, including students in ${sheet.clubName}` : ""}. Codeforces submissions aren't affected. This can't be undone.</AlertDialogDescription>
+      <AlertDialogDescription>This removes the sheet and everyone's tick-offs on it{sheet.clubs.length ? `, including students in ${sheet.clubs.map(c => c.name).join(", ")}` : ""}. Codeforces submissions aren't affected. This can't be undone.</AlertDialogDescription>
       {remove.isError && <p role="alert" className="text-sm text-destructive">{(remove.error as Error).message}</p>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction className="bg-destructive" onClick={e => { e.preventDefault(); remove.mutate(); }}>Delete</AlertDialogAction></div>
@@ -93,7 +89,7 @@ export default function SheetPage() {
       <div className="flex flex-wrap items-center gap-5 p-5">
         {!faculty && <Donut size={96} parts={[{ label: "done", value: done, color: "#4ADE80" }, { label: "left", value: Math.max(0, s.items.length - done), color: "hsl(var(--card))" }]}
           label={`Your progress: ${done} of ${s.items.length} done`} center={<span className="font-mono text-lg font-bold">{s.items.length ? Math.round((done / s.items.length) * 100) : 0}%</span>} />}
-        <div className="min-w-0 flex-1 space-y-2"><p className="club-sub">{s.items.length} problems · {s.clubName ? `shared with ${s.clubName}` : "private"}{s.mine ? "" : ` · by ${s.ownerName}`}</p>
+        <div className="min-w-0 flex-1 space-y-2"><p className="club-sub">{s.items.length} problems · {s.clubs.length ? `shared with ${s.clubs.map(c => c.name).join(", ")}` : "private"}{s.mine ? "" : ` · by ${s.ownerName}`}</p>
           {!faculty && <div className="max-w-md"><ProgressBar done={done} total={s.items.length} label="Your progress" /></div>}
           {s.sourceName && <p className="truncate font-mono text-[11px] text-muted-foreground">from {s.sourceName}</p>}</div>
       </div></header>

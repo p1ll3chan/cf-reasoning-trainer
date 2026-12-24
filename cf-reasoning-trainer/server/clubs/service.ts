@@ -1,6 +1,7 @@
 // C1 club service (docs/CLUB_PLATFORM_PLAN.md D9-D32). Every function that touches club
 // data takes a Membership from access.ts. Other members are exposed only as id, username
 // and display name (D15); a user's own Codeforces and training data is never written here.
+import { missingProblemMessage, type FetchLatestProblems } from "../codeforces/catalog";
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { HttpError } from "../http";
@@ -19,7 +20,7 @@ function newInviteCode() {
   return code;
 }
 
-export function createClubService(pool: Pool) {
+export function createClubService(pool: Pool, fetchLatestProblems: FetchLatestProblems) {
   async function tx<T>(work: (client: PoolClient) => Promise<T>) {
     const client = await pool.connect();
     try { await client.query("begin"); const result = await work(client); await client.query("commit"); return result; }
@@ -237,9 +238,9 @@ export function createClubService(pool: Pool) {
       from club_assignments a where a.club_id=$1 and a.student_id=$2`, [m.clubId, studentId]);
     const { rows: sheets } = await pool.query<{ id: number; title: string; total: number; done: number }>(`select sh.id,sh.title,
         count(i.id)::int as total, count(c.item_id)::int as done
-      from sheets sh join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
+      from sheets sh join sheet_clubs sc on sc.sheet_id=sh.id join club_memberships staff on staff.club_id=sc.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
       left join sheet_items i on i.sheet_id=sh.id left join sheet_item_checks c on c.item_id=i.id and c.user_id=$2
-      where sh.club_id=$1 group by sh.id,sh.title order by sh.title,sh.id`, [m.clubId, studentId]);
+      where sc.club_id=$1 group by sh.id,sh.title order by sh.title,sh.id`, [m.clubId, studentId]);
     const { rows: [member] } = await pool.query<{ lead: boolean; joinedAt: Date }>(`select is_lead as lead,joined_at as "joinedAt" from club_memberships
       where club_id=$1 and user_id=$2`, [m.clubId, studentId]);
     const solved180 = profileId ? Number((await pool.query(`select count(distinct problem_key)::int as n from user_cf_submissions
@@ -257,8 +258,8 @@ export function createClubService(pool: Pool) {
         from user_cf_submissions s where s.profile_id in (select pid from st where pid is not null) and s.verdict='OK' and s.problem_key is not null
         group by 1,2) f where f.at_ >= now()-interval '8 days'),
       ticks as (select c.user_id,(c.checked_at at time zone $2)::date as day from sheet_item_checks c join sheet_items i on i.id=c.item_id join sheets sh on sh.id=i.sheet_id
-        join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
-        where sh.club_id=$1 and c.checked_at >= now()-interval '8 days')
+        join sheet_clubs sc on sc.sheet_id=sh.id join club_memberships staff on staff.club_id=sc.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
+        where sc.club_id=$1 and c.checked_at >= now()-interval '8 days')
       select st.id as "userId",st.name,st.username,st.is_lead as lead,
         (select count(distinct d) from (select day as d from cf where profile_id=st.pid union select day from ticks where user_id=st.id) x
           where d > (now() at time zone $2)::date - 7)::int as "activeDays7",
@@ -300,8 +301,8 @@ export function createClubService(pool: Pool) {
     const { rows: sheetDays } = await pool.query<{ userId: number; day: string; ticks: number }>(
       `select c.user_id as "userId",to_char((c.checked_at at time zone $3)::date,'YYYY-MM-DD') as day,count(*)::int as ticks
        from sheet_item_checks c join sheet_items i on i.id=c.item_id join sheets sh on sh.id=i.sheet_id
-       join club_memberships staff on staff.club_id=sh.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
-       where sh.club_id=$1 and c.user_id=any($2::int[]) and c.checked_at >= now()-interval '61 days' group by 1,2`, [m.clubId, ids, timeZone]);
+       join sheet_clubs sc on sc.sheet_id=sh.id join club_memberships staff on staff.club_id=sc.club_id and staff.user_id=sh.owner_id and staff.role in ('owner','mentor')
+       where sc.club_id=$1 and c.user_id=any($2::int[]) and c.checked_at >= now()-interval '61 days' group by 1,2`, [m.clubId, ids, timeZone]);
     const { rows: ratingRows } = await pool.query<{ profileId: number; old: number | null; latest: number | null }>(
       `select profile_id as "profileId",
          (array_agg(old_rating order by rating_update_at) filter (where rating_update_at >= now()-interval '30 days'))[1] as old,
@@ -345,9 +346,14 @@ export function createClubService(pool: Pool) {
     if (!allows(m.role, "assign")) throw new HttpError(403, "Your role in this club can't do that");
     const ref = parseProblemRef(query);
     if (!ref) throw new HttpError(400, "Enter a problem like 1850C or paste its Codeforces link");
-    const { rows: [problem] } = await pool.query(`select key,name,rating,contest_id as "contestId",problem_index as index from cf_problems
-      where contest_id=$1 and upper(problem_index)=$2 order by in_problemset desc limit 1`, [ref.contestId, ref.index]);
-    if (!problem) throw new HttpError(404, `${ref.contestId}${ref.index} isn't in the problem catalog`);
+    const find = async () => (await pool.query(`select key,name,rating,contest_id as "contestId",problem_index as index from cf_problems
+      where contest_id=$1 and upper(problem_index)=$2 order by in_problemset desc limit 1`, [ref.contestId, ref.index])).rows[0];
+    let problem = await find();
+    if (!problem) {
+      const current = await fetchLatestProblems();
+      problem = await find();
+      if (!problem) throw new HttpError(404, missingProblemMessage(`${ref.contestId}${ref.index}`, current));
+    }
     return problem;
   }
   async function assign(m: Membership, input: z.output<typeof assignmentInput>) {

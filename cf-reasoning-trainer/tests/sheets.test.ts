@@ -66,14 +66,14 @@ test("C3 sheets: upload contract, privacy, sharing, progress and consistency", {
 
     await t.test("personal sheets are private; club sheets are visible to members while the sharer is staff (D39, OV5)", async () => {
       assert.equal((await student.browser.request("GET", `/api/sheets/${sheetId}`)).status, 404);
-      assert.equal((await student.browser.request("POST", `/api/sheets/${sheetId}/share`, { clubId: club.id })).status, 404);
-      assert.equal((await outsider.browser.request("POST", `/api/sheets/${sheetId}/share`, { clubId: club.id })).status, 404);
-      assert.equal((await mentor.browser.request("POST", `/api/sheets/${sheetId}/share`, { clubId: club.id })).status, 200);
+      assert.equal((await student.browser.request("POST", `/api/sheets/${sheetId}/share`, { clubIds: [club.id] })).status, 404);
+      assert.equal((await outsider.browser.request("POST", `/api/sheets/${sheetId}/share`, { clubIds: [club.id] })).status, 404);
+      assert.equal((await mentor.browser.request("POST", `/api/sheets/${sheetId}/share`, { clubIds: [club.id] })).status, 200);
       assert.equal((await student.browser.request("GET", `/api/sheets/${sheetId}`)).status, 200);
       assert.equal((await student.browser.request("PATCH", `/api/sheets/${sheetId}`, { title: "Mine now" })).status, 403);
       assert.equal((await outsider.browser.request("GET", `/api/sheets/${sheetId}`)).status, 404);
       const studentSheet = await student.browser.request("POST", "/api/sheets", { title: "My own", rows: rows(["1850C"]) });
-      assert.equal((await student.browser.request("POST", `/api/sheets/${studentSheet.data.id}/share`, { clubId: club.id })).status, 403, "students can't share with a club");
+      assert.equal((await student.browser.request("POST", `/api/sheets/${studentSheet.data.id}/share`, { clubIds: [club.id] })).status, 403, "students can't share with a club");
       const listed = await student.browser.request("GET", `/api/clubs/${club.id}/sheets`);
       assert.deepEqual(listed.data.map((s: { id: number }) => s.id), [sheetId]);
       // When the sharer stops being staff here, the sheet is hidden from members with no cleanup write.
@@ -81,6 +81,32 @@ test("C3 sheets: upload contract, privacy, sharing, progress and consistency", {
       assert.equal((await student.browser.request("GET", `/api/sheets/${sheetId}`)).status, 404);
       assert.equal((await mentor.browser.request("POST", "/api/clubs/join", { code: await mentorCode() })).status, 200);
       assert.equal((await student.browser.request("GET", `/api/sheets/${sheetId}`)).status, 200);
+    });
+
+    await t.test("an upload can go straight to several clubs; each viewer sees only the names of clubs they are in (C11)", async () => {
+      const second = (await owner.browser.request("POST", "/api/clubs", { name: "Second club" })).data;
+      const upload = (clubIds: number[], from = owner) => from.browser.request("POST", "/api/sheets", { title: "Shared at once", rows: rows(["1850C"]), clubIds });
+      const names = (r: { data: { clubs: Array<{ name: string }> } }) => r.data.clubs.map(c => c.name);
+      const made = await upload([club.id, second.id, club.id]); assert.equal(made.status, 201);
+      const url = `/api/sheets/${made.data.id}`;
+      assert.equal(names(await owner.browser.request("GET", url)).length, 2);
+      const seen = names(await student.browser.request("GET", url)); assert.equal(seen.length, 1); assert.ok(!seen.includes("Second club"));
+      const mine = (await student.browser.request("GET", "/api/sheets")).data.filter((s: { id: number }) => s.id === made.data.id);
+      assert.equal(mine.length, 1); assert.deepEqual(names({ data: mine[0] }), seen);
+      assert.equal((await owner.browser.request("GET", `/api/clubs/${second.id}/sheets`)).data.length, 1);
+      // Sharing with a club you don't run is refused as a whole, and nothing is created or changed.
+      const count = async () => (await pool.query("select count(*)::int as n from sheets")).rows[0].n, before = await count();
+      assert.equal((await upload([club.id], student)).status, 403);
+      assert.equal((await upload([second.id], mentor)).status, 404);
+      assert.equal(await count(), before);
+      assert.equal((await owner.browser.request("POST", `${url}/share`, { clubIds: [club.id, 999999] })).status, 404);
+      assert.equal(names(await owner.browser.request("GET", url)).length, 2);
+      // Untagging one club hides it there only; deleting a club leaves the sheet.
+      assert.equal((await owner.browser.request("POST", `${url}/share`, { clubIds: [second.id] })).status, 200);
+      assert.equal((await student.browser.request("GET", url)).status, 404);
+      assert.equal((await owner.browser.request("DELETE", `/api/clubs/${second.id}`, { confirmName: "Second club" })).status, 200);
+      assert.deepEqual(names(await owner.browser.request("GET", url)), []);
+      assert.equal((await owner.browser.request("DELETE", url)).status, 200);
     });
 
     await t.test("progress: a tick-off or an accepted submission marks an item done; staff see each student's count (D43)", async () => {

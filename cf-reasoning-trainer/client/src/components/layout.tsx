@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { BrainCircuit, CalendarDays, ChartNoAxesCombined, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Settings2, Users, X } from "lucide-react";
+import { BrainCircuit, CalendarDays, ChartNoAxesCombined, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Newspaper, Settings2, Users, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getJson, type Sharing } from "@/lib/clubs";
 import { useAuth } from "@/hooks/use-auth";
@@ -12,7 +12,7 @@ import { useApplyAppearance } from "@/lib/appearance";
 import { BRAND } from "@shared/brand";
 import { useCoachNotifications } from "@/components/coach-requests";
 
-const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, sheets: FileSpreadsheet, progress: ChartNoAxesCombined, settings: Settings2 };
+const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, sheets: FileSpreadsheet, blogs: Newspaper, progress: ChartNoAxesCombined, settings: Settings2 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logoutMutation } = useAuth();

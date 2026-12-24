@@ -37,7 +37,7 @@ export function sheetsRouter(sheets: ReturnType<typeof createSheetService>) {
     const template = sheetTemplate(String(req.params.templateId));
     if (!template) throw new HttpError(404, "Sheet template not found");
     const created = await sheets.create(req.user!.id, { title: template.title, sourceName: `${template.by} · ${template.sourceUrl}`.slice(0, 200),
-      rows: template.rows.map((r, i) => ({ row: i + 1, link: r.link, title: r.title, note: r.note })) });
+      clubIds: [], rows: template.rows.map((r, i) => ({ row: i + 1, link: r.link, title: r.title, note: r.note })) });
     await sheets.setStyle(created.id, req.user!.id, { color: template.color, wallpaper: template.wallpaper, sticker: template.sticker });
     res.status(201).json(created);
   }));
@@ -50,7 +50,7 @@ export function sheetsRouter(sheets: ReturnType<typeof createSheetService>) {
   }));
   router.delete("/:sheetId", asyncHandler(async (req, res) => { res.json(await sheets.remove(id.parse(req.params.sheetId), req.user!.id)); }));
   router.post("/:sheetId/share", writeLimiter, asyncHandler(async (req, res) => {
-    res.json(await sheets.share(id.parse(req.params.sheetId), req.user!.id, input(shareSheetInput, req.body).clubId));
+    res.json(await sheets.share(id.parse(req.params.sheetId), req.user!.id, input(shareSheetInput, req.body).clubIds));
   }));
   router.put("/:sheetId/items/:itemId/check", asyncHandler(async (req, res) => {
     res.json(await sheets.setCheck(id.parse(req.params.sheetId), id.parse(req.params.itemId), req.user!.id, true));

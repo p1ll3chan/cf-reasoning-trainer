@@ -19,6 +19,7 @@ import ClubPage from "@/pages/club";
 import StudentProfilePage from "@/pages/student-profile";
 import SheetsPage from "@/pages/sheets";
 import SheetPage from "@/pages/sheet";
+import BlogsPage from "@/pages/blogs";
 import LandingPage from "@/pages/landing";
 import PracticePage from "@/pages/practice";
 import StatementHelperPage from "@/pages/statement-helper";
@@ -37,6 +38,7 @@ const pages: Record<TrainingRoute, ComponentType> = {
   "/reasoning": ReasoningProfile,
   "/clubs": ClubsPage,
   "/sheets": SheetsPage,
+  "/blogs": BlogsPage,
   "/progress": ProgressHistory,
   "/settings": SettingsPage,
 };

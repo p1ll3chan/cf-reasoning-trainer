@@ -2,6 +2,7 @@
 // Every function takes a Membership from access.ts. Results come from Codeforces verdicts after a sync:
 // this is not a judge (AGENTS.md), and nothing here is visible outside the club.
 import type { Pool } from "pg";
+import { missingProblemMessage, type FetchLatestProblems } from "../codeforces/catalog";
 import { HttpError } from "../http";
 import type { Membership } from "./access";
 import { allows } from "./access";
@@ -11,7 +12,7 @@ import { parseCodeforcesProblem } from "../../shared/sheets";
 type Consistency = (userId: number) => Promise<{ streak: number; heatmap: Array<{ day: string; count: number }> }>;
 type SyncUser = (userId: number) => Promise<void>;
 
-export function createClubWorld(pool: Pool, deps: { consistency: Consistency; syncUser: SyncUser; now?: () => Date }) {
+export function createClubWorld(pool: Pool, deps: { consistency: Consistency; syncUser: SyncUser; fetchLatestProblems: FetchLatestProblems; now?: () => Date }) {
   const now = deps.now ?? (() => new Date());
 
   // ---- chat --------------------------------------------------------------------------
@@ -138,14 +139,22 @@ export function createClubWorld(pool: Pool, deps: { consistency: Consistency; sy
   }
   async function createContest(m: Membership, input: { title: string; startsAt: string; durationMinutes: number; problems: string[] }) {
     if (!allows(m.role, "assign")) throw new HttpError(403, "Only mentors and owners can create contests");
-    const keys: string[] = [];
+    const wanted = new Map<string, string>();
     for (const raw of input.problems) {
       const ref = parseCodeforcesProblem(raw);
       if (!ref) throw new HttpError(400, `"${raw.slice(0, 40)}" isn't a Codeforces problem link or code like 1850C`);
-      const key = `c:${ref.contestId}:${ref.index}`;
-      const { rows: [known] } = await pool.query("select 1 from cf_problems where key=$1", [key]);
-      if (!known) throw new HttpError(400, `${ref.contestId}${ref.index} isn't in the problem catalog yet`);
-      if (!keys.includes(key)) keys.push(key);
+      wanted.set(`c:${ref.contestId}:${ref.index}`, `${ref.contestId}${ref.index}`);
+    }
+    const keys = [...wanted.keys()];
+    const findMissing = async () => {
+      const { rows } = await pool.query<{ key: string }>("select key from cf_problems where key=any($1::text[])", [keys]);
+      return keys.filter(key => !rows.some(r => r.key === key));
+    };
+    let missing = await findMissing();
+    if (missing.length) {
+      const current = await deps.fetchLatestProblems();
+      missing = await findMissing();
+      if (missing.length) throw new HttpError(400, missingProblemMessage(missing.map(key => wanted.get(key)).join(", "), current));
     }
     const { rows: [row] } = await pool.query("insert into club_contests(club_id,created_by,title,starts_at,duration_minutes,problem_keys) values($1,$2,$3,$4,$5,$6::jsonb) returning id",
       [m.clubId, m.userId, input.title, input.startsAt, input.durationMinutes, JSON.stringify(keys)]);

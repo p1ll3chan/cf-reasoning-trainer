@@ -1,6 +1,7 @@
 // C6: learning resources for the whole club or one student, on the mentor home. Rule picks are free;
 // "Rank with AI" asks the server's OpenRouter step to order and explain them (catalog entries only).
 import { useState } from "react";
+import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, CalendarClock, ExternalLink, Sparkles } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -91,6 +92,7 @@ export function ClubResources({ clubId, students, fixedStudent }: { clubId: numb
           <ul className="mt-1.5 space-y-1 text-sm">{d.contests.map(c => <li key={c.id}><a href={c.url} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-4 hover:underline">{c.name}</a> <span className="font-mono text-[11px] text-muted-foreground">{when(c.startAt)}</span></li>)}</ul></div>}
       </div>}
       <p className="font-mono text-[11px] text-muted-foreground">Based on Codeforces submissions in the last 180 days. The AI step sees only anonymous numbers, never names or handles.</p>
+      {fixedStudent === undefined && <p className="text-sm">These picks come from a fixed list. To share your own links with students, use the <Link href={`/clubs/${clubId}?tab=library`} className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-4">club library</Link>.</p>}
     </>}
   </section>;
 }

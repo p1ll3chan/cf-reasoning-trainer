@@ -39,7 +39,7 @@ test("club overview: today's practice, idle days, rating change and requests; st
     await sub(pi, 5, "c:4:A", "OK", "now()-interval '1 day'"); await sub(pi, 6, "c:71:A", "WRONG_ANSWER", "now()-interval '1 day'");
     await pool.query("insert into user_cf_rating_changes(profile_id,contest_id,contest_name,rank,old_rating,new_rating,rating_update_at) values($1,1,'r1',1,1060,1000,now()-interval '3 days')", [pi]);
     // A tick on the owner's club sheet counts; a tick on the student's personal sheet (private, D41) does not.
-    const shared = (await pool.query("insert into sheets(owner_id,title,club_id) values($1,'Club sheet',$2) returning id", [owner.id, club.id])).rows[0].id;
+    const shared = (await pool.query("with s as (insert into sheets(owner_id,title) values($1,'Club sheet') returning id) insert into sheet_clubs(sheet_id,club_id) select id,$2 from s returning sheet_id as id", [owner.id, club.id])).rows[0].id;
     const personal = (await pool.query("insert into sheets(owner_id,title) values($1,'Mine') returning id", [idle.id])).rows[0].id;
     const item = async (sheet: number) => (await pool.query("insert into sheet_items(sheet_id,position,url,title) values($1,1,'https://example.com/p','p') returning id", [sheet])).rows[0].id;
     const sharedItem = await item(shared), personalItem = await item(personal);

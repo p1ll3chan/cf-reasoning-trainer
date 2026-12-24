@@ -19,6 +19,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useToast } from "@/hooks/use-toast";
 import { useAuth, useIsFaculty } from "@/hooks/use-auth";
 import { ClubCalendarTab } from "@/components/club-calendar";
+import { ClubLibraryTab } from "@/components/club-library";
 import { ClubActivity } from "@/components/club-activity";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
   type Assignment, type ClubDetail, type Comment, type Invite, type Member, type StudentRow, type Summary } from "@/lib/clubs";
@@ -273,7 +274,7 @@ function SheetsTab({ clubId, staff }: { clubId: number; staff: boolean }) {
   if (data.isLoading) return <Skeleton className="h-24" />;
   if (data.isError) return <p role="alert">Couldn't load club sheets.</p>;
   if (!data.data?.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{staff
-    ? "No sheets shared yet. Upload one on the Sheets page and share it with this club." : "Your mentors haven't shared a sheet yet."}</p>;
+    ? <>No sheets shared yet. <Link href="/sheets" className="text-primary underline">Upload one</Link> and tag this club.</> : "Your mentors haven't shared a sheet yet."}</p>;
   return <div className="space-y-4">
     <ul className="divide-y-2 divide-foreground border-[3px] border-foreground bg-card shadow-hard">{data.data.map(s => <li key={s.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[1fr_12rem_auto] sm:items-center">
       <span><Link href={`/sheets/${s.id}`} className="font-semibold text-primary">{s.title}</Link><span className="block text-xs text-muted-foreground">by {s.ownerName}</span></span>
@@ -298,7 +299,7 @@ export default function ClubPage() {
   const [leaving, setLeaving] = useState(false);
   const leave = useMutation({ mutationFn: () => send("POST", `/api/clubs/${clubId}/leave`), onSuccess: async () => { await refreshClubs(client); navigate("/clubs"); } });
   const [tab, setTab] = useState<string>("");
-  useEffect(() => { if (club.data && !tab) setTab("home"); }, [club.data, tab]);
+  useEffect(() => { if (club.data && !tab) setTab(new URLSearchParams(window.location.search).get("tab") === "library" ? "library" : "home"); }, [club.data, tab]);
   const { user } = useAuth(); const faculty = useIsFaculty();
   const notes = useCoachNotifications();
   if (club.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
@@ -328,10 +329,11 @@ export default function ClubPage() {
         {staff && <TabsTrigger value="assignments">Assignments</TabsTrigger>}
         {staff ? <TabsTrigger value="requests">Requests{(notes.data?.coachDigest ?? 0) > 0 ? ` (${notes.data!.coachDigest})` : ""}</TabsTrigger> : <TabsTrigger value="ask">Ask coach</TabsTrigger>}
         <TabsTrigger value="sheets">Sheets</TabsTrigger>
+        <TabsTrigger value="library">Library</TabsTrigger>
         {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
         {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
       </TabsList></div>
-      {c.lead && tab !== "calendar" && <div className="pt-4"><ClubActivity club={c} /></div>}
+      {c.lead && tab !== "calendar" && tab !== "library" && <div className="pt-4"><ClubActivity club={c} /></div>}
       <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
       <TabsContent value="calendar" className="pt-4"><ClubCalendarTab clubId={clubId} openContests={() => setTab("contests")} /></TabsContent>
       {!faculty && <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>}
@@ -339,6 +341,7 @@ export default function ClubPage() {
       <TabsContent value="requests" className="pt-4">{staff && <CoachInbox clubId={clubId} />}</TabsContent>
       <TabsContent value="ask" className="pt-4"><div className="max-w-2xl border-[3px] border-foreground bg-card p-4 shadow-hard"><AskCoach clubId={clubId} /></div></TabsContent>
       <TabsContent value="sheets" className="pt-4"><SheetsTab clubId={clubId} staff={staff} /></TabsContent>
+      <TabsContent value="library" className="pt-4"><ClubLibraryTab clubId={clubId} /></TabsContent>
       {!staff && <TabsContent value="mine" className="pt-4"><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}
       {staff && <TabsContent value="students" className="pt-4"><StudentsTab clubId={clubId} isOwner={c.role === "owner"} /></TabsContent>}
       {staff && <TabsContent value="assignments" className="space-y-4 pt-4"><AssignForm clubId={clubId} students={students.data ?? []} /><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}

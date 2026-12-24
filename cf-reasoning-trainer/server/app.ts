@@ -1,6 +1,8 @@
 import { createPracticeService } from "./practice/service";
 import { createClubWorld } from "./clubs/world";
 import { createClubCalendar } from "./clubs/calendar";
+import { createClubLibrary } from "./clubs/library";
+import { createBlogService } from "./blogs/service";
 import { createContestFeed } from "./clubs/contest-feed";
 import { createClubService } from "./clubs/service";
 import { createSheetService } from "./sheets/service";
@@ -18,7 +20,7 @@ import { createNotesService } from "./services/notes.service";
 import { setupPassport } from "./passport";
 import { mutationProtection } from "./middlewares/security";
 import { createRoutes } from "./routes";
-import { errorHandler } from "./http";
+import { asyncHandler, errorHandler, HttpError } from "./http";
 import { createCodeforcesClient, postgresRequestGate, type CodeforcesClient } from "./codeforces/client";
 import { createStatementService } from "./statements/service";
 import { createCoachService } from "./coach/service";
@@ -35,7 +37,7 @@ import type { ModelAdapter } from "./reasoning/model";
 
 export type LogEvent = { method: string; route: string; status: number; durationMs: number };
 export async function createApp(config: Config, database: { pool: Pool; db: Database }, log: (event: LogEvent) => void = event => console.log(JSON.stringify(event)), cfClient?: CodeforcesClient,
-  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>, aiChat?: OpenRouterChat, contestFetch?: typeof fetch) {
+  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>, aiChat?: OpenRouterChat, feedFetch?: typeof fetch) {
   await assertDatabaseIdentity(database.pool, config.DATABASE_ID);
   const app = express();
   app.disable("x-powered-by");
@@ -56,6 +58,14 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
     res.on("finish", () => log({ method: req.method, route: typeof req.route?.path === "string" ? req.route.path : "unmatched", status: res.statusCode, durationMs: Math.round(performance.now() - start) }));
     next();
   });
+  // C12: a page of blog posts asks for many small pictures at once, and a whole class can share one address, so they are
+  // served ahead of the general limit. They are public pictures, and only those of saved posts exist here.
+  const blogs = createBlogService(database.pool, feedFetch);
+  app.get("/api/blogs/images/:key", rateLimit({ windowMs: 60_000, limit: 3000, standardHeaders: "draft-8", legacyHeaders: false }), asyncHandler(async (req, res) => {
+    const image = /^[0-9a-f]{64}$/.test(String(req.params.key)) ? await blogs.image(String(req.params.key)) : null;
+    if (!image) throw new HttpError(404, "Picture not available");
+    res.set({ "Content-Type": image.contentType, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }).send(image.body);
+  }));
   // Limit anonymous session creation as well as general API use.
   app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false,
     message: { message: "Too many requests" },
@@ -74,13 +84,14 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   const auth = await createAuthService(database.db);
   const { passport, store } = setupPassport(app, database.pool, auth, config);
   const client = cfClient ?? createCodeforcesClient({ gate: postgresRequestGate(database.pool) });
-  const clubService = createClubService(database.pool), sheetService = createSheetService(database.pool);
+  const catalog = createCatalogService(database.db, database.pool, client);
+  const clubService = createClubService(database.pool, catalog.fetchLatest), sheetService = createSheetService(database.pool);
   const profileService = createProfileService(database.db, database.pool, client);
   app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
-    createCatalogService(database.db, database.pool, client), profileService,
+    catalog, profileService,
     createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
     createCoverageService(database.pool), clubService, sheetService, createContactService(database.pool), createPracticeService(database.pool),
-    createClubWorld(database.pool, { consistency: userId => sheetService.consistency(userId), syncUser: async userId => {
+    createClubWorld(database.pool, { consistency: userId => sheetService.consistency(userId), fetchLatestProblems: catalog.fetchLatest, syncUser: async userId => {
       const { rows: [p] } = await database.pool.query<{ handle: string }>("select handle from user_cf_profiles where user_id=$1 and active", [userId]);
       if (p) await profileService.sync(userId, p.handle);
     } }),
@@ -90,7 +101,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
       modelStudent: config.AI_COACH_MODEL_STUDENT, modelClub: config.AI_COACH_MODEL_CLUB,
       inputUsdPerM: config.AI_COACH_INPUT_USD_PER_M, outputUsdPerM: config.AI_COACH_OUTPUT_USD_PER_M,
       spendLimitUsd: config.AI_COACH_SPEND_LIMIT_USD, dailyCallsPerClub: config.AI_COACH_DAILY_CALLS_PER_CLUB }),
-    createClubCalendar(database.pool, createContestFeed(database.pool, { codeforces: client, fetchImpl: contestFetch }))));
+    createClubCalendar(database.pool, createContestFeed(database.pool, { codeforces: client, fetchImpl: feedFetch })), createClubLibrary(database.pool), blogs));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getJson, minutesAgo, send } from "@/lib/clubs";
+import { getJson, minutesAgo, send, type MyClub } from "@/lib/clubs";
+import { ClubPicker } from "@/components/club-picker";
 import { readSheetFile, refreshSheets, sheetTitleFromFile, type Consistency, type SheetSummary, type SheetTemplateSummary, type UploadResult } from "@/lib/sheets";
 import { Cover, StylePicker } from "@/components/sheet-look";
 import { Donut } from "@/components/charts";
@@ -32,8 +33,13 @@ function UploadCard() {
   const [rows, setRows] = useState<SheetRowInput[] | null>(null);
   const [fileName, setFileName] = useState(""); const [title, setTitle] = useState("");
   const [readError, setReadError] = useState<string | null>(null); const [reading, setReading] = useState(false);
+  const clubs = useQuery({ queryKey: ["/api/clubs"], queryFn: ({ signal }) => getJson<MyClub[]>("/api/clubs", signal) });
+  const staffClubs = clubs.data?.filter(c => c.role !== "student") ?? [];
+  // A faculty upload goes to every club they run unless they untick one; anyone else's stays private until they choose.
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const clubIds = picked ?? (faculty ? staffClubs.map(c => c.id) : []);
   const [result, setResult] = useState<UploadResult | null>(null);
-  const upload = useMutation({ mutationFn: () => send<UploadResult>("POST", "/api/sheets", { title, sourceName: fileName, rows }),
+  const upload = useMutation({ mutationFn: () => send<UploadResult>("POST", "/api/sheets", { title, sourceName: fileName, rows, clubIds }),
     onSuccess: async data => { setResult(data); await refreshSheets(client); if (!data.skipped.length) navigate(`/sheets/${data.id}`); } });
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]; setRows(null); setResult(null); setReadError(null); upload.reset();
@@ -60,7 +66,9 @@ function UploadCard() {
         <p className="font-mono text-sm">{rows.length} rows found in {fileName}</p>
         <div className="space-y-1.5"><Label htmlFor="sheet-title">Sheet name</Label>
           <Input id="sheet-title" value={title} onChange={e => setTitle(e.target.value)} maxLength={SHEET_LIMITS.sheetTitle} required /></div>
-        <Button type="submit" disabled={upload.isPending || !title.trim()}>{upload.isPending ? "Uploading…" : "Create sheet"}</Button>
+        {staffClubs.length > 0 && <ClubPicker clubs={staffClubs} value={clubIds} onChange={setPicked} disabled={upload.isPending} />}
+        {clubs.isError && <p role="alert" className="text-sm text-destructive">Couldn't load your clubs, so this sheet will be private. You can share it later from its page.</p>}
+        <Button type="submit" disabled={upload.isPending || clubs.isLoading || !title.trim()}>{upload.isPending ? "Uploading…" : "Create sheet"}</Button>
       </>}
       {upload.isError && <p role="alert" className="text-sm font-semibold text-destructive">{(upload.error as Error).message}</p>}
       {result && result.skipped.length > 0 && <div role="status" className="space-y-2 border-2 border-dashed border-foreground bg-background p-3 text-sm">
@@ -118,7 +126,7 @@ function SheetCard({ s }: { s: SheetSummary }) {
           label={`${s.title}: ${s.done} of ${s.total} done`} center={<span className="font-mono text-xs font-bold">{pct}%</span>} />}
         <span className="min-w-0 flex-1"><span className="block font-display text-lg font-extrabold uppercase leading-tight">{s.title}</span>
           <span className="block font-mono text-[11px] text-muted-foreground">{faculty ? `${s.total} problems` : `${s.done}/${s.total} done`}</span>
-          <span className="mt-1 flex flex-wrap gap-1">{s.clubName ? <Badge variant="outline">{s.clubName}</Badge> : <Badge variant="outline">Private</Badge>}{!s.mine && <span className="text-xs text-muted-foreground">by {s.ownerName}</span>}</span></span>
+          <span className="mt-1 flex flex-wrap gap-1">{s.clubs.length ? s.clubs.map(c => <Badge key={c.id} variant="outline" className="max-w-full break-words">{c.name}</Badge>) : <Badge variant="outline">Private</Badge>}{!s.mine && <span className="text-xs text-muted-foreground">by {s.ownerName}</span>}</span></span>
       </div></Link>
     {s.mine && <button type="button" onClick={() => setStyling(true)} className="border-t-2 border-foreground px-3 py-1.5 text-left font-mono text-[11px] font-bold uppercase hover:bg-highlight">Change look</button>}
   </li>;
@@ -150,12 +158,13 @@ export default function SheetsPage() {
   const mine = sheets.data?.filter(s => s.mine) ?? [], shared = sheets.data?.filter(s => !s.mine) ?? [];
   const gallery = (items: SheetSummary[]) => <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{items.map(s => <SheetCard key={s.id} s={s} />)}</ul>;
   return <div className="space-y-10">
-    <PageHeading eyebrow="problem sheets" title="Sheets" description={faculty ? "Problem lists to share with your clubs. Open a club to see each student's progress on them." : "Your problem lists as a gallery. Give each one its own colour, wallpaper and sticker."} />
+    <PageHeading eyebrow="problem sheets" title="Sheets" description={faculty ? "Upload a problem list and every club you tag gets it. Open a club to see each student's progress." : "Your problem lists as a gallery. Give each one its own colour, wallpaper and sticker."} />
     <section aria-labelledby="my-sheets" className="space-y-3"><h2 id="my-sheets" className="text-2xl">My sheets</h2>
       {sheets.isLoading ? <Skeleton className="h-40" /> : sheets.isError ? <p role="alert">Couldn't load your sheets.</p>
-        : mine.length ? gallery(mine) : <StateCard icon={<FileSpreadsheet className="h-5 w-5" />} title="No sheets yet" description={faculty ? "Add a famous sheet below or upload a spreadsheet, then share it with a club." : "Add a famous sheet below, upload a spreadsheet, or build a focus set in Settings."} />}</section>
+        : mine.length ? gallery(mine) : <StateCard icon={<FileSpreadsheet className="h-5 w-5" />} title="No sheets yet" description={faculty ? "Add a famous sheet below or upload a spreadsheet for your clubs." : "Add a famous sheet below, upload a spreadsheet, or build a focus set in Settings."} />}</section>
     {shared.length > 0 && <section aria-labelledby="club-sheets" className="space-y-3"><h2 id="club-sheets" className="text-2xl">From your clubs</h2>{gallery(shared)}</section>}
+    {faculty && <div className="max-w-3xl"><UploadCard /></div>}
     <Library owned={mine.map(s => s.title)} />
-    <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0"><UploadCard />{!faculty && <ConsistencyCard />}</div>
+    {!faculty && <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0"><UploadCard /><ConsistencyCard /></div>}
   </div>;
 }

@@ -226,13 +226,17 @@ export const sheets = pgTable("sheets", {
   ownerId: integer("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   title: varchar("title", { length: 120 }).notNull(),
   sourceName: varchar("source_name", { length: 200 }).default("").notNull(),
-  clubId: integer("club_id").references(() => clubs.id, { onDelete: "set null" }),
   // U6 gallery look: names from shared/sheet-style.ts.
   color: varchar("color", { length: 16 }).default("paper").notNull(),
   wallpaper: varchar("wallpaper", { length: 16 }).default("none").notNull(),
   sticker: varchar("sticker", { length: 16 }).default("").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, table => [index("sheets_owner_idx").on(table.ownerId), index("sheets_club_idx").on(table.clubId)]);
+}, table => [index("sheets_owner_idx").on(table.ownerId)]);
+// The clubs a sheet is tagged with (C11). Members see it while its owner is still staff in that club.
+export const sheetClubs = pgTable("sheet_clubs", {
+  sheetId: integer("sheet_id").notNull().references(() => sheets.id, { onDelete: "cascade" }),
+  clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+}, table => [primaryKey({ columns: [table.sheetId, table.clubId] }), index("sheet_clubs_club_idx").on(table.clubId)]);
 
 // Codeforces items keep contest id and index and are resolved against cf_problems when read (OV9).
 export const sheetItems = pgTable("sheet_items", {
@@ -640,6 +644,28 @@ export const clubEvents = pgTable("club_events", {
 }, table => [index("club_events_club_idx").on(table.clubId, table.startsAt), check("club_event_kind", sql`${table.kind} in ('meeting','event')`),
   check("club_event_order", sql`${table.endsAt} > ${table.startsAt}`), check("club_event_title", sql`length(trim(${table.title})) > 0`)]);
 
+// C10 club library: links shared with one club. The same link can be in a club's library once.
+export const clubLinks = pgTable("club_links", {
+  id: serial("id").primaryKey(), clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  title: varchar("title", { length: 120 }).notNull(), url: varchar("url", { length: 500 }).notNull(),
+  topic: varchar("topic", { length: 40 }), note: varchar("note", { length: 300 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(), updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [uniqueIndex("club_links_url_idx").on(table.clubId, table.url), check("club_link_url", sql`${table.url} ~ '^https?://'`),
+  check("club_link_title", sql`length(trim(${table.title})) > 0`)]);
+
+// C12 blogs: titles, dates, links and preview pictures from the feeds listed in shared/blogs.ts. Post text is never stored.
+export const blogSources = pgTable("blog_sources", {
+  source: varchar("source", { length: 32 }).primaryKey(), attemptedAt: timestamp("attempted_at", { withTimezone: true }).defaultNow().notNull(),
+  refreshedAt: timestamp("refreshed_at", { withTimezone: true }), failing: boolean("failing").default(false).notNull(),
+});
+export const blogPosts = pgTable("blog_posts", {
+  source: varchar("source", { length: 32 }).notNull().references(() => blogSources.source, { onDelete: "cascade" }),
+  url: varchar("url", { length: 500 }).notNull(), title: varchar("title", { length: 200 }).notNull(),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+  imageUrl: varchar("image_url", { length: 1000 }), imageKey: varchar("image_key", { length: 64 }),
+}, table => [primaryKey({ columns: [table.source, table.url] }), index("blog_posts_image_idx").on(table.imageKey), check("blog_post_url", sql`${table.url} ~ '^https://'`)]);
+
 // S1 Codeforces statements. A parsed statement of a finished problem never changes, so it is cached
 // permanently (no TTL); steady-state traffic to Codeforces approaches zero. Images likewise.
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -662,6 +688,11 @@ export const cfStatementCaptures = pgTable("cf_statement_captures", {
   capturedAt: timestamp("captured_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [primaryKey({ columns: [table.userId, table.contestId, table.problemIndex] }),
   check("cf_statement_capture_index", sql`${table.problemIndex} ~ '^[A-Z][0-9]?$'`)]);
+
+/** Preview pictures, by the sha-256 of their address. Fetched when first shown; removed once no saved post uses them. */
+export const blogImages = pgTable("blog_images", {
+  key: varchar("key", { length: 64 }).primaryKey(), contentType: varchar("content_type", { length: 100 }).notNull(), body: bytea("body").notNull(),
+});
 
 export const cfImages = pgTable("cf_images", {
   url: varchar("url", { length: 600 }).primaryKey(),
