@@ -7,7 +7,7 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="244 tests" src="https://img.shields.io/badge/tests-244%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="246 tests" src="https://img.shields.io/badge/tests-246%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
 **myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
@@ -88,7 +88,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 244 tests against real, disposable PostgreSQL databases
+npm test               # 246 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 

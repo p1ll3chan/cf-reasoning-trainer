@@ -3,7 +3,7 @@
 // instance is serialised at >= 2.2 s apart), and failure states that say what went wrong.
 import type { Pool } from "pg";
 import type { RequestGate } from "../codeforces/client";
-import { isChallengePage, parseStatements, StatementParseError, type ParsedStatement } from "./parse";
+import { isChallengePage, parseStatements, restoreCapturedMath, StatementParseError, type ParsedStatement } from "./parse";
 import { allowedImageUrl, IMAGE_HOSTS, IMAGE_LIMITS } from "./images";
 import { capturedProblem } from "../../shared/statements";
 export { capturedProblem };
@@ -124,7 +124,11 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
 
   async function captured(userId: number, contestId: number, index: string) {
     const { rows: [row] } = await pool.query(`select payload, captured_at as "retrievedAt" from cf_statement_captures where user_id=$1 and contest_id=$2 and problem_index=$3`, [userId, contestId, index]);
-    return row as { payload: ParsedStatement; retrievedAt: Date } | undefined;
+    const hit = row as { payload: ParsedStatement; retrievedAt: Date } | undefined;
+    // Captures saved before restoreCapturedMath kept MathJax's rendered spans and lost the TeX (10^4 shown as
+    // "104"). Treat them as absent so the workspace offers the helper again; the next capture replaces the row.
+    if (hit && /MathJax_Preview|MJXp-/.test(JSON.stringify(hit.payload))) return undefined;
+    return hit;
   }
   const shape = (hit: { payload: ParsedStatement; retrievedAt: Date }, m: ProblemMeta, contestId: number, cachedHit: boolean, source: Statement["source"]): Statement =>
     ({ ...hit.payload, contestId, title: hit.payload.title || m.title || "", rating: m.rating, tags: m.tags, sourceUrl: m.sourceUrl,
@@ -158,7 +162,7 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
     if (!page || page.contestId !== contestId || page.index !== index) throw new CaptureError("The captured page isn't this problem's Codeforces page.");
     if (input.html.length > CAPTURE_HTML_LIMIT) throw new CaptureError("The captured page is too large.");
     let parsed: ParsedStatement[];
-    try { parsed = parseStatements(input.html); }
+    try { parsed = parseStatements(restoreCapturedMath(input.html)); }
     catch (error) { if (error instanceof StatementParseError) throw new CaptureError("No problem statement was found in the captured page."); throw error; }
     const one = parsed.find(s => s.index === index);
     // The statement HTML names its index but not its contest, so the title must also match the catalog's name.
