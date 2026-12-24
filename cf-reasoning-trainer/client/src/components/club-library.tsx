@@ -47,7 +47,7 @@ export function ClubLibraryTab({ clubId }: { clubId: number }) {
   const topic = topics.find(t => t.toLowerCase() === picked?.toLowerCase()) ?? null, shown = filterLinks(links, topic, searchable ? search : "");
   return <div className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h2 className="font-display text-2xl font-extrabold uppercase">Library</h2><p className="club-sub">{canEdit ? "notes, slides and videos you share with the club" : "notes, slides and videos from your mentors and club leads"}</p></div>
+      <div><p className="text-sm text-muted-foreground">{canEdit ? "Notes, slides and videos you share with the club" : "Notes, slides and videos from your mentors and club leads"}</p></div>
       {canEdit && !draft && <Button className="min-h-11" onClick={() => setDraft(EMPTY)}><Plus className="mr-1 h-4 w-4" aria-hidden="true" />Add link</Button>}
     </div>
     {draft && <LinkForm key={draft.id ?? "new"} api={api} initial={draft} topics={topics} onDone={() => setDraft(null)} />}

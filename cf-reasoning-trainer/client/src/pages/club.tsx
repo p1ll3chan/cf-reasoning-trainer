@@ -1,17 +1,16 @@
-import { AskCoach, CoachInbox, useCoachNotifications } from "@/components/coach-requests";
+import { AskCoach, CoachInbox } from "@/components/coach-requests";
 import { BlitzTab, ClubChat, ContestsTab, Leaderboard } from "@/components/club-world";
 // /clubs/:id — role-first club page (docs/CLUB_PLATFORM_PLAN.md D20-D32).
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation, useParams } from "wouter";
+import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, ArrowLeft } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth, useIsFaculty } from "@/hooks/use-auth";
 import { ClubCalendarTab } from "@/components/club-calendar";
 import { ClubLibraryTab } from "@/components/club-library";
+import { clubPath, clubSections, currentSection } from "@/lib/navigation";
 import { ClubActivity } from "@/components/club-activity";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
   type Assignment, type ClubDetail, type Comment, type Invite, type Member, type StudentRow, type Summary } from "@/lib/clubs";
@@ -147,7 +147,7 @@ function StudentsTab({ clubId, isOwner }: { clubId: number; isOwner: boolean }) 
   if (data.isLoading) return <Skeleton className="h-40" />;
   if (data.isError) return <p role="alert">Couldn't load students. <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => void data.refetch()}>Try again</button></p>;
   const rows = data.data!;
-  if (!rows.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{isOwner ? "No students yet. Share an invite code from the Invite codes tab." : "No students yet."}</p>;
+  if (!rows.length) return <p className="border-2 border-dashed border-foreground bg-card p-6 text-muted-foreground">{isOwner ? "No students yet. Share an invite code from Invite codes in the menu." : "No students yet."}</p>;
   const choose = (id: number) => setSelected(selected === id ? null : id);
   return <div className="space-y-4">
     {lead.isError && <p role="alert" className="text-sm text-destructive">{err(lead.error)}</p>}
@@ -298,56 +298,39 @@ export default function ClubPage() {
   const students = useClubQuery<StudentRow[]>(`/api/clubs/${clubId}/students`, !!club.data && club.data.role !== "student");
   const [leaving, setLeaving] = useState(false);
   const leave = useMutation({ mutationFn: () => send("POST", `/api/clubs/${clubId}/leave`), onSuccess: async () => { await refreshClubs(client); navigate("/clubs"); } });
-  const [tab, setTab] = useState<string>("");
-  useEffect(() => { if (club.data && !tab) setTab(new URLSearchParams(window.location.search).get("tab") === "library" ? "library" : "home"); }, [club.data, tab]);
+  const search = useSearch(); const requested = new URLSearchParams(search).get("tab");
+  useEffect(() => { window.scrollTo(0, 0); }, [clubId, requested]);
   const { user } = useAuth(); const faculty = useIsFaculty();
-  const notes = useCoachNotifications();
   if (club.isLoading) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
   if (club.isError || !club.data) return <div className="space-y-3"><p role="alert">{err(club.error) ?? "Club not found"}</p><Link href="/clubs" className="text-primary underline-offset-4 hover:underline">Back to clubs</Link></div>;
   const c = club.data; const staff = c.role !== "student"; const lastOwner = c.role === "owner" && c.ownerCount <= 1;
+  const section = currentSection(search, clubSections(c.role, faculty)); const tab = section.id;
   return <div className="space-y-6">
-    {/* U5: the club is its own world, so it opens with its own banner rather than the app's page heading. */}
-    <header className="hero-ink -mx-4 flex flex-col gap-4 border-y-[3px] border-foreground px-4 py-6 text-background sm:mx-0 sm:border-[3px] sm:px-6 sm:shadow-hard-lg md:flex-row md:items-end md:justify-between">
-      <div className="min-w-0 space-y-2"><p className="text-sm"><Link href="/clubs" className="inline-flex min-h-11 items-center font-mono text-xs uppercase text-background/80 underline-offset-4 hover:underline"><ArrowLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />All clubs</Link></p>
-        <h1 className="page-title">{c.name}</h1>
+    {/* U5: the club is its own world, so its home opens with a banner. Other sections keep a small heading and leave the room to their content. */}
+    {tab === "home" ? <header className="hero-ink -mx-4 flex flex-col gap-4 border-y-[3px] border-foreground px-4 py-6 text-background sm:mx-0 sm:border-[3px] sm:px-6 sm:shadow-hard-lg md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0 space-y-2"><h1 className="page-title">{c.name}</h1>
         <p className="pt-2 font-mono text-sm text-background/80">// {c.memberCount} members · you are {c.role === "owner" ? "an owner" : `a ${c.role}`}</p></div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         {c.role === "student" && <Link href="/clubs/sharing" className="inline-flex min-h-11 items-center whitespace-nowrap text-sm text-background underline underline-offset-4">Who can see my data</Link>}
         <span title={lastOwner ? "Make another member owner first, or delete the club" : undefined}>
           <Button variant="outline" className="min-h-11 text-foreground" disabled={lastOwner} onClick={() => setLeaving(true)}>Leave club</Button></span>
       </div>
-    </header>
-    {lastOwner && <p className="text-sm text-muted-foreground">You're the only owner. Make another member owner before you can leave, or delete the club.</p>}
-    <Tabs value={tab} onValueChange={setTab}>
-      <div className="overflow-x-auto"><TabsList className="h-auto [&>button]:min-h-11">
-        <TabsTrigger value="home">Club home</TabsTrigger>
-        <TabsTrigger value="calendar">Calendar</TabsTrigger>
-        {!faculty && <TabsTrigger value="blitz">Blitz</TabsTrigger>}
-        <TabsTrigger value="contests">Contests</TabsTrigger>
-        {!staff && <TabsTrigger value="mine">My assignments</TabsTrigger>}
-        {staff && <TabsTrigger value="students">Students</TabsTrigger>}
-        {staff && <TabsTrigger value="assignments">Assignments</TabsTrigger>}
-        {staff ? <TabsTrigger value="requests">Requests{(notes.data?.coachDigest ?? 0) > 0 ? ` (${notes.data!.coachDigest})` : ""}</TabsTrigger> : <TabsTrigger value="ask">Ask coach</TabsTrigger>}
-        <TabsTrigger value="sheets">Sheets</TabsTrigger>
-        <TabsTrigger value="library">Library</TabsTrigger>
-        {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
-        {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
-      </TabsList></div>
-      {c.lead && tab !== "calendar" && tab !== "library" && <div className="pt-4"><ClubActivity club={c} /></div>}
-      <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
-      <TabsContent value="calendar" className="pt-4"><ClubCalendarTab clubId={clubId} openContests={() => setTab("contests")} /></TabsContent>
-      {!faculty && <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>}
-      <TabsContent value="contests" className="pt-4"><ContestsTab clubId={clubId} /></TabsContent>
-      <TabsContent value="requests" className="pt-4">{staff && <CoachInbox clubId={clubId} />}</TabsContent>
-      <TabsContent value="ask" className="pt-4"><div className="max-w-2xl border-[3px] border-foreground bg-card p-4 shadow-hard"><AskCoach clubId={clubId} /></div></TabsContent>
-      <TabsContent value="sheets" className="pt-4"><SheetsTab clubId={clubId} staff={staff} /></TabsContent>
-      <TabsContent value="library" className="pt-4"><ClubLibraryTab clubId={clubId} /></TabsContent>
-      {!staff && <TabsContent value="mine" className="pt-4"><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}
-      {staff && <TabsContent value="students" className="pt-4"><StudentsTab clubId={clubId} isOwner={c.role === "owner"} /></TabsContent>}
-      {staff && <TabsContent value="assignments" className="space-y-4 pt-4"><AssignForm clubId={clubId} students={students.data ?? []} /><AssignmentList clubId={clubId} role={c.role} /></TabsContent>}
-      {c.role === "owner" && <TabsContent value="members" className="pt-4"><MembersTab club={c} /></TabsContent>}
-      {c.role === "owner" && <TabsContent value="invites" className="pt-4"><InvitesTab clubId={clubId} /></TabsContent>}
-    </Tabs>
+    </header> : <header className="space-y-2"><h1 className="page-title">{section.label}</h1><p className="club-sub">{c.name}</p></header>}
+    {tab === "home" && lastOwner && <p className="text-sm text-muted-foreground">You're the only owner. Make another member owner before you can leave, or delete the club.</p>}
+    {tab === "home" && c.lead && <ClubActivity club={c} />}
+    {tab === "home" && <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div>}
+    {tab === "calendar" && <ClubCalendarTab clubId={clubId} openContests={() => navigate(clubPath(clubId, "contests"))} />}
+    {tab === "blitz" && <BlitzTab clubId={clubId} userId={user!.id} />}
+    {tab === "contests" && <ContestsTab clubId={clubId} />}
+    {tab === "requests" && <CoachInbox clubId={clubId} />}
+    {tab === "ask" && <div className="max-w-2xl border-[3px] border-foreground bg-card p-4 shadow-hard"><AskCoach clubId={clubId} /></div>}
+    {tab === "sheets" && <SheetsTab clubId={clubId} staff={staff} />}
+    {tab === "library" && <ClubLibraryTab clubId={clubId} />}
+    {tab === "mine" && <AssignmentList clubId={clubId} role={c.role} />}
+    {tab === "students" && <StudentsTab clubId={clubId} isOwner={c.role === "owner"} />}
+    {tab === "assignments" && <div className="space-y-4"><AssignForm clubId={clubId} students={students.data ?? []} /><AssignmentList clubId={clubId} role={c.role} /></div>}
+    {tab === "members" && <MembersTab club={c} />}
+    {tab === "invites" && <InvitesTab clubId={clubId} />}
     <AlertDialog open={leaving} onOpenChange={setLeaving}>
       <AlertDialogContent><AlertDialogTitle>Leave {c.name}?</AlertDialogTitle>
         <AlertDialogDescription>{c.role === "student" ? "Its mentors stop seeing your Codeforces data. Your assignments and comments stay hidden in the club, and come back if you rejoin." : "You'll stop seeing this club's students and assignments."}</AlertDialogDescription>

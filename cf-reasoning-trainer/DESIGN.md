@@ -201,7 +201,7 @@ Headings differ from body by size and face, not by weight alone.
 - **Badges:** mono, 11px, uppercase, a 2px border, square. Role badges use the role colours; others are paper.
 - **Alerts:** a 3px border. Green for success, amber for warning, red for error, paper for info. Always ink text, always a sentence that says what happened and what to do.
 - **Page title:** a black sticker tilted −1.5° with the pink 6px shadow, followed by a mono `//` subtitle with the page's key numbers.
-- **Navigation:** uppercase links with a 2px border. The active link is pink with a shadow.
+- **Navigation:** uppercase links with a 2px border. The active link is pink with a shadow. Inside a club the sidebar lists that club's sections instead of the general pages, with "All clubs" first to go back. Pages don't repeat navigation as a row of tabs.
 - **Tables:** mono uppercase headers with a 3px rule below them, 2px row rules, and mono numbers.
 - **Empty, loading and error states:** an empty state is a dashed-border box with one sentence and one action. Loading uses skeletons with the same borders. Errors use the error alert.
 
