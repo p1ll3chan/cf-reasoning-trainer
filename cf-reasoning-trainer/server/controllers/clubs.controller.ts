@@ -6,6 +6,8 @@ import { z } from "zod";
 import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
 import type { createClubService } from "../clubs/service";
+import type { ClubCalendarService } from "../clubs/calendar";
+import { calendarRange, clubEventInput } from "../../shared/calendar";
 import { timeZone } from "../../shared/training";
 import { assignmentDoneInput, assignmentInput, clubNameInput, commentInput, deleteClubInput, inviteInput, joinInput, leadInput, roleInput } from "../../shared/clubs";
 
@@ -17,7 +19,7 @@ function input<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
   return parsed.data;
 }
 
-export function clubsRouter(clubs: ReturnType<typeof createClubService>) {
+export function clubsRouter(clubs: ReturnType<typeof createClubService>, calendar: ClubCalendarService) {
   const router = Router();
   router.use(requireAuth);
   // Single-process limits, like the auth limiter (server/routes/index.ts): joins (D13) and club creation (D19).
@@ -73,6 +75,21 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>) {
   }));
   router.delete("/:clubId/invites/:inviteId", asyncHandler(async (req, res) => {
     res.json(await clubs.revokeInvite(await member(req, "manageInvites"), id.parse(req.params.inviteId)));
+  }));
+
+  // C9 club calendar: every member reads; owners, mentors and club leads write.
+  router.get("/:clubId/calendar", asyncHandler(async (req, res) => {
+    const range = input(calendarRange, { from: req.query.from, to: req.query.to });
+    res.json(await calendar.list(await member(req), range.from, range.to));
+  }));
+  router.post("/:clubId/calendar", asyncHandler(async (req, res) => {
+    res.status(201).json(await calendar.create(await member(req, "editCalendar"), input(clubEventInput, req.body)));
+  }));
+  router.put("/:clubId/calendar/:eventId", asyncHandler(async (req, res) => {
+    res.json(await calendar.update(await member(req, "editCalendar"), id.parse(req.params.eventId), input(clubEventInput, req.body)));
+  }));
+  router.delete("/:clubId/calendar/:eventId", asyncHandler(async (req, res) => {
+    res.json(await calendar.remove(await member(req, "editCalendar"), id.parse(req.params.eventId)));
   }));
 
   router.get("/:clubId/problems/lookup", asyncHandler(async (req, res) => {

@@ -21,9 +21,11 @@ const MATRIX = {
   shareSheet: ["owner", "mentor"],        // share a sheet you own with the club (C3 D39)
   setLead: ["owner", "mentor"],           // C7 D61: make a student club lead, or undo it
   seeActivity: ["owner", "mentor"],       // C7 D62: the lead activity view; club leads also get it (see LEAD_ACTIONS)
+  editCalendar: ["owner", "mentor"],      // C9: meetings and events on the club calendar; club leads also may (see LEAD_ACTIONS)
 } as const satisfies Record<string, readonly ClubRole[]>;
-// C7 D62: what a club lead (a student with the lead flag) may do beyond a student. Activity only, no student details.
-const LEAD_ACTIONS: ReadonlySet<string> = new Set(["seeActivity"]);
+// C7 D62: what a club lead (a student with the lead flag) may do beyond a student: the activity view (no student details)
+// and the club calendar (C9).
+const LEAD_ACTIONS: ReadonlySet<string> = new Set(["seeActivity", "editCalendar"]);
 export type ClubAction = keyof typeof MATRIX;
 
 export function allows(role: ClubRole, action: ClubAction, lead = false) {

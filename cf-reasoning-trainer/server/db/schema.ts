@@ -618,6 +618,28 @@ export const clubContests = pgTable("club_contests", {
   check("club_contest_duration", sql`${table.durationMinutes} between 15 and 600`),
 ]);
 
+// C9 club calendar. Contests from the four sites are shared by all clubs; club_events belong to one club.
+export const contestEvents = pgTable("contest_events", {
+  source: varchar("source", { length: 16 }).notNull(), externalId: varchar("external_id", { length: 64 }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(), url: varchar("url", { length: 200 }).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(), endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+}, table => [primaryKey({ columns: [table.source, table.externalId] }), index("contest_events_start_idx").on(table.startsAt),
+  check("contest_event_source", sql`${table.source} in ('codeforces','atcoder','codechef','leetcode')`), check("contest_event_order", sql`${table.endsAt} > ${table.startsAt}`)]);
+/** One row per site (added by the migration): when it was last tried and last loaded. */
+export const contestSources = pgTable("contest_sources", {
+  source: varchar("source", { length: 16 }).primaryKey(), attemptedAt: timestamp("attempted_at", { withTimezone: true }),
+  refreshedAt: timestamp("refreshed_at", { withTimezone: true }), failing: boolean("failing").default(false).notNull(),
+});
+export const clubEvents = pgTable("club_events", {
+  id: serial("id").primaryKey(), clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  kind: varchar("kind", { length: 16 }).notNull(), title: varchar("title", { length: 120 }).notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(), endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  location: varchar("location", { length: 200 }), link: varchar("link", { length: 500 }), details: varchar("details", { length: 1000 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(), updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("club_events_club_idx").on(table.clubId, table.startsAt), check("club_event_kind", sql`${table.kind} in ('meeting','event')`),
+  check("club_event_order", sql`${table.endsAt} > ${table.startsAt}`), check("club_event_title", sql`length(trim(${table.title})) > 0`)]);
+
 // S1 Codeforces statements. A parsed statement of a finished problem never changes, so it is cached
 // permanently (no TTL); steady-state traffic to Codeforces approaches zero. Images likewise.
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });

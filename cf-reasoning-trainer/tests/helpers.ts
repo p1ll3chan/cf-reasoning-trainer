@@ -41,9 +41,10 @@ export async function testDatabase() {
   } };
 }
 export async function testApi(config: Config, database: ReturnType<typeof createDatabase>, cfClient?: CodeforcesClient,
-  statementOptions?: Parameters<typeof createApp>[5], aiChat?: Parameters<typeof createApp>[6]) {
+  statementOptions?: Parameters<typeof createApp>[5], aiChat?: Parameters<typeof createApp>[6],
+  contestFetch: typeof fetch = async () => { throw new Error("offline in tests"); }) {
   const logs: LogEvent[] = [];
-  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions, aiChat);
+  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions, aiChat, contestFetch);
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

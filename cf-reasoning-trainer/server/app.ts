@@ -1,5 +1,7 @@
 import { createPracticeService } from "./practice/service";
 import { createClubWorld } from "./clubs/world";
+import { createClubCalendar } from "./clubs/calendar";
+import { createContestFeed } from "./clubs/contest-feed";
 import { createClubService } from "./clubs/service";
 import { createSheetService } from "./sheets/service";
 import { createContactService } from "./services/contact.service";
@@ -33,7 +35,7 @@ import type { ModelAdapter } from "./reasoning/model";
 
 export type LogEvent = { method: string; route: string; status: number; durationMs: number };
 export async function createApp(config: Config, database: { pool: Pool; db: Database }, log: (event: LogEvent) => void = event => console.log(JSON.stringify(event)), cfClient?: CodeforcesClient,
-  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>, aiChat?: OpenRouterChat) {
+  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>, aiChat?: OpenRouterChat, contestFetch?: typeof fetch) {
   await assertDatabaseIdentity(database.pool, config.DATABASE_ID);
   const app = express();
   app.disable("x-powered-by");
@@ -87,7 +89,8 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
       chat: aiChat ?? (config.OPENROUTER_API_KEY ? createOpenRouterChat(config.OPENROUTER_API_KEY) : null),
       modelStudent: config.AI_COACH_MODEL_STUDENT, modelClub: config.AI_COACH_MODEL_CLUB,
       inputUsdPerM: config.AI_COACH_INPUT_USD_PER_M, outputUsdPerM: config.AI_COACH_OUTPUT_USD_PER_M,
-      spendLimitUsd: config.AI_COACH_SPEND_LIMIT_USD, dailyCallsPerClub: config.AI_COACH_DAILY_CALLS_PER_CLUB })));
+      spendLimitUsd: config.AI_COACH_SPEND_LIMIT_USD, dailyCallsPerClub: config.AI_COACH_DAILY_CALLS_PER_CLUB }),
+    createClubCalendar(database.pool, createContestFeed(database.pool, { codeforces: client, fetchImpl: contestFetch }))));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

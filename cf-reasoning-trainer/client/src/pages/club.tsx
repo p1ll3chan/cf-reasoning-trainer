@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
+import { ClubCalendarTab } from "@/components/club-calendar";
 import { ClubActivity } from "@/components/club-activity";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
   type Assignment, type ClubDetail, type Comment, type Invite, type Member, type StudentRow, type Summary } from "@/lib/clubs";
@@ -319,6 +320,7 @@ export default function ClubPage() {
     <Tabs value={tab} onValueChange={setTab}>
       <div className="overflow-x-auto"><TabsList className="h-auto [&>button]:min-h-11">
         <TabsTrigger value="home">Club home</TabsTrigger>
+        <TabsTrigger value="calendar">Calendar</TabsTrigger>
         <TabsTrigger value="blitz">Blitz</TabsTrigger>
         <TabsTrigger value="contests">Contests</TabsTrigger>
         {!staff && <TabsTrigger value="mine">My assignments</TabsTrigger>}
@@ -329,8 +331,9 @@ export default function ClubPage() {
         {c.role === "owner" && <TabsTrigger value="members">Members</TabsTrigger>}
         {c.role === "owner" && <TabsTrigger value="invites">Invite codes</TabsTrigger>}
       </TabsList></div>
-      {c.lead && <div className="pt-4"><ClubActivity club={c} /></div>}
+      {c.lead && tab !== "calendar" && <div className="pt-4"><ClubActivity club={c} /></div>}
       <TabsContent value="home" className="pt-4"><div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div></TabsContent>
+      <TabsContent value="calendar" className="pt-4"><ClubCalendarTab clubId={clubId} openContests={() => setTab("contests")} /></TabsContent>
       <TabsContent value="blitz" className="pt-4"><BlitzTab clubId={clubId} userId={user!.id} /></TabsContent>
       <TabsContent value="contests" className="pt-4"><ContestsTab clubId={clubId} /></TabsContent>
       <TabsContent value="requests" className="pt-4">{staff && <CoachInbox clubId={clubId} />}</TabsContent>
