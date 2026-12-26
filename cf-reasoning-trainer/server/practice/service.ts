@@ -5,10 +5,12 @@ import { HttpError } from "../http";
 import { judge, runnerAvailable, type JudgeResult } from "../reasoning/runner";
 import { DEFAULT_APPEARANCE, type Appearance } from "../../shared/practice";
 import { TRAINING_RATING_RANGE } from "../../shared/ratings";
+import { RANGE_DAYS, RANGE_SHOWN_BELOW, ratingRange, type RangeTable } from "../training/rating-range";
+import rangeTable from "../training/rating-range.json";
+import { targetState } from "../training/target-model";
 
-
-/** Least-squares slope of rating over time, in points per day. */
-export function createPracticeService(pool: Pool, options: { judge?: typeof judge; runnerAvailable?: () => Promise<boolean> } = {}) {
+export function createPracticeService(pool: Pool, options: { judge?: typeof judge; runnerAvailable?: () => Promise<boolean>; rangeShownBelow?: number } = {}) {
+  const rangeShownBelow = options.rangeShownBelow ?? RANGE_SHOWN_BELOW;
   const runJudge = options.judge ?? judge;
   const runnerReady = options.runnerAvailable ?? (() => runnerAvailable());
 
@@ -46,6 +48,14 @@ export function createPracticeService(pool: Pool, options: { judge?: typeof judg
   }
 
   /** U4: the caller's real history as chart series. */
+  /** The likely range in 90 days, or null when it's off, untested for this rating, or there's no recent contest. */
+  function likelyRange(history: { at: Date; rating: number }[]) {
+    const state = targetState(history.map(h => ({ at: Math.floor(h.at.getTime() / 1000), rating: h.rating })), Math.floor(Date.now() / 1000));
+    if (!state || state.rating >= rangeShownBelow) return null;
+    const { low, high } = ratingRange(rangeTable as unknown as RangeTable, state), tens = (n: number) => Math.round(n / 10) * 10;
+    return { low: tens(low), high: tens(high), days: RANGE_DAYS };
+  }
+
   async function analytics(userId: number) {
     const { rows: [profile] } = await pool.query<{ id: number; rating: number | null; handle: string }>("select id,rating,handle from user_cf_profiles where user_id=$1 and active", [userId]);
     if (!profile) return null;
@@ -66,6 +76,7 @@ export function createPracticeService(pool: Pool, options: { judge?: typeof judg
 
     const solvedTotal = bands.reduce((s, b) => s + b.solved, 0);
     return { handle: profile.handle, rating: profile.rating ?? history.at(-1)?.rating ?? null, target: goal?.target_rating ?? null, deadline: goal?.deadline ?? null,
+      likely: likelyRange(history),
       history: history.map(h => ({ at: h.at.toISOString(), rating: h.rating, contest: h.contest })), verdicts, daily, bands, tags, solvedTotal,
       last30: { solved: daily.reduce((s, d) => s + d.solved, 0), activeDays: daily.filter(d => d.tried > 0).length } };
   }
@@ -97,10 +108,11 @@ export function createPracticeService(pool: Pool, options: { judge?: typeof judg
     try {
       await client.query("begin");
       const { rows: picks } = await client.query<{ key: string; name: string; url: string; contest_id: number; problem_index: string; rating: number }>(
-        `select p.key,p.name,coalesce(p.url,'https://codeforces.com/problemset/problem/'||p.contest_id||'/'||p.problem_index) as url,p.contest_id,p.problem_index,p.rating
+        `select key,name,url,contest_id,problem_index,rating from (select p.key,p.name,coalesce(p.url,'https://codeforces.com/problemset/problem/'||p.contest_id||'/'||p.problem_index) as url,p.contest_id,p.problem_index,p.rating,coalesce(p.solved_count,0) as solved,
+           row_number() over (partition by p.rating order by coalesce(p.solved_count,0) desc,p.key) as place
          from cf_problems p where p.in_problemset and p.rating between $2 and $3 and p.tags && $4::text[]
            and not exists(select 1 from user_cf_submissions s join user_cf_profiles pr on pr.id=s.profile_id and pr.active where pr.user_id=$1 and s.problem_key=p.key and s.verdict='OK')
-         order by p.rating, coalesce(p.solved_count,0) desc, p.key limit $5`, [userId, input.low, input.high, input.tags, input.count]);
+         order by place,p.rating limit $5) picked order by rating,solved desc,key`, [userId, input.low, input.high, input.tags, input.count]);
       if (!picks.length) throw new HttpError(409, "No unsolved problems match those topics and ratings yet");
       const title = `${input.tags.join(" + ")} · ${input.low}-${input.high}`.slice(0, 120);
       const { rows: [sheet] } = await client.query<{ id: number }>("insert into sheets(owner_id,title,source_name,color,wallpaper,sticker) values($1,$2,'Focus set','amber','grid','target') returning id", [userId, title]);

@@ -1,0 +1,1 @@
+ALTER TABLE "club_memberships" ADD COLUMN "share_online" boolean DEFAULT false NOT NULL;

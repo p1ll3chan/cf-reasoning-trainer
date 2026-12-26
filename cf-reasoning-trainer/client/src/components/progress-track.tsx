@@ -1,5 +1,6 @@
 // "Am I on track?" at the top of Progress: the answer, whether it is improving, then what to do next.
 // The estimate describes similar Codeforces users, so nothing here says that more practice will change it.
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { getJson, send, shortDate } from "@/lib/clubs";
 import { oddsText, periodText } from "@/lib/goal-odds";
 import { topicNote, useSkillProfile } from "@/lib/player";
 import { tenths, trackStatus, type GoalTrack, type TrackStatus } from "@shared/progress";
-import { TRAINING_RATING_RANGE } from "@shared/ratings";
+import { SET_LEVELS, setRange, type SetLevel } from "@shared/practice";
 
 export function useGoalTrack(userId: number) {
   return useQuery({ queryKey: ["/api/training/track", userId], staleTime: 0, queryFn: ({ signal }) => getJson<GoalTrack | null>("/api/training/track", signal) });
@@ -53,17 +54,18 @@ function Suggestions({ track }: { track: GoalTrack }) {
     {track.later && <li><strong className="font-mono">{track.target}</strong> by {shortDate(track.later.deadline)}: {oddsText(track.later.chance).toLowerCase()}</li>}</ul></div>;
 }
 
-function PracticeSet({ tag, skill }: { tag: string; skill: number }) {
+function PracticeSet({ tag, skill, level }: { tag: string; skill: number; level: SetLevel }) {
   const [, navigate] = useLocation(); const client = useQueryClient();
-  const [floor, ceiling] = TRAINING_RATING_RANGE, low = Math.min(ceiling - 300, Math.max(floor, Math.floor(skill / 100) * 100));
-  const make = useMutation({ mutationFn: () => send<{ id: number }>("POST", "/api/practice/focus-sets", { tags: [tag], count: 10, low, high: low + 300 }),
+  const { low, high } = setRange(skill, level);
+  const make = useMutation({ mutationFn: () => send<{ id: number }>("POST", "/api/practice/focus-sets", { tags: [tag], count: 10, low, high }),
     onSuccess: async set => { await client.invalidateQueries({ queryKey: ["/api/sheets"] }); navigate(`/sheets/${set.id}`); } });
-  return <div className="shrink-0 text-right"><Button size="sm" variant="outline" className="min-h-11" disabled={make.isPending} onClick={() => make.mutate()} aria-label={`Make a set of 10 ${tag} problems`}>{make.isPending ? "Making…" : "Get 10 problems"}</Button>
+  return <div className="shrink-0 text-right"><Button size="sm" variant="outline" className="min-h-11" disabled={make.isPending} onClick={() => make.mutate()} aria-label={`Get 10 ${tag} problems rated ${low} to ${high}`}>{make.isPending ? "Making…" : "Get 10 problems"}</Button>
+    <p className="mt-1 font-mono text-xs text-muted-foreground">{low === high ? `rated ${low}` : `rated ${low}-${high}`}</p>
     {make.isError && <p role="alert" className="mt-1 max-w-48 text-xs text-destructive">{(make.error as Error).message}</p>}</div>;
 }
 
 export function NextSteps({ userId, track }: { userId: number; track: GoalTrack }) {
-  const skill = useSkillProfile(userId), d = track.days;
+  const skill = useSkillProfile(userId), d = track.days; const [level, setLevel] = useState<SetLevel>("stretch");
   const row = "grid grid-cols-[5.5rem_1fr] items-center gap-3 py-3";
   return <div className="grid items-start gap-6 lg:grid-cols-2">
     <Block title="Your effort"><div className="divide-y-2 divide-foreground border-y-2 border-foreground">
@@ -74,8 +76,10 @@ export function NextSteps({ userId, track }: { userId: number; track: GoalTrack 
     </div></Block>
     <Block title="Work on next" failed={skill.isError} retry={() => void skill.refetch()}>
       {skill.isLoading ? <Skeleton className="h-32" /> : !skill.data?.weakest.length ? <p className="text-sm text-muted-foreground">Solve a few problems on different topics and your weakest ones show up here.</p>
-        : <ul className="divide-y-2 divide-foreground border-y-2 border-foreground">{skill.data.weakest.map(t => <li key={t.tag} className="flex items-center justify-between gap-3 py-2">
-            <div className="min-w-0"><p className="font-bold">{t.tag}</p><p className="font-mono text-xs text-muted-foreground">{topicNote(t)}</p></div><PracticeSet tag={t.tag} skill={t.skill} /></li>)}</ul>}
+        : <><div role="group" aria-label="Difficulty" className="flex flex-wrap gap-2">{SET_LEVELS.map(l => <button key={l.id} type="button" aria-pressed={level === l.id} onClick={() => setLevel(l.id)}
+            className={`min-h-11 flex-1 border-2 border-foreground px-3 text-xs font-bold uppercase ${level === l.id ? "bg-foreground text-background" : "bg-background"}`}>{l.label}</button>)}</div>
+          <ul className="divide-y-2 divide-foreground border-y-2 border-foreground">{skill.data.weakest.map(t => <li key={t.tag} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0"><p className="font-bold">{t.tag}</p><p className="font-mono text-xs text-muted-foreground">{topicNote(t)}</p></div><PracticeSet tag={t.tag} skill={t.skill} level={level} /></li>)}</ul></>}
     </Block>
   </div>;
 }

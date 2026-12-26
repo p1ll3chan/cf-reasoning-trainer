@@ -30,6 +30,7 @@
     "target": "node --max-old-space-size=8192 --import tsx script/target.ts",
     "growth": "node --max-old-space-size=8192 --import tsx script/growth.ts",
     "solve-chance": "node --max-old-space-size=8192 --import tsx script/solve-chance.ts",
+    "rating-range": "node --max-old-space-size=8192 --import tsx script/rating-range.ts",
     "contact": "tsx script/contact.ts"
   },
   "dependencies": {

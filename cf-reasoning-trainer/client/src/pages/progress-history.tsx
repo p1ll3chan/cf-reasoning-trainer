@@ -32,12 +32,14 @@ function ProgressCharts({ userId }: { userId: number }) {
   const DAY = 86_400_000;
   const points = a.history.map(h => ({ x: Date.parse(h.at) / DAY, y: h.rating, title: `${h.contest}: ${h.rating}` }));
   const deadline = a.target && a.deadline ? Date.parse(a.deadline) / DAY : null;
+  const today = Date.now() / DAY, range = a.likely && { from: today, x: today + a.likely.days, low: a.likely.low, high: a.likely.high };
   return <>
     <section aria-label="Rating and target" className="min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard">
       <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">Rating and target</h2>
-      {points.length ? <LineChart points={points} target={a.target} deadline={deadline}
-        label={`Rating over ${points.length} contests, now ${a.rating ?? "unrated"}${a.target ? `, target ${a.target} by ${a.deadline}` : ""}`} />
+      {points.length ? <LineChart points={points} target={a.target} deadline={deadline} range={range}
+        label={`Rating over ${points.length} contests, now ${a.rating ?? "unrated"}${a.target ? `, target ${a.target} by ${a.deadline}` : ""}${a.likely ? `, likely ${a.likely.low} to ${a.likely.high} in ${a.likely.days} days` : ""}`} />
         : <p className="text-sm text-muted-foreground">Your rating line starts after your first rated contest.</p>}
+      {a.likely && <p className="text-sm">In {a.likely.days} days, 8 in 10 people like you were between about <strong>{a.likely.low}</strong> and <strong>{a.likely.high}</strong>. This is for people who entered at least one rated contest in that time. It's based on past contests and isn't a promise.</p>}
     </section>
     <section aria-label="Last 30 days" className="min-w-0 space-y-3 border-[3px] border-foreground bg-card p-5 shadow-hard">
       <h2 className="font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground">Last 30 days · {a.last30.solved} solved on {a.last30.activeDays} days</h2>

@@ -6,6 +6,7 @@ import SiteLayout, { usePageTitle } from "@/components/site-layout";
 import { Flame } from "lucide-react";
 import { Shield } from "@/components/league";
 import { TrackAnswer } from "@/components/progress-track";
+import { TryHandle } from "@/components/try-handle";
 import { useAuth } from "@/hooks/use-auth";
 import { BRAND } from "@shared/brand";
 import { CLUB_LIMITS } from "@shared/clubs";
@@ -96,6 +97,8 @@ export default function LandingPage() {
       </div>
     </section>
 
+    <TryHandle signedIn={!!user} />
+
     <section aria-labelledby="day-title" className="mx-auto max-w-[1100px] px-4 py-16">
       <h2 id="day-title" className="text-3xl sm:text-4xl">How a day looks</h2>
       <ol className="mt-8 grid gap-6 md:grid-cols-3">
@@ -126,7 +129,7 @@ export default function LandingPage() {
           <ul className="space-y-3 text-lg">
             <li><b>A daily plan at your level.</b> Problems matched to your rating, your target and your free time.</li>
             <li><b>One Home for the day.</b> Today's problems, the next contests to register for, and the ones you still have to finish.</li>
-            <li><b>Weak topics, with a fix.</b> See your weakest topics and get ten problems on any of them.</li>
+            <li><b>Weak topics, with a fix.</b> See your weakest topics and get ten problems on any of them: easier, stretch or hard.</li>
           </ul></div>
         <div className="space-y-4"><p className="inline-block border-2 border-foreground bg-role-mentor px-2 py-0.5 font-mono text-xs font-bold uppercase">For mentors and club owners</p>
           <ul className="space-y-3 text-lg">

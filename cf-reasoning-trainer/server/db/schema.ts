@@ -176,6 +176,10 @@ export const clubMemberships = pgTable("club_memberships", {
   // C7 (D61): a student the staff made club lead. Still a student everywhere; also sees the lead activity view.
   isLead: boolean("is_lead").default(false).notNull(),
   joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
+  // C13: the newest club announcement this member has been shown.
+  announcementSeenId: integer("announcement_seen_id").default(0).notNull(),
+  // Show this member as online to the club (off until they turn it on).
+  shareOnline: boolean("share_online").default(false).notNull(),
 }, table => [
   primaryKey({ columns: [table.clubId, table.userId] }),
   index("club_memberships_user_idx").on(table.userId),
@@ -655,6 +659,15 @@ export const clubLinks = pgTable("club_links", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(), updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [uniqueIndex("club_links_url_idx").on(table.clubId, table.url), check("club_link_url", sql`${table.url} ~ '^https?://'`),
   check("club_link_title", sql`length(trim(${table.title})) > 0`)]);
+
+// C13 club announcements: shown at the top of the club page until top_until, or until deleted when it is null.
+export const clubAnnouncements = pgTable("club_announcements", {
+  id: serial("id").primaryKey(), clubId: integer("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  title: varchar("title", { length: 120 }).notNull(), body: varchar("body", { length: 2000 }),
+  topUntil: timestamp("top_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(), updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("club_announcements_club_idx").on(table.clubId, table.id), check("club_announcement_title", sql`length(trim(${table.title})) > 0`)]);
 
 // C12 blogs: titles, dates, links and preview pictures from the feeds listed in shared/blogs.ts. Post text is never stored.
 export const blogSources = pgTable("blog_sources", {

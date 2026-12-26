@@ -23,10 +23,11 @@ const MATRIX = {
   seeActivity: ["owner", "mentor"],       // C7 D62: the lead activity view; club leads also get it (see LEAD_ACTIONS)
   editCalendar: ["owner", "mentor"],      // C9: meetings and events on the club calendar; club leads also may (see LEAD_ACTIONS)
   editLibrary: ["owner", "mentor"],       // C10: links in the club library; club leads also may (see LEAD_ACTIONS)
+  announce: ["owner", "mentor"],          // C13: club announcements; club leads also may (see LEAD_ACTIONS)
 } as const satisfies Record<string, readonly ClubRole[]>;
 // C7 D62: what a club lead (a student with the lead flag) may do beyond a student: the activity view (no student details),
-// the club calendar (C9) and the club library (C10).
-const LEAD_ACTIONS: ReadonlySet<string> = new Set(["seeActivity", "editCalendar", "editLibrary"]);
+// the club calendar (C9), the club library (C10) and announcements (C13).
+const LEAD_ACTIONS: ReadonlySet<string> = new Set(["seeActivity", "editCalendar", "editLibrary", "announce"]);
 export type ClubAction = keyof typeof MATRIX;
 
 export function allows(role: ClubRole, action: ClubAction, lead = false) {

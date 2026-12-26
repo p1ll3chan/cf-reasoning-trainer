@@ -176,6 +176,20 @@
       "when": 1798150901462,
       "tag": "0024_progress_target_set_at",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798305109183,
+      "tag": "0025_club_announcements",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798308006879,
+      "tag": "0026_share_online",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="317 tests" src="https://img.shields.io/badge/tests-317%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="337 tests" src="https://img.shields.io/badge/tests-337%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
 **myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
@@ -65,6 +65,10 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 - **Resource picks:** books, courses and practice sets matched to a student's weak topics and level, with optional AI ranking that sees only anonymous numbers and has a spending cap.
 - **Invite codes and club leads:** separate student and mentor codes, and a "club lead" role for a student who helps run the club. Leads see the club's weekly activity, never ratings, handles or submissions.
 - **Assignments** with due dates and comment threads, and **sheets shared** with one or more clubs as you upload them.
+- **Try it first:** visitors enter a Codeforces handle on the front page and see how often similar users reached the next targets.
+- **Ten-problem sets:** easier, stretch or hard, on any weak topic.
+- **Online now:** members can choose to show their club when they're around for a race or a chat.
+- **Announcements:** mentors and club leads post at the top of the club page, and every member gets a notice in the app.
 - **Club library:** links to notes, slides and videos, sorted by topic. Mentors and club leads add them; everyone in the club can open them.
 - **Club contests** with standings, **1v1 blitz races** and club chat.
 - **Coach requests:** a Monday digest with replies in the app.
@@ -96,7 +100,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 317 tests against real, disposable PostgreSQL databases
+npm test               # 337 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 

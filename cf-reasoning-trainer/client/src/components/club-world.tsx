@@ -13,6 +13,7 @@ import { rankOf } from "@/lib/player";
 import { BadgeMark, LeagueRules, Shield } from "@/components/league";
 import { LEAGUES, rankFor, topBadges } from "@shared/leagues";
 import { TRAINING_RATING_RANGE } from "@shared/ratings";
+import type { ClubOnline } from "@shared/practice";
 
 type Message = { id: number; body: string; createdAt: string; userId: number | null; name: string; role: string | null; mine: boolean };
 type Board = { me: { on: boolean }; hidden: number; rows: Array<{ userId: number; name: string; handle: string | null; role: string; me: boolean; streak: number; activeDays30: number; solved30: number; tags30: number; topTags: string[]; score: number }> };
@@ -33,6 +34,27 @@ function Box({ title, icon, children, className = "", dark = false }: { title: s
 }
 function clock(ms: number) { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 function useNow(ms = 1000) { const [now, setNow] = useState(Date.now()); useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms]); return now; }
+
+function useOnline(clubId: number) {
+  return useQuery({ queryKey: [`${base(clubId)}/online`], refetchInterval: 60_000, queryFn: ({ signal }) => getJson<ClubOnline>(`${base(clubId)}/online`, signal) });
+}
+const Dot = () => <span aria-hidden="true" className="inline-block h-2.5 w-2.5 shrink-0 border-2 border-foreground bg-success" />;
+/** Who's around, above the chat. Only people who turned it on are listed. */
+export function OnlineNow({ clubId }: { clubId: number }) {
+  const client = useQueryClient(), data = useOnline(clubId);
+  const share = useMutation({ mutationFn: (on: boolean) => send("PUT", `${base(clubId)}/online/me`, { on }), onSuccess: () => client.invalidateQueries({ queryKey: [`${base(clubId)}/online`] }) });
+  if (data.isLoading) return <Skeleton className="h-16" />;
+  if (!data.data) return null;
+  const { sharing, online } = data.data;
+  return <section aria-label="Online now" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-[3px] border-foreground bg-card px-4 py-2.5 shadow-hard">
+    <div className="min-w-0 flex-1 basis-60"><h2 className="font-mono text-xs font-bold uppercase tracking-wide">Online now</h2>
+      {online.length ? <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">{online.map(p => <li key={p.userId} className="flex min-w-0 items-center gap-1.5"><Dot /><span className="min-w-0 break-words font-semibold">{p.name}</span>{p.role !== "student" && <span className="font-mono text-xs text-muted-foreground">{p.role}</span>}</li>)}</ul>
+        : <p className="mt-1 text-sm text-muted-foreground">Nobody else is showing as online.</p>}</div>
+    <div className="shrink-0"><Button size="sm" variant="outline" className="min-h-11" aria-pressed={sharing} disabled={share.isPending} onClick={() => share.mutate(!sharing)}>{sharing ? "Stop showing me" : "Show me as online"}</Button></div>
+    <p className="basis-full text-xs text-muted-foreground">{sharing ? "This club can see your name here while you're using the site." : "You're hidden. If you turn this on, only this club sees you."}</p>
+    {share.isError && <p role="alert" className="basis-full text-sm text-destructive">{errText(share.error)}</p>}
+  </section>;
+}
 
 export function ClubChat({ clubId }: { clubId: number }) {
   const client = useQueryClient();
@@ -100,6 +122,8 @@ export function BlitzTab({ clubId, userId }: { clubId: number; userId: number })
   const key = [`${base(clubId)}/blitz`];
   const matches = useQuery({ queryKey: key, refetchInterval: 10000, queryFn: ({ signal }) => getJson<Match[]>(`${base(clubId)}/blitz`, signal) });
   const players = useQuery({ queryKey: [`${base(clubId)}/players`], queryFn: ({ signal }) => getJson<Player[]>(`${base(clubId)}/players`, signal) });
+  const around = new Set(useOnline(clubId).data?.online.map(p => p.userId));
+  const opponents = [...players.data ?? []].sort((a, b) => Number(around.has(b.userId)) - Number(around.has(a.userId)));
   const [opponentId, setOpponent] = useState<number | null>(null);
   const [rating, setRating] = useState(1200); const [minutes, setMinutes] = useState(30);
   const refresh = () => client.invalidateQueries({ queryKey: key });
@@ -113,7 +137,7 @@ export function BlitzTab({ clubId, userId }: { clubId: number; userId: number })
         <p className="text-sm text-background/80">Same random problem for both of you, one you've never tried. First accepted on Codeforces inside the time wins.</p>
         <div className="space-y-1.5"><Label htmlFor="blitz-opponent" className="text-background">Opponent</Label>
           <select id="blitz-opponent" value={opponentId ?? ""} onChange={e => setOpponent(e.target.value ? Number(e.target.value) : null)} className="h-11 w-full border-2 border-background bg-foreground px-2 text-background">
-            <option value="">Pick a member</option>{players.data?.map(p => <option key={p.userId} value={p.userId}>{p.name}{p.rating ? ` (${p.rating})` : ""}</option>)}</select>
+            <option value="">Pick a member</option>{opponents.map(p => <option key={p.userId} value={p.userId}>{p.name}{p.rating ? ` (${p.rating})` : ""}{around.has(p.userId) ? " · online" : ""}</option>)}</select>
           {players.data?.length === 0 && <p className="text-xs text-background/70">Only members on the leaderboard can be challenged. Nobody else has joined yet.</p>}</div>
         <div className="space-y-1.5"><p className="text-sm font-semibold">Problem rating <span className="font-mono">{rating}</span></p>
           <input type="range" min={TRAINING_RATING_RANGE[0]} max={2400} step={100} value={rating} onChange={e => setRating(Number(e.target.value))} className="w-full accent-[hsl(var(--primary))]" aria-label="Problem rating" /></div>
