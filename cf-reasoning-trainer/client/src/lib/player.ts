@@ -50,8 +50,11 @@ export function nextAction(profile: CfProfile | null | undefined, overview: Trai
   return { kind: "done", label: "Done for today. Streak is safe.", detail: weakestTag ? `Extra: a ${weakestTag} problem` : "Come back tomorrow for a new plan.", extraTag: weakestTag };
 }
 
-export type SkillProfile = { rating: number; rated: boolean; overall: number; attempts: number;
-  weakest: Array<{ tag: string; skill: number; attempts: number; evidence: "own" | "estimated" }> } | null;
+export type SkillProfile = { rating: number; rated: boolean; attempts: number;
+  /** Weakest first. `skill` is the rating with a small topic adjustment, so topics sit close together. */
+  weakest: TopicSkill[]; tags: TopicSkill[] } | null;
+export type TopicSkill = { tag: string; skill: number; attempts: number; evidence: "own" | "estimated" };
+export const topicNote = (t: TopicSkill) => `about ${t.skill} · ${t.evidence === "own" ? `${t.attempts} tries` : "estimated"}`;
 export function useSkillProfile(userId: number) {
   return useQuery({ queryKey: ["/api/training/skill", userId], queryFn: async ({ signal }) =>
     await (await apiRequest("GET", "/api/training/skill", undefined, signal)).json() as SkillProfile });

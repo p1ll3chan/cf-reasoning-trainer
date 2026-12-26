@@ -4,7 +4,7 @@ import type { GoalInput, GoalOdds, TrainingEvent } from "../../shared/training";
 import { TRACK_FROM, tenths, trackStatus, type GoalTrack } from "../../shared/progress";
 import { createHash } from "node:crypto";
 import { daysBetween, bandPerformance, capacityForDay, localDay, recommendDay, type Candidate, type PastAssignment } from "./planner";
-import { EVIDENCE_FOR_REASON, fitStudent, ratingAt, stretchRanker, tagOffset, toAttempts, type Priors, type SkillAttempt } from "./skill-model";
+import { EVIDENCE_FOR_REASON, fitStudent, ratingAt, stretchRanker, toAttempts, topicLevel, type Priors, type SkillAttempt } from "./skill-model";
 import { loadSkillPriors } from "./skill-priors";
 import { SHOWN_DAYS, MAX_GAP, reachChance, targetState } from "./target-model";
 import { loadTargetModel } from "./target-model-data";
@@ -83,12 +83,11 @@ export function createTrainingService(db: Database, pool: Pool, now: () => Date 
     const all = await db.select().from(trainingAssignments).where(eq(trainingAssignments.userId, userId));
     const priors = priorsForRead();
     const { state, rating, attempts, rated } = await studentSkill(profile, submissions, all, priors);
-    const overall = Math.round(rating + state.residual);
+    // Levels stay near the rating: the model's larger personal offsets predicted contests worse than the rating alone.
     const tags = [...state.tags.entries()].filter(([tag]) => !NOISY_TAGS.has(tag)).map(([tag, own]) => ({
-      tag, skill: Math.round(rating + state.residual + tagOffset(state, priors, tag, rating)), attempts: own.n,
-      evidence: own.n >= EVIDENCE_FOR_REASON ? "own" as const : "estimated" as const,
-    })).sort((a, b) => a.skill - b.skill || b.attempts - a.attempts || a.tag.localeCompare(b.tag));
-    return { rating, rated, overall, attempts, weakest: tags.slice(0, 3), tags };
+      tag, level: topicLevel(state, priors, rating, [tag]), attempts: own.n, evidence: own.n >= EVIDENCE_FOR_REASON ? "own" as const : "estimated" as const,
+    })).sort((a, b) => a.level - b.level || b.attempts - a.attempts || a.tag.localeCompare(b.tag)).map(({ level, ...t }) => ({ ...t, skill: Math.round(level) }));
+    return { rating, rated, attempts, weakest: tags.slice(0, 3), tags };
   }
   // Keys with a machine-verified analysis. Only the fact is used: no analysis field leaves the server here.
   async function verifiedKeys(keys?: string[]) {

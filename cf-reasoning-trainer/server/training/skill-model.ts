@@ -80,6 +80,12 @@ export function skillFor(state: SkillState, priors: Priors, rating: number, tags
   if (!tags.length) return overall;
   return overall + tags.reduce((sum, tag) => sum + tagOffset(state, priors, tag, rating), 0) / tags.length;
 }
+/** How much of a topic offset holds up in real contests (docs/SOLVE_CHANCE_EVAL.md). The personal residual doesn't, so it is left out. */
+export const TOPIC_WEIGHT = 0.09;
+/** Topic level shown to students, and the difficulty their practice sets start from: the rating with a small topic adjustment. */
+export function topicLevel(state: SkillState, priors: Priors, rating: number, tags: readonly string[]): number {
+  return tags.length ? rating + TOPIC_WEIGHT * tags.reduce((sum, tag) => sum + tagOffset(state, priors, tag, rating), 0) / tags.length : rating;
+}
 export function calibrated(priors: Pick<Priors, "a" | "b">, gap: number): number {
   return 1 / (1 + Math.exp(-(priors.a + priors.b * gap / 100)));
 }

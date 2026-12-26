@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Bars, Donut, Legend, Meters, Stat } from "@/components/charts";
 import { useAuth } from "@/hooks/use-auth";
 import { useAnalytics, VERDICT_LABEL } from "@/lib/practice";
-import { rankOf, useSkillProfile } from "@/lib/player";
+import { rankOf, topicNote, useSkillProfile } from "@/lib/player";
 import { useCfProfile } from "@/lib/codeforces";
 
 const VERDICT_COLORS: Record<string, string> = { OK: "#4ADE80", WRONG_ANSWER: "#F87171", TIME_LIMIT_EXCEEDED: "#FBBF24", RUNTIME_ERROR: "#C4B5FD", COMPILATION_ERROR: "#A3A3A3", MEMORY_LIMIT_EXCEEDED: "#FB923C" };
@@ -55,13 +55,11 @@ export default function ReasoningProfile() {
         </Panel>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Topic skill (model estimate)">
+        <Panel title="Topics to work on">
           {skill.isLoading ? <Skeleton className="h-40" /> : !skill.data?.weakest.length ? <p className="text-sm text-muted-foreground">Solve a few problems on different topics to see your topic skills.</p>
-            : (() => { const all = (skill.data as unknown as { tags: Array<{ tag: string; skill: number; attempts: number; evidence: string }> }).tags ?? skill.data.weakest;
-              const shown = [...all].sort((x, y) => x.skill - y.skill).slice(0, 10); const max = Math.max(...shown.map(t => t.skill)) + 100;
-              return <><Meters label="Topic skills, weakest first" rows={shown.map(t => ({ label: t.tag, value: t.skill - (skill.data!.overall - 400), max: max - (skill.data!.overall - 400),
-                text: `${t.skill}${t.evidence === "estimated" ? " est." : ` · ${t.attempts}`}`, color: t.skill < skill.data!.overall ? "#F87171" : "#4ADE80" }))} />
-                <p className="font-mono text-xs text-muted-foreground">Red is below your overall {skill.data.overall}. Focus there first.</p></>; })()}
+            : <><ol aria-label="Topics, weakest first" className="divide-y-2 divide-foreground border-y-2 border-foreground">{skill.data.tags.slice(0, 10).map((t, i) => <li key={t.tag} className="flex flex-wrap items-baseline gap-x-3 py-2">
+                <span className="w-6 font-mono text-sm text-muted-foreground">{i + 1}</span><span className="flex-1 font-semibold">{t.tag}</span><span className="font-mono text-xs">{topicNote(t)}</span></li>)}</ol>
+              <p className="text-xs text-muted-foreground">Weakest first. Levels start from {skill.data.rated ? `your rating (${skill.data.rating})` : "800 until your first rated contest"} and move only a little per topic, because that's what matched real contests.</p></>}
         </Panel>
         <Panel title="Topics you've tried">
           {a.tags.length ? <Meters label="Solve rate by topic" rows={a.tags.slice(0, 10).map(t => ({ label: t.tag, value: t.solved, max: t.tried, text: `${t.solved}/${t.tried} solved`, color: "hsl(var(--primary))" }))} />

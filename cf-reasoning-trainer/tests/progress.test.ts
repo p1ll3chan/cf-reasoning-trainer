@@ -52,11 +52,11 @@ test("goal track: own data only, odds since the target was set, and planned days
     });
     await t.test("planned days: practice counts once a day, breaks aren't planned, today is not missed yet", async () => {
       await b.request("PUT", "/api/training/goal", goal(1400, 90));
-      await pool.query("update training_goals set target_set_at=(current_date-4)+interval '1 hour' where user_id=$1", [id]);
+      await pool.query("update training_goals set target_set_at=$2::timestamptz where user_id=$1", [id, `${day(-4)}T01:00:00Z`]);
       await pool.query("insert into training_day_overrides(user_id,day,minutes,kind) values($1,$2,0,'break')", [id, day(-3)]);
       const sheet = (await b.request("POST", "/api/sheets", { title: "S", sourceName: "x.csv", clubIds: [], rows: [1, 2, 3].map(n => ({ row: n, link: `https://example.com/${n}` })) })).data.id;
       // Two ticks two days ago, one on the break day.
-      await pool.query("insert into sheet_item_checks(item_id,user_id,checked_at) select id,$2,current_date-(case when position=3 then 3 else 2 end)*interval '1 day'+interval '2 hours' from sheet_items where sheet_id=$1", [sheet, id]);
+      await pool.query("insert into sheet_item_checks(item_id,user_id,checked_at) select id,$2,(case when position=3 then $3 else $4 end)::timestamptz from sheet_items where sheet_id=$1", [sheet, id, `${day(-3)}T02:00:00Z`, `${day(-2)}T02:00:00Z`]);
       assert.deepEqual((await read()).days, { planned: 3, kept: 1, extra: 1, since: day(-4) });
     });
     await t.test("an unlikely target comes with goals that at least half of similar users reached", async () => {

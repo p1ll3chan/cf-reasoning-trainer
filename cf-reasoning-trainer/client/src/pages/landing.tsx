@@ -155,7 +155,7 @@ export default function LandingPage() {
       <h2 id="proof-title" className="text-3xl sm:text-4xl">Numbers you can check</h2>
       <div className="mt-6 grid items-center gap-8 md:grid-cols-[auto_1fr]">
         <div className="border-[3px] border-foreground bg-highlight px-6 py-5 shadow-hard"><p className="font-mono text-5xl font-bold">0.80</p><p className="font-mono text-xs font-bold uppercase">AUC vs 0.74 for rating alone</p></div>
-        <p className="max-w-2xl text-lg">Our skill model was tested on 7.7 million public Codeforces attempts from 15,000 players, on attempts it never saw. It predicts which problems you'll solve better than your rating does. We use it to find your weakest topics.</p>
+        <p className="max-w-2xl text-lg">Our skill model was tested on 7.7 million public Codeforces attempts from 15,000 players, on attempts it never saw. For problems people chose to submit, it predicts who solves them better than rating alone. We use it to order your weak topics. In contests your rating is the better guide, so difficulty starts from there.</p>
       </div>
     </section>
 
