@@ -39,7 +39,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
       </nav>}
     </header>
     <main id="main" className="flex-1">{children}</main>
-    <footer className="border-t-[3px] border-foreground bg-foreground text-background">
+    <footer className="ink-panel border-t-[3px] border-foreground bg-foreground text-background">
       <div className="mx-auto grid max-w-[1100px] gap-6 px-4 py-10 sm:grid-cols-[1fr_auto]">
         <div className="space-y-2"><p className="font-display text-lg font-extrabold uppercase">{BRAND.name}</p>
           <p className="max-w-md font-mono text-sm opacity-80">// {BRAND.tagline.toLowerCase()}</p>

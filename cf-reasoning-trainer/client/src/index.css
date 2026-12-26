@@ -3,6 +3,26 @@
 
 @tailwind base;
 @tailwind components;
+/* Dark mode, part 2. "Ink" depends on the surface: on a dark surface it's light, but on a colour it stays black (text on
+   colour is always ink), and so does everything drawn on that colour. So each surface sets the ink for what's inside it.
+   These come before the utilities, and :where() keeps them no stronger, so a text colour class still wins. A block of
+   colour that isn't one of these classes needs "on-color". A large black band needs "ink-panel", which keeps it black
+   instead of turning it light. */
+:where(.dark) :is(.bg-background, .bg-card, .bg-popover, .bg-muted, .bg-accent, .bg-secondary) {
+  --background: 0 0% 7%; --foreground: 60 15% 95%; --muted-foreground: 240 5% 65%; --error-text: #FCA5A5;
+  color: hsl(var(--foreground));
+}
+:where(.dark) :is(.bg-primary, .bg-highlight, .bg-success, .bg-destructive, .bg-role-owner, .bg-role-mentor, .bg-role-student, .on-color),
+:where(.dark) :is(.hover\:bg-highlight, .hover\:bg-primary):where(:hover),
+:where(.dark) [data-state="active"]:where([role="tab"]) {
+  --background: 60 15% 95%; --foreground: 0 0% 7%; --muted-foreground: 240 5% 26%; --error-text: #7F1D1D;
+  color: hsl(var(--foreground));
+}
+:where(.dark) :is(.ink-panel, .hero-ink) { --background: 60 15% 95%; --foreground: 0 0% 7%; --error-text: #FCA5A5; }
+/* The edge and shadow of a block belong to the surface around it. */
+:where(.dark) :is(.bg-background, .bg-card, .bg-popover, .ink-panel, .hero-ink) > * { --line: 60 15% 95%; --shadow-ink: #F4F4F0; }
+:where(.dark) :is(.bg-primary, .bg-highlight, .bg-success, .bg-destructive, .on-color) > * { --line: 0 0% 7%; --shadow-ink: #111111; }
+
 @tailwind utilities;
 
 :root {
@@ -36,10 +56,50 @@
   --role-mentor: 43 96% 56%;
   --role-student: 142 69% 58%;
   --shadow-ink: #111111;
+  --error-text: #B91C1C;
+  /* Codeforces rank colours */
+  --rank-red: #FF0000; --rank-orange: #FF8C00; --rank-violet: #AA00AA; --rank-blue: #0000FF; --rank-cyan: #03A89E; --rank-green: #008000; --rank-gray: #808080;
   --radius: 0px;
   --font-display: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
   --font-sans: 'Instrument Sans', ui-sans-serif, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Patterns are drawn in the ink of the surface they sit on. */
+:root, .dark .on-color {
+  --pattern: 17 17 17;
+  --wp-waves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20'%3E%3Cpath d='M0 10 Q12 0 24 10 T48 10' fill='none' stroke='%23111' stroke-opacity='.16' stroke-width='2'/%3E%3C/svg%3E");
+  --wp-lambda: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='%23111' fill-opacity='.12' font-family='monospace' font-size='18' font-weight='700'%3E%3Ctext x='6' y='22'%3E%CE%BB%3C/text%3E%3Ctext x='40' y='40'%3E%CE%A3%3C/text%3E%3Ctext x='10' y='62'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+:root { --body-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg font-family='monospace' font-size='22' fill='%23111111' fill-opacity='.06'%3E%3Ctext x='18' y='40'%3E%CE%BB%3C/text%3E%3Ctext x='98' y='70'%3E%CE%A3%3C/text%3E%3Ctext x='40' y='128'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E"); }
+
+/* Dark mode (DESIGN.md "Light or dark"): surfaces go dark; ink, borders and shadows go light; accents stay the same. */
+.dark {
+  color-scheme: dark;
+  --background: 0 0% 7%;
+  --foreground: 60 15% 95%;
+  --card: 0 0% 11%;
+  --card-foreground: 60 15% 95%;
+  --card-border: 60 15% 95%;
+  --popover: 0 0% 11%;
+  --popover-foreground: 60 15% 95%;
+  --popover-border: 60 15% 95%;
+  --secondary: 0 0% 11%;
+  --secondary-foreground: 60 15% 95%;
+  --muted: 0 0% 15%;
+  --muted-foreground: 240 5% 65%;
+  --accent: 0 0% 18%;
+  --accent-foreground: 60 15% 95%;
+  --border: 60 15% 95%;
+  --input: 60 15% 95%;
+  --line: 60 15% 95%;
+  --shadow-ink: #F4F4F0;
+  --error-text: #FCA5A5;
+  --rank-red: #FF7B7B; --rank-orange: #FFA94D; --rank-violet: #F08CF0; --rank-blue: #9DB2FF; --rank-cyan: #2DD4BF; --rank-green: #5FD068; --rank-gray: #A3A3A3;
+  --pattern: 244 244 240;
+  --wp-waves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20'%3E%3Cpath d='M0 10 Q12 0 24 10 T48 10' fill='none' stroke='%23F4F4F0' stroke-opacity='.16' stroke-width='2'/%3E%3C/svg%3E");
+  --wp-lambda: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='%23F4F4F0' fill-opacity='.12' font-family='monospace' font-size='18' font-weight='700'%3E%3Ctext x='6' y='22'%3E%CE%BB%3C/text%3E%3Ctext x='40' y='40'%3E%CE%A3%3C/text%3E%3Ctext x='10' y='62'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E");
+  --body-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg font-family='monospace' font-size='22' fill='%23F4F4F0' fill-opacity='.06'%3E%3Ctext x='18' y='40'%3E%CE%BB%3C/text%3E%3Ctext x='98' y='70'%3E%CE%A3%3C/text%3E%3Ctext x='40' y='128'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E");
 }
 
 @layer base {
@@ -49,7 +109,7 @@
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
     /* The club's λ Σ {} pattern, page background only (DESIGN.md: never inside cards). */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg font-family='monospace' font-size='22' fill='%23111111' fill-opacity='.06'%3E%3Ctext x='18' y='40'%3E%CE%BB%3C/text%3E%3Ctext x='98' y='70'%3E%CE%A3%3C/text%3E%3Ctext x='40' y='128'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E");
+    background-image: var(--body-pattern);
   }
   h1, h2, h3 {
     font-family: var(--font-display);
@@ -99,7 +159,12 @@
 a.text-primary, button.text-primary { text-decoration-line: underline; text-decoration-color: hsl(var(--primary)); text-decoration-thickness: 2px; text-underline-offset: 4px; font-weight: 600; }
 a.text-primary:hover, button.text-primary:hover { text-decoration-color: hsl(var(--foreground)); }
 /* Red as text needs more contrast than red as a fill: #B91C1C on paper is 6.4:1 (DESIGN.md error-text). */
-.text-destructive { color: #B91C1C; }
+.text-destructive { color: var(--error-text); }
+
+/* Dark mode, part 3: these must beat the border utilities. */
+.dark :is(.bg-primary, .bg-highlight, .bg-success, .bg-destructive, .bg-role-owner, .bg-role-mentor, .bg-role-student, .on-color, .ink-panel, .hero-ink, .hover\:bg-highlight:hover, .hover\:bg-primary:hover, [role="tab"][data-state="active"]).border-foreground,
+.dark .bg-card.border-background { border-color: hsl(var(--line)); }
+.dark *, .dark *::before, .dark *::after { --tw-ring-offset-color: hsl(var(--background)); }
 
 /* Public site (DESIGN.md "Public site"): the club pattern in paper on an ink band, and the one authored motion. */
 .hero-ink {
@@ -112,11 +177,11 @@ a.text-primary:hover, button.text-primary:hover { text-decoration-color: hsl(var
 @media (prefers-reduced-motion: reduce) { .sticker-settle { animation: none; } }
 
 /* U6/U7 wallpapers, shared by sheet covers and the app background. Ink at low opacity, never behind body text at full strength. */
-.wp-grid { background-image: linear-gradient(rgba(17,17,17,.10) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(17,17,17,.10) 1.5px, transparent 1.5px); background-size: 22px 22px; }
-.wp-dots { background-image: radial-gradient(rgba(17,17,17,.20) 1.6px, transparent 1.8px); background-size: 16px 16px; }
-.wp-stripes { background-image: repeating-linear-gradient(135deg, rgba(17,17,17,.09) 0 10px, transparent 10px 22px); }
-.wp-waves { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='20'%3E%3Cpath d='M0 10 Q12 0 24 10 T48 10' fill='none' stroke='%23111' stroke-opacity='.16' stroke-width='2'/%3E%3C/svg%3E"); background-size: 48px 20px; }
-.wp-lambda { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='%23111' fill-opacity='.12' font-family='monospace' font-size='18' font-weight='700'%3E%3Ctext x='6' y='22'%3E%CE%BB%3C/text%3E%3Ctext x='40' y='40'%3E%CE%A3%3C/text%3E%3Ctext x='10' y='62'%3E%7B%7D%3C/text%3E%3C/g%3E%3C/svg%3E"); background-size: 72px 72px; }
+.wp-grid { background-image: linear-gradient(rgb(var(--pattern) / .10) 1.5px, transparent 1.5px), linear-gradient(90deg, rgb(var(--pattern) / .10) 1.5px, transparent 1.5px); background-size: 22px 22px; }
+.wp-dots { background-image: radial-gradient(rgb(var(--pattern) / .20) 1.6px, transparent 1.8px); background-size: 16px 16px; }
+.wp-stripes { background-image: repeating-linear-gradient(135deg, rgb(var(--pattern) / .09) 0 10px, transparent 10px 22px); }
+.wp-waves { background-image: var(--wp-waves); background-size: 48px 20px; }
+.wp-lambda { background-image: var(--wp-lambda); background-size: 72px 72px; }
 
 /* S1 Codeforces statements, inside the signed-in workspace only. */
 .cf-statement { font-size: 0.95rem; line-height: 1.65; overflow-wrap: anywhere; }
@@ -136,16 +201,28 @@ a.text-primary:hover, button.text-primary:hover { text-decoration-color: hsl(var
 .cf-statement .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
 
 /* S3 pixel banner: stepped (frame-by-frame) motion so it reads as pixel animation, not tweening. */
-@keyframes pixel-hop { 0%, 60%, 100% { transform: translateY(0); } 70% { transform: translateY(-8px); } 80% { transform: translateY(-12px); } 90% { transform: translateY(-6px); } }
+/* Everything below the resting state moves only under .pixel-play, which the banner sets (off for reduced motion until Play is pressed). */
+.pixel-arms-up, .pixel-eyelids, .pixel-flame-b, .pixel-ember, .pixel-shooting { opacity: 0; }
+@keyframes pixel-hop { 0%, 60%, 100% { transform: translateY(0); } 68% { transform: translateY(-6px); } 76% { transform: translateY(-11px); } 88% { transform: translateY(-6px); } }
+@keyframes pixel-show { 0%, 60%, 100% { opacity: 0; } 68%, 88% { opacity: 1; } }
+@keyframes pixel-hide { 0%, 60%, 100% { opacity: 1; } 68%, 88% { opacity: 0; } }
+@keyframes pixel-lids { 0%, 95%, 100% { opacity: 0; } 96% { opacity: 1; } }
 @keyframes pixel-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes pixel-twinkle { 0%, 70%, 100% { opacity: 1; } 80% { opacity: 0.15; } }
-.pixel-hop { animation: pixel-hop 1.6s steps(1, end) infinite; transform-box: fill-box; }
-.pixel-hop > rect { transition: none; }
-.pixel-flame-a { animation: pixel-blink 0.5s steps(1, end) infinite; }
-.pixel-flame-b { animation: pixel-blink 0.5s steps(1, end) infinite reverse; }
-.pixel-star { animation: pixel-twinkle 2.4s steps(1, end) infinite; }
-.pixel-caret { animation: pixel-blink 1s steps(1, end) infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .pixel-hop, .pixel-star, .pixel-caret, .pixel-flame-a { animation: none; }
-  .pixel-flame-b { animation: none; opacity: 0; }
-}
+@keyframes pixel-ember { 0% { transform: translateY(0); opacity: 1; } 70% { opacity: 0.8; } 100% { transform: translateY(-24px); opacity: 0; } }
+@keyframes pixel-shooting { 0%, 88% { transform: translate(20px, 2px); opacity: 0; } 89% { opacity: 1; } 98% { opacity: 1; } 100% { transform: translate(180px, 26px); opacity: 0; } }
+@keyframes pixel-flare { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+.pixel-play .pixel-hop { animation: pixel-hop 2s steps(1, end) var(--turn) infinite; }
+.pixel-play .pixel-arms-up { animation: pixel-show 2s steps(1, end) var(--turn) infinite; }
+.pixel-play .pixel-arms-down { animation: pixel-hide 2s steps(1, end) var(--turn) infinite; }
+.pixel-play .pixel-eyelids { animation: pixel-lids 3.7s steps(1, end) var(--turn) infinite; }
+.pixel-play .pixel-flame-a { animation: pixel-blink 0.5s steps(1, end) infinite; }
+.pixel-play .pixel-flame-b { animation: pixel-blink 0.5s steps(1, end) -0.25s infinite; }
+.pixel-play .pixel-star { animation: pixel-twinkle 2.4s steps(1, end) infinite; }
+.pixel-play .pixel-ember { animation: pixel-ember 2.1s steps(6, end) infinite; }
+.pixel-play .pixel-shooting { animation: pixel-shooting 9s linear infinite; }
+.pixel-play .pixel-caret { animation: pixel-blink 1s steps(1, end) infinite; }
+/* "Next quote": everyone jumps at once and the fire flares. */
+.pixel-play.pixel-cheer :is(.pixel-hop, .pixel-arms-up, .pixel-arms-down) { animation-duration: 0.6s; animation-delay: 0s; }
+.pixel-fire { transform-box: fill-box; transform-origin: 50% 100%; }
+.pixel-play.pixel-cheer .pixel-fire { animation: pixel-flare 0.6s steps(4, end) 2; }

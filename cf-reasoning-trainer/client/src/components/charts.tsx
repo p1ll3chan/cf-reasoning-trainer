@@ -51,10 +51,10 @@ export function LineChart({ points, label, target, deadline, range, height = 220
     {range && <g><path d={`M${sx(range.from)},${sy(points[points.length - 1].y)}L${sx(range.x)},${sy(range.high)}L${sx(range.x)},${sy(range.low)}Z`} fill="#FBBF24" fillOpacity="0.55" stroke="hsl(var(--foreground))" strokeWidth="1.5" strokeLinejoin="round" />
       <text x={sx(range.x) - 4} y={sy(range.high) - 5} textAnchor="end" className="fill-foreground font-mono text-[11px] font-bold">{range.high}</text>
       <text x={sx(range.x) - 4} y={sy(range.low) + 13} textAnchor="end" className="fill-foreground font-mono text-[11px] font-bold">{range.low}</text></g>}
-    {target && <g><line x1={P.l} x2={W - P.r} y1={sy(target)} y2={sy(target)} stroke="#B91C1C" strokeWidth="2" strokeDasharray="6 5" />
-      <text x={P.l + 4} y={sy(target) - 5} className="fill-[#B91C1C] font-mono text-[11px] font-bold">TARGET {target}</text></g>}
-    {deadline && deadline >= x0 && <g><line x1={sx(deadline)} x2={sx(deadline)} y1={P.t} y2={H - P.b} stroke="#B91C1C" strokeWidth="2" strokeDasharray="2 4" />
-      <text x={sx(deadline)} y={H - 8} textAnchor="end" className="fill-[#B91C1C] font-mono text-[11px] font-bold">DEADLINE</text></g>}
+    {target && <g><line x1={P.l} x2={W - P.r} y1={sy(target)} y2={sy(target)} stroke="var(--error-text)" strokeWidth="2" strokeDasharray="6 5" />
+      <text x={P.l + 4} y={sy(target) - 5} className="fill-[var(--error-text)] font-mono text-[11px] font-bold">TARGET {target}</text></g>}
+    {deadline && deadline >= x0 && <g><line x1={sx(deadline)} x2={sx(deadline)} y1={P.t} y2={H - P.b} stroke="var(--error-text)" strokeWidth="2" strokeDasharray="2 4" />
+      <text x={sx(deadline)} y={H - 8} textAnchor="end" className="fill-[var(--error-text)] font-mono text-[11px] font-bold">DEADLINE</text></g>}
     <path d={path(points)} fill="none" stroke="hsl(var(--foreground))" strokeWidth="3" strokeLinejoin="round" />
     {points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={i === points.length - 1 ? 5 : 2.5} fill={i === points.length - 1 ? "hsl(var(--primary))" : "hsl(var(--foreground))"}
       stroke="hsl(var(--foreground))" strokeWidth="1.5">{p.title && <title>{p.title}</title>}</circle>)}

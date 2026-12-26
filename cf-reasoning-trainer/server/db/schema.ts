@@ -15,8 +15,8 @@ export const users = pgTable("users", {
   name: varchar("name", { length: 80 }).notNull(),
   email: varchar("email", { length: 254 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  // U7 appearance: accent and wallpaper names from shared/appearance.ts, validated on write.
-  appearance: jsonb("appearance").$type<{ accent?: string; wallpaper?: string }>().default({}).notNull(),
+  // U7 appearance: accent, wallpaper and light/dark mode names from shared/appearance.ts, validated on write.
+  appearance: jsonb("appearance").$type<{ accent?: string; wallpaper?: string; mode?: string }>().default({}).notNull(),
   // C7 (D59): chosen at sign-up on the student or faculty pages and fixed afterwards. Faculty accounts create
   // clubs and mentor; student accounts practise. Self-declared, so it never grants access by itself.
   accountType: varchar("account_type", { length: 16 }).default("student").notNull(),

@@ -18,7 +18,7 @@ const refresh = (client: ReturnType<typeof useQueryClient>) => client.invalidate
 const problemHref = (key: string) => `/practice/${encodeURIComponent(key)}`;
 
 function Kind({ kind }: { kind: CoachRequest["kind"] }) {
-  return <span className={`border-2 border-foreground px-1.5 font-mono text-[10px] font-bold uppercase ${kind === "request" ? "bg-highlight" : "bg-[#BAE6FD]"}`}>{kind}</span>;
+  return <span className={`border-2 border-foreground px-1.5 font-mono text-[10px] font-bold uppercase ${kind === "request" ? "bg-highlight" : "on-color bg-[#BAE6FD]"}`}>{kind}</span>;
 }
 
 function MyRequests({ clubId }: { clubId?: number }) {

@@ -65,10 +65,13 @@ test("U2-U7: workspace, analytics, settings, default sheets and the club world",
 
     await t.test("settings: appearance is validated; focus tags need a goal; a focus set holds only unsolved tagged problems", async () => {
       const { b, id } = await person();
-      assert.deepEqual((await b.request("GET", "/api/practice/appearance")).data, { accent: "pink", wallpaper: "none" });
+      assert.deepEqual((await b.request("GET", "/api/practice/appearance")).data, { accent: "pink", wallpaper: "none", mode: "light" });
       assert.equal((await b.request("PUT", "/api/practice/appearance", { accent: "violet", wallpaper: "lambda" })).status, 200);
       assert.equal((await b.request("PUT", "/api/practice/appearance", { accent: "red; background:url(x)", wallpaper: "lambda" })).status, 400);
-      assert.equal((await b.request("GET", "/api/practice/appearance")).data.accent, "violet");
+      assert.deepEqual((await b.request("GET", "/api/practice/appearance")).data, { accent: "violet", wallpaper: "lambda", mode: "light" }, "a page from before dark mode can still save");
+      assert.equal((await b.request("PUT", "/api/practice/appearance", { accent: "violet", wallpaper: "lambda", mode: "midnight" })).status, 400);
+      assert.equal((await b.request("PUT", "/api/practice/appearance", { accent: "violet", wallpaper: "lambda", mode: "dark" })).status, 200);
+      assert.equal((await b.request("GET", "/api/practice/appearance")).data.mode, "dark");
       assert.equal((await b.request("PUT", "/api/practice/focus", { tags: ["graphs"] })).status, 409);
       await pool.query(`insert into training_goals(user_id,target_rating,deadline,daily_minutes,training_days,intensity,focus,progression,time_zone)
         values($1,1500,'2027-06-01',60,'[1,2,3,4,5]','standard','balanced','adaptive','UTC')`, [id]);

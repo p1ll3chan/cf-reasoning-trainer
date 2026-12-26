@@ -4,16 +4,16 @@ import { apiRequest } from "./queryClient";
 import type { CfProfile } from "./codeforces";
 import type { TrainingOverview } from "./training";
 
-/** Codeforces rank names and colours by rating (Codeforces' published thresholds). */
+/** Codeforces rank names and colours by rating (Codeforces' published thresholds). The colours are in index.css, lighter in dark mode. */
 const RANKS = [
-  { min: 3000, name: "Legendary Grandmaster", color: "#FF0000" }, { min: 2600, name: "International Grandmaster", color: "#FF0000" },
-  { min: 2400, name: "Grandmaster", color: "#FF0000" }, { min: 2300, name: "International Master", color: "#FF8C00" },
-  { min: 2100, name: "Master", color: "#FF8C00" }, { min: 1900, name: "Candidate Master", color: "#AA00AA" },
-  { min: 1600, name: "Expert", color: "#0000FF" }, { min: 1400, name: "Specialist", color: "#03A89E" },
-  { min: 1200, name: "Pupil", color: "#008000" }, { min: -Infinity, name: "Newbie", color: "#808080" },
+  { min: 3000, name: "Legendary Grandmaster", color: "var(--rank-red)" }, { min: 2600, name: "International Grandmaster", color: "var(--rank-red)" },
+  { min: 2400, name: "Grandmaster", color: "var(--rank-red)" }, { min: 2300, name: "International Master", color: "var(--rank-orange)" },
+  { min: 2100, name: "Master", color: "var(--rank-orange)" }, { min: 1900, name: "Candidate Master", color: "var(--rank-violet)" },
+  { min: 1600, name: "Expert", color: "var(--rank-blue)" }, { min: 1400, name: "Specialist", color: "var(--rank-cyan)" },
+  { min: 1200, name: "Pupil", color: "var(--rank-green)" }, { min: -Infinity, name: "Newbie", color: "var(--rank-gray)" },
 ] as const;
 export function rankOf(rating: number | null | undefined) {
-  if (rating === null || rating === undefined) return { name: "Unrated", color: "#111111" };
+  if (rating === null || rating === undefined) return { name: "Unrated", color: "hsl(var(--foreground))" };
   const rank = RANKS.find(r => rating >= r.min)!;
   return { name: rank.name, color: rank.color };
 }
