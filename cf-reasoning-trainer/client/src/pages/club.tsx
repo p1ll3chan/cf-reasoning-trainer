@@ -1,5 +1,5 @@
 import { AskCoach, CoachInbox } from "@/components/coach-requests";
-import { BlitzTab, ClubChat, ContestsTab, Leaderboard } from "@/components/club-world";
+import { BlitzTab, ClubChat, ContestsTab, Leaderboard, OnlineNow } from "@/components/club-world";
 // /clubs/:id — role-first club page (docs/CLUB_PLATFORM_PLAN.md D20-D32).
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -19,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth, useIsFaculty } from "@/hooks/use-auth";
 import { ClubCalendarTab } from "@/components/club-calendar";
 import { ClubLibraryTab } from "@/components/club-library";
+import { Announcements } from "@/components/announcements";
 import { clubPath, clubSections, currentSection } from "@/lib/navigation";
 import { ClubActivity } from "@/components/club-activity";
 import { getJson, minutesAgo, refreshClubs, roleLabel, send, shortDate,
@@ -316,9 +317,10 @@ export default function ClubPage() {
           <Button variant="outline" className="min-h-11 text-foreground" disabled={lastOwner} onClick={() => setLeaving(true)}>Leave club</Button></span>
       </div>
     </header> : <header className="space-y-2"><h1 className="page-title">{section.label}</h1><p className="club-sub">{c.name}</p></header>}
+    {tab === "home" && <Announcements key={clubId} clubId={clubId} />}
     {tab === "home" && lastOwner && <p className="text-sm text-muted-foreground">You're the only owner. Make another member owner before you can leave, or delete the club.</p>}
     {tab === "home" && c.lead && <ClubActivity club={c} />}
-    {tab === "home" && <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><ClubChat clubId={clubId} /><Leaderboard clubId={clubId} /></div>}
+    {tab === "home" && <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"><div className="min-w-0 space-y-6"><OnlineNow clubId={clubId} /><ClubChat clubId={clubId} /></div><Leaderboard clubId={clubId} /></div>}
     {tab === "calendar" && <ClubCalendarTab clubId={clubId} openContests={() => navigate(clubPath(clubId, "contests"))} />}
     {tab === "blitz" && <BlitzTab clubId={clubId} userId={user!.id} />}
     {tab === "contests" && <ContestsTab clubId={clubId} />}

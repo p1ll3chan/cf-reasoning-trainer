@@ -2,6 +2,9 @@ import { createPracticeService } from "./practice/service";
 import { createClubWorld } from "./clubs/world";
 import { createClubCalendar } from "./clubs/calendar";
 import { createClubLibrary } from "./clubs/library";
+import { createClubAnnouncements } from "./clubs/announcements";
+import { createPresence } from "./clubs/presence";
+import { createTryoutService } from "./tryout/service";
 import { createBlogService } from "./blogs/service";
 import { createHomeService } from "./home/service";
 import { createContestFeed } from "./clubs/contest-feed";
@@ -89,6 +92,8 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   const clubService = createClubService(database.pool, catalog.fetchLatest), sheetService = createSheetService(database.pool);
   const profileService = createProfileService(database.db, database.pool, client);
   const contestFeed = createContestFeed(database.pool, { codeforces: client, fetchImpl: feedFetch });
+  const presence = createPresence(database.pool);
+  app.use("/api", (req, _res, next) => { if (req.user) { if (req.path === "/logout") presence.leave(req.user.id); else presence.touch(req.user.id); } next(); });
   app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
     catalog, profileService,
     createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
@@ -103,7 +108,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
       modelStudent: config.AI_COACH_MODEL_STUDENT, modelClub: config.AI_COACH_MODEL_CLUB,
       inputUsdPerM: config.AI_COACH_INPUT_USD_PER_M, outputUsdPerM: config.AI_COACH_OUTPUT_USD_PER_M,
       spendLimitUsd: config.AI_COACH_SPEND_LIMIT_USD, dailyCallsPerClub: config.AI_COACH_DAILY_CALLS_PER_CLUB }),
-    createClubCalendar(database.pool, contestFeed), createClubLibrary(database.pool), blogs, createHomeService(database.pool, contestFeed, sheetService)));
+    createClubCalendar(database.pool, contestFeed), createClubLibrary(database.pool), createClubAnnouncements(database.pool), blogs, createHomeService(database.pool, contestFeed, sheetService), presence, createTryoutService(client)));
   app.use(errorHandler);
   return { app, close: () => store.close() };
 }

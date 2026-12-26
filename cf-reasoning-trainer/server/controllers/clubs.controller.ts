@@ -8,6 +8,8 @@ import { requireAuth } from "../middlewares/security";
 import type { createClubService } from "../clubs/service";
 import type { ClubCalendarService } from "../clubs/calendar";
 import type { ClubLibraryService } from "../clubs/library";
+import type { ClubAnnouncementsService } from "../clubs/announcements";
+import { announcementInput, announcementSeenInput } from "../../shared/announcements";
 import { clubLinkInput } from "../../shared/library";
 import { calendarRange, clubEventInput } from "../../shared/calendar";
 import { timeZone } from "../../shared/training";
@@ -21,7 +23,7 @@ function input<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
   return parsed.data;
 }
 
-export function clubsRouter(clubs: ReturnType<typeof createClubService>, calendar: ClubCalendarService, library: ClubLibraryService) {
+export function clubsRouter(clubs: ReturnType<typeof createClubService>, calendar: ClubCalendarService, library: ClubLibraryService, announcements: ClubAnnouncementsService) {
   const router = Router();
   router.use(requireAuth);
   // Single-process limits, like the auth limiter (server/routes/index.ts): joins (D13) and club creation (D19).
@@ -37,6 +39,8 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>, calenda
   router.get("/sharing", asyncHandler(async (req, res) => { res.json(await clubs.sharing(req.user!.id)); }));
   router.post("/join/preview", joinLimiter, asyncHandler(async (req, res) => { res.json(await clubs.previewJoin(req.user!.id, input(joinInput, req.body).code)); }));
   router.post("/join", joinLimiter, asyncHandler(async (req, res) => { res.json(await clubs.join(req.user!.id, input(joinInput, req.body).code)); }));
+
+  router.get("/announcements/unread", asyncHandler(async (req, res) => { res.json(await announcements.unread(req.user!.id)); }));
 
   router.get("/:clubId", asyncHandler(async (req, res) => { res.json(await clubs.clubDetail(await member(req))); }));
   router.delete("/:clubId", asyncHandler(async (req, res) => {
@@ -104,6 +108,21 @@ export function clubsRouter(clubs: ReturnType<typeof createClubService>, calenda
   }));
   router.delete("/:clubId/library/:linkId", asyncHandler(async (req, res) => {
     res.json(await library.remove(await member(req, "editLibrary"), id.parse(req.params.linkId)));
+  }));
+
+  // C13 announcements: every member reads; owners, mentors and club leads write.
+  router.get("/:clubId/announcements", asyncHandler(async (req, res) => { res.json(await announcements.list(await member(req))); }));
+  router.post("/:clubId/announcements", asyncHandler(async (req, res) => {
+    res.status(201).json(await announcements.create(await member(req, "announce"), input(announcementInput, req.body)));
+  }));
+  router.post("/:clubId/announcements/seen", asyncHandler(async (req, res) => {
+    res.json(await announcements.markSeen(await member(req), input(announcementSeenInput, req.body).id));
+  }));
+  router.put("/:clubId/announcements/:announcementId", asyncHandler(async (req, res) => {
+    res.json(await announcements.update(await member(req, "announce"), id.parse(req.params.announcementId), input(announcementInput, req.body)));
+  }));
+  router.delete("/:clubId/announcements/:announcementId", asyncHandler(async (req, res) => {
+    res.json(await announcements.remove(await member(req, "announce"), id.parse(req.params.announcementId)));
   }));
 
   router.get("/:clubId/problems/lookup", asyncHandler(async (req, res) => {

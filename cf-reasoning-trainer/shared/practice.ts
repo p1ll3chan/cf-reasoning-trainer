@@ -50,9 +50,20 @@ export const focusSetInput = z.object({
   high: z.number().int().min(TRAINING_RATING_RANGE[0]).max(TRAINING_RATING_RANGE[1]),
 }).strict().refine(v => v.low <= v.high, "The lowest rating must be at or below the highest");
 
+/** Difficulty of a 10-problem set, in steps of 100 from the student's level. In contests, people solve roughly
+ *  85%, 65% and at most 40% of problems at these distances (docs/SOLVE_CHANCE_EVAL.md), so the three really differ. */
+export const SET_LEVELS = [{ id: "easier", label: "Easier", from: -200 }, { id: "stretch", label: "Stretch", from: 0 }, { id: "hard", label: "Hard", from: 200 }] as const;
+export type SetLevel = (typeof SET_LEVELS)[number]["id"];
+export function setRange(skill: number, level: SetLevel): { low: number; high: number } {
+  const [floor, ceiling] = TRAINING_RATING_RANGE, from = Math.floor(skill / 100) * 100 + SET_LEVELS.find(l => l.id === level)!.from;
+  const low = Math.min(ceiling - 100, Math.max(floor, from));
+  return { low, high: Math.max(floor, Math.min(ceiling, Math.max(low, from + 100))) };
+}
+
 // ---- U5 club world ---------------------------------------------------------------------
 export const messageInput = z.object({ body: z.string().trim().min(1, "Write a message first").max(1000, "Messages are at most 1000 characters") }).strict();
 export const leaderboardOptInput = z.object({ on: z.boolean() }).strict();
+export type ClubOnline = { /** the caller shares their own status here */ sharing: boolean; online: Array<{ userId: number; name: string; role: string }> };
 export const blitzInput = z.object({
   opponentId: z.number().int().positive(),
   rating: z.number().int().min(TRAINING_RATING_RANGE[0]).max(TRAINING_RATING_RANGE[1]).refine(r => r % 100 === 0, "Pick a rating in steps of 100"),

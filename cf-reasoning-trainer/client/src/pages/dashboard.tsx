@@ -3,6 +3,7 @@ import { ClubActivity } from "@/components/club-activity";
 import { Block, ClubNewsBlock, LeagueBlock, PostToRead, TodayProblems, UnfinishedProblems, UpcomingContests, WeekBlock, WinsBlock, useHome } from "@/components/home-sections";
 import { PixelQuotes } from "@/components/pixel-quotes";
 import { useCoachNotifications } from "@/components/coach-requests";
+import { AnnouncementNotices } from "@/components/announcements";
 // The focused dashboard (U1 D48, D51, state matrix, D58): where you stand, one next action, then why.
 // Each block loads and fails on its own; copy follows DESIGN.md "effort yes, promises no".
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -91,6 +92,7 @@ function FacultyHome() {
       <h1 className="page-title max-w-full">Welcome, <span className="normal-case">{user!.name}</span></h1>
       <p className="club-sub">faculty workspace · open a student's name to see their progress</p>
     </section>
+    <AnnouncementNotices />
     {clubs.isLoading ? <Skeleton className="h-72" /> : clubs.isError ? <p role="alert">Couldn't load your clubs. <button type="button" className="text-primary underline" onClick={() => void clubs.refetch()}>Try again</button></p>
       : staff.length ? <MentorHome clubs={staff} />
       : <section className="space-y-3 border-[3px] border-foreground bg-card p-6 shadow-hard"><h2 className="font-display text-2xl font-extrabold uppercase">Start your first club</h2>
@@ -152,6 +154,7 @@ function StudentDashboard() {
       </div>
     </section>
 
+    <AnnouncementNotices />
     {staffClubs.length > 0 && <MentorHome clubs={staffClubs} />}
     {leadClubs.map(c => <ClubActivity key={c.id} club={c} />)}
     <PixelQuotes />

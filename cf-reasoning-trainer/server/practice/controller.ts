@@ -6,6 +6,7 @@ import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
 import type { PracticeService } from "./service";
 import type { ClubWorld } from "../clubs/world";
+import type { Presence } from "../clubs/presence";
 import type { Membership, ClubAction } from "../clubs/access";
 import { appearanceInput, blitzAnswerInput, blitzInput, contestInput, focusInput, focusSetInput, leaderboardOptInput, messageInput, problemKey, runInput, workspaceInput } from "../../shared/practice";
 
@@ -41,7 +42,7 @@ export function practiceRouter(practice: PracticeService) {
   return router;
 }
 
-export function clubWorldRouter(world: ClubWorld, requireMembership: (clubId: number, userId: number, action?: ClubAction) => Promise<Membership>) {
+export function clubWorldRouter(world: ClubWorld, presence: Presence, requireMembership: (clubId: number, userId: number, action?: ClubAction) => Promise<Membership>) {
   const router = Router({ mergeParams: true });
   router.use(requireAuth);
   const member = (req: { params: Record<string, string>; user?: { id: number } }) => requireMembership(id.parse(req.params.clubId), req.user!.id);
@@ -55,6 +56,8 @@ export function clubWorldRouter(world: ClubWorld, requireMembership: (clubId: nu
   router.post("/messages", chatLimiter, asyncHandler(async (req, res) => { res.status(201).json(await world.post(await member(req), input(messageInput, req.body).body)); }));
   router.get("/leaderboard", asyncHandler(async (req, res) => { res.json(await world.leaderboard(await member(req))); }));
   router.put("/leaderboard/me", asyncHandler(async (req, res) => { res.json(await world.setLeaderboard(await member(req), input(leaderboardOptInput, req.body).on)); }));
+  router.get("/online", asyncHandler(async (req, res) => { res.json(await presence.list(await member(req))); }));
+  router.put("/online/me", asyncHandler(async (req, res) => { res.json(await presence.share(await member(req), input(leaderboardOptInput, req.body).on)); }));
   router.get("/players", asyncHandler(async (req, res) => { res.json(await world.players(await member(req))); }));
   router.get("/blitz", asyncHandler(async (req, res) => { res.json(await world.blitzList(await member(req))); }));
   router.post("/blitz", asyncHandler(async (req, res) => { res.status(201).json(await world.challenge(await member(req), input(blitzInput, req.body))); }));

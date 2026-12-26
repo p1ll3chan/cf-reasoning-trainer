@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getJson } from "./clubs";
 import type { Appearance } from "@shared/practice";
 
-export type Analytics = {
+export type Analytics = { /** only when shown: docs/RATING_RANGE_EVAL.md */ likely: { low: number; high: number; days: number } | null;
   handle: string; rating: number | null; target: number | null; deadline: string | null; solvedTotal: number;
   history: Array<{ at: string; rating: number; contest: string }>;
   verdicts: Array<{ verdict: string; n: number }>;

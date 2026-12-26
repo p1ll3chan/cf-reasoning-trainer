@@ -89,7 +89,7 @@ export function ContactPage() {
   </PageShell>;
 }
 
-const UPDATED = "25 December 2026";
+const UPDATED = "26 December 2026";
 const TERMS_UPDATED = "20 December 2026";
 export function PrivacyPage() {
   return <PageShell title="Privacy" sub={`last updated ${UPDATED}`}>
@@ -100,12 +100,14 @@ export function PrivacyPage() {
         <li><b>Your account:</b> username, display name, email address and a bcrypt hash of your password. We never store your password in plain text.</li>
         <li><b>Public Codeforces data</b> for the handle you connect: your rating history and submissions, read from the public Codeforces API.</li>
         <li><b>What you create:</b> training goals, daily plans and timer records, journal notes, code and notes in the practice workspace, problem sheets and tick-offs, club memberships, assignments, comments, club calendar events and club library links.</li>
+        <li><b>A handle you try on the front page</b> isn't saved. We look up its public rating, remember the answer in memory for 15 minutes, and then drop it.</li>
         <li><b>Messages you send</b> through the contact form.</li>
       </ul>
       <h2>Who can see it</h2>
       <ul>
         <li>Your notes, code, training timer, daily plan, target and personal sheets are visible only to you.</li>
         <li>Your practice streak and league are visible only to you unless you join a club's leaderboard. Then that club's members see them, with your active days and topics. You can leave the leaderboard at any time.</li>
+        <li>Whether you're online is hidden unless you turn it on in a club. Then only that club's members see it. We keep no history of when you were online.</li>
         <li>If you join a club, its owners and mentors can see your Codeforces rating, rating history, recent submissions, your club assignments and comments, and your progress on sheets shared with the club, only while you are a member. You can check who has access on the "Who can see my data" page and leave a club at any time.</li>
         <li>We don't sell your data, show ads or use third-party trackers.</li>
       </ul>

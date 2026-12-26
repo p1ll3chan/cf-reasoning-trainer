@@ -12,6 +12,7 @@ import { rankOf } from "@/lib/player";
 import { useApplyAppearance } from "@/lib/appearance";
 import { BRAND } from "@shared/brand";
 import { useCoachNotifications } from "@/components/coach-requests";
+import { useUnreadAnnouncements } from "@/components/announcements";
 
 const icons = { dashboard: LayoutDashboard, today: CalendarDays, reasoning: BrainCircuit, clubs: Users, sheets: FileSpreadsheet, blogs: Newspaper, progress: ChartNoAxesCombined, settings: Settings2 };
 const sectionIcons: Record<ClubSectionId, LucideIcon> = { home: Home, calendar: CalendarDays, blitz: Zap, contests: Trophy, mine: ClipboardCheck, students: GraduationCap, assignments: ClipboardList,
@@ -24,7 +25,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const shared = sharing.data?.sharesData ? sharing.data.sharedWithMentors : 0;
   const wallpaper = useApplyAppearance();
   const coachNotes = useCoachNotifications(!!user);
-  const clubBadge = (coachNotes.data?.coachDigest ?? 0) + (coachNotes.data?.newReplies ?? 0);
+  const unread = useUnreadAnnouncements(!!user).data ?? [];
+  const clubBadge = (coachNotes.data?.coachDigest ?? 0) + (coachNotes.data?.newReplies ?? 0) + unread.length;
   const faculty = user?.accountType === "faculty";
   const cf = useCfProfile(user!.id, !faculty);
   const rank = rankOf(cf.data?.rating);
@@ -57,11 +59,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   const brand = <Link href="/" className="inline-block bg-foreground px-3 py-1.5 font-display text-lg font-extrabold uppercase leading-none text-background shadow-[4px_4px_0_hsl(var(--primary))]">{BRAND.name}</Link>;
   const navItem = ({ href, label, icon: Icon, active = false, badge = 0 }: { href: string; label: string; icon: LucideIcon; active?: boolean; badge?: number }) =>
     <Link key={href} href={href} aria-current={active ? "page" : undefined} onClick={() => setIsMobileOpen(false)}
-      title={collapsed ? label : undefined} aria-label={collapsed ? `${label}${badge > 0 ? `, ${badge} coach updates` : ""}` : undefined}
+      title={collapsed ? label : undefined} aria-label={collapsed ? `${label}${badge > 0 ? `, ${badge} new` : ""}` : undefined}
       className={`relative flex min-h-11 shrink-0 items-center gap-3 border-2 ${fold("md:justify-center md:px-0")} border-foreground px-3 py-2 text-[13px] font-bold uppercase tracking-[0.03em] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-2 focus-visible:outline-ring ${active ? "bg-primary shadow-hard" : "bg-card hover:bg-accent"}`}>
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={fold("md:sr-only")}>{label}</span>
       {badge > 0 && <span className={`ml-auto border-2 ${fold("md:absolute md:-right-1 md:-top-2 md:ml-0")} border-foreground bg-primary px-1.5 font-mono text-[10px]`}
-        aria-label={`${badge} coach update${badge === 1 ? "" : "s"}`}>{badge}</span>}
+        aria-label={`${badge} new`}>{badge}</span>}
     </Link>;
 
   return <div className="min-h-screen bg-background text-foreground md:flex">
@@ -95,7 +97,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {navItem({ href: "/clubs", label: "All clubs", icon: ArrowLeft })}
           <p className={`break-words px-1 pb-0.5 pt-2 font-display text-base font-extrabold uppercase leading-tight ${fold("md:sr-only")}`}>{club.data?.name ?? "Loading club…"}</p>
           {club.data ? sections.map(s => navItem({ href: clubPath(clubId, s.id), label: s.label, icon: sectionIcons[s.id], active: s.id === section,
-            badge: s.id === "requests" ? coachNotes.data?.coachDigest : s.id === "ask" ? coachNotes.data?.newReplies : 0 }))
+            badge: s.id === "home" ? unread.filter(a => a.clubId === clubId).length : s.id === "requests" ? coachNotes.data?.coachDigest : s.id === "ask" ? coachNotes.data?.newReplies : 0 }))
             : [0, 1, 2, 3].map(n => <Skeleton key={n} className="h-11 shrink-0" />)}
         </> : items.map(item => navItem({ href: item.href, label: item.label, icon: icons[item.icon], active: location === item.href, badge: item.icon === "clubs" ? clubBadge : 0 }))}
       </nav>
