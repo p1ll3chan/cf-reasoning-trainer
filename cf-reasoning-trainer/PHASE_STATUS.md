@@ -528,11 +528,12 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - `vercel-link/vercel.json` (repo root) makes a Vercel project that forwards every request to the Lightsail server, so visitors can use a `vercel.app` address. Nothing else runs on Vercel, and it holds no secrets.
   - **Public address switched to https://mycpteam.vercel.app (2026-12-27, user request):** `APP_ORIGIN` names it, and pages opened at the server's own address redirect there (`server/middlewares/front-proxy.ts`, `tests/front-proxy.test.ts`).
   - Vercel proves itself with `PROXY_SECRET`, held in `.env.production` and in the Vercel project. Only then is its `x-vercel-forwarded-for` used for the per-address limits; it is set in both places and was checked live on 2026-12-27. Setup: `deploy/README.md`, "A Vercel address".
-- **Dark mode (2026-12-27, user request, built and tested; deploy approved):** Settings, Appearance, has Light (default), Dark and Same as device, for students and faculty. Saved with the accent in `users.appearance`, so no migration.
+- **Dark mode (2026-12-27, user request, live since PR #30):** Settings, Appearance, has Light (default), Dark and Same as device, for students and faculty. Saved with the accent in `users.appearance`, so no migration.
   - The browser also remembers the last mode, so `client/public/theme.js` can apply it before the first paint and on signed-out pages. Signing in applies that account's own mode.
   - Colours are the DESIGN.md dark tokens, in `client/src/index.css`. Text on pink, amber and green stays black. A new coloured block needs one of the usual fill classes or `on-color`; a large black band needs `ink-panel`.
   - Codeforces rank colours are lighter in dark mode so they can be read.
-- **Livelier pixel banner on Home (2026-12-27, user request, built and tested; deploy approved):** the coders hop in turn with their arms up and blink, the fire throws embers, a shooting star crosses now and then, and "Next quote" makes everyone cheer.
+- **Maths font fix (2026-12-27, built and tested; deploy approved):** the build wrote one small maths font (`KaTeX_Size3`, large brackets) into the CSS, which production's security policy blocks. Fonts now stay separate files (`vite.config.ts`); the policy is unchanged, and a test guards it.
+- **Livelier pixel banner on Home (2026-12-27, user request, live since PR #30):** the coders hop in turn with their arms up and blink, the fire throws embers, a shooting star crosses now and then, and "Next quote" makes everyone cheer.
   - Play/Pause is remembered in the browser. Devices that ask for less motion start paused.
   - Fixed: with animations on, the old hop moved all three coders to the left edge.
 - **Handle preview, set difficulty, who's online, likely range (2026-12-26, user request, built and tested; deploy approved):**
