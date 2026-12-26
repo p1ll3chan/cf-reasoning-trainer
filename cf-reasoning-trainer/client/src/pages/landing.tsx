@@ -52,7 +52,16 @@ function DemoTrack() {
     <figcaption className="font-mono text-xs text-muted-foreground">Sample student</figcaption></figure>;
 }
 
+// Phone screenshots of a made-up club, taken from the app itself.
+const SHOTS = [
+  ["home", "Home: today's problems, your streak and the next contests", "Home screen: a welcome with the student's rating and streak, a button to start today's first problem, the pixel crew and today's problem list."],
+  ["club", "Your club: news, who's online, chat and the leaderboard", "Club screen: an announcement about a practice contest on Saturday, then the members who are online."],
+  ["progress-dark", "Progress, in dark mode", "Progress screen in dark mode: the target is possible but a stretch, and about 3 in 10 similar users reached it."],
+] as const;
+
 const CLUB_TOOLS = [
+  ["Announcements", "Post a notice at the top of the club page. Every member sees it in the app."],
+  ["Who's online", "Members can choose to show the club when they're around for a race or a chat."],
   ["Calendar", "Club sessions next to upcoming Codeforces, AtCoder and other online contests."],
   ["Contests", "Build a club round from Codeforces problems and watch the standings."],
   ["Blitz", "Two members race on a problem neither has tried."],
@@ -110,6 +119,18 @@ export default function LandingPage() {
       </ol>
     </section>
 
+    <section aria-labelledby="look-title" className="border-t-[3px] border-foreground">
+      <div className="mx-auto max-w-[1100px] px-4 py-16">
+        <h2 id="look-title" className="text-3xl sm:text-4xl">On your laptop or your phone</h2>
+        <p className="mt-3 max-w-xl text-lg">Nothing to install. Open it in a browser and choose light or dark mode, your accent colour and a background.</p>
+        <ul tabIndex={0} aria-label="Screenshots" className="mt-8 flex snap-x gap-6 overflow-x-auto pb-3 pr-2 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ring md:grid md:grid-cols-3 md:gap-10">{SHOTS.map(([file, caption, alt]) =>
+          <li key={file} className="w-64 shrink-0 snap-start md:w-auto"><figure className="space-y-3">
+            <img src={`/shots/${file}.webp`} alt={alt} width={780} height={1560} loading="lazy" decoding="async" className="h-auto w-full border-[3px] border-foreground shadow-hard" />
+            <figcaption className="font-semibold">{caption}</figcaption></figure></li>)}</ul>
+        <p className="mt-4 font-mono text-xs text-muted-foreground">Screenshots of a made-up club</p>
+      </div>
+    </section>
+
     <section aria-labelledby="motivate-title" className="border-t-[3px] border-foreground bg-card">
       <h2 id="motivate-title" className="sr-only">Reasons to keep practising</h2>
       <div className="mx-auto max-w-[1100px] space-y-16 px-4 py-16">
@@ -143,7 +164,7 @@ export default function LandingPage() {
     <section aria-labelledby="tools-title" className="mx-auto max-w-[1100px] px-4 py-16">
       <h2 id="tools-title" className="text-3xl sm:text-4xl">Everything the club shares</h2>
       <dl className="mt-8 grid border-t-2 border-foreground md:grid-cols-2 md:gap-x-10">{CLUB_TOOLS.map(([name, text]) =>
-        <div key={name} className="grid gap-1 border-b-2 border-foreground py-4 sm:grid-cols-[10.5rem_1fr]"><dt className="font-display text-lg font-extrabold uppercase leading-tight">{name}</dt><dd>{text}</dd></div>)}</dl>
+        <div key={name} className="grid gap-1 border-b-2 border-foreground py-4 sm:grid-cols-[11.5rem_1fr]"><dt className="font-display text-lg font-extrabold uppercase leading-tight">{name}</dt><dd>{text}</dd></div>)}</dl>
     </section>
 
     <section aria-labelledby="setup-title" className="border-y-[3px] border-foreground bg-highlight text-[#111111]">

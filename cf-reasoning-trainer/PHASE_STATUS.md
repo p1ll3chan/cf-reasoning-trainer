@@ -532,6 +532,7 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - The browser also remembers the last mode, so `client/public/theme.js` can apply it before the first paint and on signed-out pages. Signing in applies that account's own mode.
   - Colours are the DESIGN.md dark tokens, in `client/src/index.css`. Text on pink, amber and green stays black. A new coloured block needs one of the usual fill classes or `on-color`; a large black band needs `ink-panel`.
   - Codeforces rank colours are lighter in dark mode so they can be read.
+- **Landing page and README refresh (2026-12-27, user request, built and tested; deploy approved):** real phone screenshots (`client/public/shots/`), announcements and who's online on the front page; the README links the live site, has new screenshots under the current name, and lists features by who uses them. All screenshots use a made-up club.
 - **Maths font fix (2026-12-27, live since PR #31):** the build wrote one small maths font (`KaTeX_Size3`, large brackets) into the CSS, which production's security policy blocks. Fonts now stay separate files (`vite.config.ts`); the policy is unchanged, and a test guards it.
 - **Livelier pixel banner on Home (2026-12-27, user request, live since PR #30):** the coders hop in turn with their arms up and blink, the fire throws embers, a shooting star crosses now and then, and "Next quote" makes everyone cheer.
   - It plays by itself on every device, including those that ask for less motion (user decision, 2026-12-27). Pause is remembered in the browser.
