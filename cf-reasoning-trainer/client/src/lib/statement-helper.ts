@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { capturedProblem } from "@shared/statements";
 
-export const HELPER_ZIP = "/api/extension/myicpcteam-helper.zip";
+export const HELPER_ZIP = "/api/extension/mycpteam-helper.zip";
 const helperVersion = () => typeof document === "undefined" ? null : document.documentElement.getAttribute("data-cpteam-extension");
 
 export type HelperState = { installed: boolean; status: "idle" | "saving" | "error"; message: string };

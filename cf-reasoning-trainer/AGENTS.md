@@ -1,4 +1,4 @@
-# myicpcteam (cf-reasoning-trainer) — Development Instructions
+# mycpteam (cf-reasoning-trainer) — Development Instructions
 
 We are building a CP-club platform: a place for beginners to run a competitive programming club at their school or college, with mentors and students, daily Codeforces problem recommendations toward a target rating, problem sheets from Excel, club contests and blitz matches, and AI resource recommendations for mentors. The plan, decisions and phases are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md) (pivot of 2026-12-12; the single-player trainer is its foundation).
 

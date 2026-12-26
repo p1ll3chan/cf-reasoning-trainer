@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="cf-reasoning-trainer/docs/assets/banner.png" alt="myicpcteam: daily Codeforces practice for every member, one place for the whole club." width="880">
+  <img src="cf-reasoning-trainer/docs/assets/banner.png" alt="mycpteam: daily Codeforces practice for every member, one place for the whole club." width="880">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <img alt="337 tests" src="https://img.shields.io/badge/tests-337%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
-**myicpcteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
+**mycpteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
 
 > *"The right way of consistency is together."*
 
@@ -22,7 +22,7 @@
   <img src="cf-reasoning-trainer/docs/assets/goal.png" alt="The goal: every member practises every day, and nobody practises alone. 1. The mentor sets the direction. 2. Each student gets today's plan. 3. They solve on Codeforces. 4. The club sees the progress, and the mentor adjusts for tomorrow." width="880">
 </p>
 
-Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, mentors can't see who is stuck until the contest, and motivation fades after the first month. myicpcteam aims to fix three things:
+Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, mentors can't see who is stuck until the contest, and motivation fades after the first month. mycpteam aims to fix three things:
 
 - **Every member knows what to solve today.** No more scrolling the problemset. The plan picks problems just above your level in the topics you're weakest at, and fits them into the minutes you have.
 - **Mentors see the club at a glance.** Who practised today, who has gone quiet for three days, whose rating is slipping, and who asked for help.
@@ -152,7 +152,7 @@ my-code-sheet/       the original practice-sheet app this project grew from (rea
 - [x] **C6:** AI resource recommendations for mentors
 - [x] **C7:** faculty and student accounts, club leads and student profiles
 - [x] **C8:** statement helper browser extension
-- [ ] Own domain (myicpcteam.in)
+- [ ] Own domain
 
 The plan and its decisions are in [CLUB_PLATFORM_PLAN.md](cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md). The status of each phase is in [PHASE_STATUS.md](cf-reasoning-trainer/PHASE_STATUS.md).
 

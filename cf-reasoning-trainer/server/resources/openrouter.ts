@@ -20,7 +20,7 @@ export function createOpenRouterChat(apiKey: string, fetchImpl: typeof fetch = f
     try {
       res = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST", signal: AbortSignal.timeout(timeoutMs),
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "myicpcteam" },
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "mycpteam" },
         body: JSON.stringify({
           model, max_tokens: maxTokens, usage: { include: true },
           // No temperature: Claude Haiku 5.5 rejects it, and with require_parameters that filters out every provider (404).

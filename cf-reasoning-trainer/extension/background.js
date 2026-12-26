@@ -1,4 +1,4 @@
-// Relays one captured statement from a Codeforces tab to the open myicpcteam tabs. The workspace
+// Relays one captured statement from a Codeforces tab to the open mycpteam tabs. The workspace
 // showing that problem uploads it with its own sign-in; this worker stores nothing and calls no server.
 const APP_TABS = ["https://13-201-24-74.sslip.io/*", "http://127.0.0.1:5000/*"];
 

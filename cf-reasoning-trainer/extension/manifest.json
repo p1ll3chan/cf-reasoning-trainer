@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "myicpcteam statement helper",
+  "name": "mycpteam statement helper",
   "version": "1.0.1",
-  "description": "Sends the Codeforces problem statement you are reading to your myicpcteam workspace. One page per click; nothing else is read.",
+  "description": "Sends the Codeforces problem statement you are reading to your mycpteam workspace. One page per click; nothing else is read.",
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

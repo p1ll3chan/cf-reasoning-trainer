@@ -12,10 +12,10 @@
     box.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:320px;padding:12px 14px;background:#FFFFFF;color:#111111;"
       + "border:3px solid #111111;box-shadow:4px 4px 0 #111111;font:600 14px/1.4 system-ui,sans-serif";
     const title = document.createElement("p"); title.style.cssText = "margin:0 0 4px;font:800 12px system-ui,sans-serif;text-transform:uppercase";
-    title.textContent = "myicpcteam helper";
+    title.textContent = "mycpteam helper";
     text = document.createElement("p"); text.style.margin = "0 0 8px";
     button = document.createElement("button"); button.type = "button";
-    button.textContent = "Send to myicpcteam";
+    button.textContent = "Send to mycpteam";
     button.style.cssText = "min-height:44px;padding:0 14px;background:#EC4899;color:#111111;border:3px solid #111111;font:800 13px system-ui,sans-serif;text-transform:uppercase;cursor:pointer";
     box.append(title, text, button);
     (document.body || document.documentElement).append(box);
@@ -28,7 +28,7 @@
     chrome.runtime.sendMessage({ type: "cpteam:capture", url: location.origin + location.pathname, html: found.html }, reply => {
       if (chrome.runtime.lastError || !reply) { say("The helper couldn't send it. Reload this page and try again.", true); return; }
       if (reply.ok) { say("Sent. The statement is in your workspace now.", false); return; }
-      if (!reply.delivered) { say("Open this problem in myicpcteam first, then press Send.", true); return; }
+      if (!reply.delivered) { say("Open this problem in mycpteam first, then press Send.", true); return; }
       say(reply.message || "Your workspace couldn't save it. Press Send to try again.", true);
     });
   };
@@ -36,7 +36,7 @@
     found = result;
     if (!found.ok) { say("This statement is too large to send. Copy the samples by hand.", false); return; }
     show(); button.onclick = send;
-    if (fromWorkspace) send(); else say("Read this problem in your myicpcteam workspace.", true);
+    if (fromWorkspace) send(); else say("Read this problem in your mycpteam workspace.", true);
   };
 
   const first = globalThis.cpteamExtract(document);
