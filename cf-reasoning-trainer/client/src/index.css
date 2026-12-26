@@ -201,7 +201,7 @@ a.text-primary:hover, button.text-primary:hover { text-decoration-color: hsl(var
 .cf-statement .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
 
 /* S3 pixel banner: stepped (frame-by-frame) motion so it reads as pixel animation, not tweening. */
-/* Everything below the resting state moves only under .pixel-play, which the banner sets (off for reduced motion until Play is pressed). */
+/* Everything below the resting state moves only under .pixel-play, which the banner sets unless the reader pressed Pause. */
 .pixel-arms-up, .pixel-eyelids, .pixel-flame-b, .pixel-ember, .pixel-shooting { opacity: 0; }
 @keyframes pixel-hop { 0%, 60%, 100% { transform: translateY(0); } 68% { transform: translateY(-6px); } 76% { transform: translateY(-11px); } 88% { transform: translateY(-6px); } }
 @keyframes pixel-show { 0%, 60%, 100% { opacity: 0; } 68%, 88% { opacity: 1; } }

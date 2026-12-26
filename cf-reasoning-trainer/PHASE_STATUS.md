@@ -532,9 +532,9 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - The browser also remembers the last mode, so `client/public/theme.js` can apply it before the first paint and on signed-out pages. Signing in applies that account's own mode.
   - Colours are the DESIGN.md dark tokens, in `client/src/index.css`. Text on pink, amber and green stays black. A new coloured block needs one of the usual fill classes or `on-color`; a large black band needs `ink-panel`.
   - Codeforces rank colours are lighter in dark mode so they can be read.
-- **Maths font fix (2026-12-27, built and tested; deploy approved):** the build wrote one small maths font (`KaTeX_Size3`, large brackets) into the CSS, which production's security policy blocks. Fonts now stay separate files (`vite.config.ts`); the policy is unchanged, and a test guards it.
+- **Maths font fix (2026-12-27, live since PR #31):** the build wrote one small maths font (`KaTeX_Size3`, large brackets) into the CSS, which production's security policy blocks. Fonts now stay separate files (`vite.config.ts`); the policy is unchanged, and a test guards it.
 - **Livelier pixel banner on Home (2026-12-27, user request, live since PR #30):** the coders hop in turn with their arms up and blink, the fire throws embers, a shooting star crosses now and then, and "Next quote" makes everyone cheer.
-  - Play/Pause is remembered in the browser. Devices that ask for less motion start paused.
+  - It plays by itself on every device, including those that ask for less motion (user decision, 2026-12-27). Pause is remembered in the browser.
   - Fixed: with animations on, the old hop moved all three coders to the left edge.
 - **Handle preview, set difficulty, who's online, likely range (2026-12-26, user request, built and tested; deploy approved):**
   - **Try it with your handle:** `POST /api/tryout` (`server/tryout/`), public. One Codeforces call per new handle, at most 3 waiting and 200 an hour in total, 30 an hour per address. Answers stay in memory for 15 minutes; nothing is saved or logged.

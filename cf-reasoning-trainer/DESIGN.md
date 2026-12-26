@@ -243,7 +243,7 @@ Copy may celebrate effort and evidence: streaks, solves, and skill estimates wit
   - 150–250ms for menus and popovers;
   - 250ms for dialogs and toasts.
 - **The one authored moment:** the button press into its shadow.
-- **Just for fun:** the pixel crew on Home hops, blinks and cheers (user request, 2026-12-27). It has a Pause button, and holds still under `prefers-reduced-motion` until the reader presses Play.
+- **Just for fun:** the pixel crew on Home hops, blinks and cheers (user request, 2026-12-27). It plays by itself for everyone, `prefers-reduced-motion` included (user decision), and has a Pause button that is remembered.
 
 ## Decisions Log
 
