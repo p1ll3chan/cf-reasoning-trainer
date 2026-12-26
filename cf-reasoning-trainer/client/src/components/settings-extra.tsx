@@ -2,13 +2,13 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Palette, Target } from "lucide-react";
+import { Monitor, Moon, Palette, Sun, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { send } from "@/lib/clubs";
 import { useAppearance, useFocus } from "@/lib/practice";
-import { ACCENTS, WALLPAPERS, type Accent, type Appearance, type Wallpaper } from "@shared/practice";
+import { ACCENTS, MODES, WALLPAPERS, type Accent, type Appearance, type Mode, type Wallpaper } from "@shared/practice";
 import { TRAINING_RATING_RANGE } from "@shared/ratings";
 
 export function FocusCard({ hasGoal, rating, target }: { hasGoal: boolean; rating: number | null; target: number | null }) {
@@ -54,6 +54,8 @@ export function FocusCard({ hasGoal, rating, target }: { hasGoal: boolean; ratin
     </CardContent></Card>;
 }
 
+const MODE_LOOK: Record<Mode, { label: string; icon: typeof Sun }> = { light: { label: "Light", icon: Sun }, dark: { label: "Dark", icon: Moon }, system: { label: "Same as device", icon: Monitor } };
+
 export function AppearanceCard() {
   const client = useQueryClient();
   const current = useAppearance(true);
@@ -61,12 +63,15 @@ export function AppearanceCard() {
     onMutate: value => { client.setQueryData(["/api/practice/appearance"], value); } });
   const a = current.data;
   return <Card><CardHeader><CardTitle className="flex items-center gap-2"><Palette className="h-5 w-5" aria-hidden="true" />Appearance</CardTitle>
-    <CardDescription>Your accent colour and background, on every page you see. Only you see your choice.</CardDescription></CardHeader>
+    <CardDescription>Light or dark, your accent colour and background, on every page you see. Only you see your choice.</CardDescription></CardHeader>
     <CardContent className="space-y-5">
       {!a ? <Skeleton className="h-24" /> : <>
+        <fieldset><legend className="mb-2 font-mono text-xs font-bold uppercase">Mode</legend>
+          <div className="flex flex-wrap gap-2">{MODES.map(mode => { const { label, icon: Icon } = MODE_LOOK[mode]; return <button key={mode} type="button" aria-pressed={a.mode === mode} onClick={() => save.mutate({ ...a, mode })}
+            className={`press flex min-h-11 items-center gap-2 border-2 border-foreground px-3 text-sm font-semibold ${a.mode === mode ? "bg-primary shadow-hard" : "bg-background"}`}><Icon className="h-4 w-4" aria-hidden="true" />{label}</button>; })}</div></fieldset>
         <fieldset><legend className="mb-2 font-mono text-xs font-bold uppercase">Accent</legend>
           <div className="flex flex-wrap gap-2">{(Object.keys(ACCENTS) as Accent[]).map(name => <button key={name} type="button" aria-pressed={a.accent === name} onClick={() => save.mutate({ ...a, accent: name })}
-            className={`press flex min-h-11 items-center gap-2 border-2 border-foreground px-3 text-sm font-semibold ${a.accent === name ? "shadow-hard" : ""}`} style={{ background: `hsl(${ACCENTS[name]})` }}>{name}</button>)}</div></fieldset>
+            className={`on-color press flex min-h-11 items-center gap-2 border-2 border-foreground px-3 text-sm font-semibold ${a.accent === name ? "shadow-hard" : ""}`} style={{ background: `hsl(${ACCENTS[name]})` }}>{name}</button>)}</div></fieldset>
         <fieldset><legend className="mb-2 font-mono text-xs font-bold uppercase">Background</legend>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{WALLPAPERS.map((w: Wallpaper) => <button key={w} type="button" aria-pressed={a.wallpaper === w} onClick={() => save.mutate({ ...a, wallpaper: w })}
             className={`h-16 border-2 border-foreground bg-background font-mono text-[11px] font-bold uppercase ${w !== "none" ? `wp-${w}` : ""} ${a.wallpaper === w ? "ring-2 ring-foreground ring-offset-2" : ""}`}>{w}</button>)}</div></fieldset>

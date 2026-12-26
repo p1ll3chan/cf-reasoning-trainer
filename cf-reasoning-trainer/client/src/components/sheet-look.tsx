@@ -10,11 +10,11 @@ export const STICKERS: Record<string, LucideIcon> = { star: Star, fire: Flame, r
 export type Look = { color: string; wallpaper: string; sticker: string };
 
 export function Cover({ look, className = "", children }: { look: Look; className?: string; children?: React.ReactNode }) {
-  const bg = SHEET_COLORS[look.color as SheetColor] ?? SHEET_COLORS.paper;
+  const paper = !(look.color in SHEET_COLORS) || look.color === "paper", bg = paper ? "hsl(var(--card))" : SHEET_COLORS[look.color as SheetColor];
   const Sticker = STICKERS[look.sticker];
   const dark = look.color === "ink";
-  return <div className={`relative overflow-hidden border-b-[3px] border-foreground ${look.wallpaper !== "none" ? `wp-${look.wallpaper}` : ""} ${className}`}
-    style={{ backgroundColor: bg, ...(dark ? { filter: undefined } : {}) }}>
+  return <div className={`${paper ? "" : "on-color "}relative overflow-hidden border-b-[3px] border-foreground ${look.wallpaper !== "none" ? `wp-${look.wallpaper}` : ""} ${className}`}
+    style={{ backgroundColor: bg }}>
     {dark && look.wallpaper !== "none" && <div className={`absolute inset-0 wp-${look.wallpaper} invert`} aria-hidden="true" />}
     {Sticker && <span className="sticker-settle absolute right-3 top-3 inline-flex h-12 w-12 rotate-6 items-center justify-center border-[3px] border-foreground bg-card shadow-hard" aria-hidden="true">
       <Sticker className="h-6 w-6" strokeWidth={2.5} /></span>}

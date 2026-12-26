@@ -118,7 +118,7 @@ export default function AuthPage({ kind = "student" }: { kind?: "student" | "fac
         </div>
       </div>
 
-      <div className="hidden flex-col justify-center border-l-[3px] border-foreground bg-foreground p-12 text-background lg:flex">
+      <div className="ink-panel hidden flex-col justify-center border-l-[3px] border-foreground bg-foreground p-12 text-background lg:flex">
         <div className="max-w-md space-y-8">
           <h2 className="inline-block -rotate-[1.5deg] bg-primary px-4 py-2 text-4xl text-foreground shadow-[6px_6px_0_hsl(var(--background))]">{page.side}</h2>
           <ul className="space-y-3 font-mono text-sm leading-6">

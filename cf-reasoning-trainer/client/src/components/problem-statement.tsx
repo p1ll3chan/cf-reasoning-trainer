@@ -79,7 +79,7 @@ export function ProblemStatement({ contestId, index, fallbackUrl, onSamples, onU
       <p className="flex items-center gap-2 font-display text-lg font-extrabold uppercase"><AlertTriangle className="h-5 w-5" aria-hidden="true" />{copy.title}</p>
       <p className="text-sm">{failure.message}</p>
       {helper.status === "saving" && <p role="status" className="text-sm font-semibold">Saving the statement from Codeforces…</p>}
-      {helper.status === "error" && <p role="alert" className="text-sm font-semibold text-[#B91C1C]">{helper.message}</p>}
+      {helper.status === "error" && <p role="alert" className="text-sm font-semibold text-destructive">{helper.message}</p>}
       {failure.code !== "NOT_FOUND" && (helper.installed
         ? <p className="text-sm">The helper opens it on Codeforces and brings the statement back here. Only you see that copy.</p>
         : <p className="text-sm">The <Link href="/statement-helper" className="font-semibold underline underline-offset-4">statement helper</Link> browser extension can bring it here for you.</p>)}

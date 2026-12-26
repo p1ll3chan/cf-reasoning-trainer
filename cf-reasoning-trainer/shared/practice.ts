@@ -20,14 +20,18 @@ export const runInput = z.object({
 // Accents keep ink text readable on top (DESIGN.md: pink uses ink text, never white).
 export const ACCENTS = { pink: "330 81% 60%", amber: "43 96% 56%", green: "142 69% 58%", sky: "199 89% 60%", violet: "258 90% 76%", orange: "25 95% 60%" } as const;
 export const WALLPAPERS = ["none", "grid", "dots", "lambda", "stripes", "waves"] as const;
+/** "system" follows the device. */
+export const MODES = ["light", "dark", "system"] as const;
+export type Mode = (typeof MODES)[number];
 export type Accent = keyof typeof ACCENTS;
 export type Wallpaper = (typeof WALLPAPERS)[number];
 export const appearanceInput = z.object({
   accent: z.enum(Object.keys(ACCENTS) as [Accent, ...Accent[]]),
   wallpaper: z.enum(WALLPAPERS),
+  mode: z.enum(MODES).default("light"), // pages loaded before dark mode existed don't send it
 }).strict();
 export type Appearance = z.infer<typeof appearanceInput>;
-export const DEFAULT_APPEARANCE: Appearance = { accent: "pink", wallpaper: "none" };
+export const DEFAULT_APPEARANCE: Appearance = { accent: "pink", wallpaper: "none", mode: "light" };
 
 // ---- U6 sheet looks --------------------------------------------------------------------
 export const SHEET_COLORS = { paper: "#FFFFFF", pink: "#FBCFE8", amber: "#FDE68A", green: "#BBF7D0", sky: "#BAE6FD", violet: "#DDD6FE", ink: "#111111" } as const;

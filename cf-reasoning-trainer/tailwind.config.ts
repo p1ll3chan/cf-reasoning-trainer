@@ -7,7 +7,7 @@ export default {
     extend: {
       // DESIGN.md: square corners everywhere. rounded-full stays for the rare true circle.
       borderRadius: { none: "0px", sm: "0px", DEFAULT: "0px", md: "0px", lg: "0px", xl: "0px", "2xl": "0px", "3xl": "0px" },
-      boxShadow: { hard: "4px 4px 0 #111111", "hard-lg": "8px 8px 0 #111111", pressed: "2px 2px 0 #111111", sm: "4px 4px 0 #111111", DEFAULT: "4px 4px 0 #111111", md: "4px 4px 0 #111111", lg: "8px 8px 0 #111111", xs: "none", none: "none" },
+      boxShadow: { hard: "4px 4px 0 var(--shadow-ink)", "hard-lg": "8px 8px 0 var(--shadow-ink)", pressed: "2px 2px 0 var(--shadow-ink)", sm: "4px 4px 0 var(--shadow-ink)", DEFAULT: "4px 4px 0 var(--shadow-ink)", md: "4px 4px 0 var(--shadow-ink)", lg: "8px 8px 0 var(--shadow-ink)", xs: "none", none: "none" },
       colors: {
         // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",

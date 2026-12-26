@@ -134,7 +134,7 @@ Role colours (owner pink, mentor amber, student green) are reserved. Don't use t
 
 **Text on colour is always ink**, never white. White text on pink fails contrast at small sizes.
 
-**Light or dark:** light by default. Students use it in classrooms, labs and at home in daylight, and the club site is light. Dark mode swaps the surfaces and turns the ink, borders and shadows light, so hierarchy keeps its borders and offsets instead of becoming a plain inversion. The accent colours stay the same, with ink text on them.
+**Light or dark:** light by default. Students use it in classrooms, labs and at home in daylight, and the club site is light. Dark mode swaps the surfaces and turns the ink, borders and shadows light, so hierarchy keeps its borders and offsets instead of becoming a plain inversion. The accent colours stay the same, with ink text on them. Large black bands stay black and gain a light border. Members choose Light, Dark or Same as device in Settings.
 
 ## Typography
 
@@ -243,6 +243,7 @@ Copy may celebrate effort and evidence: streaks, solves, and skill estimates wit
   - 150–250ms for menus and popovers;
   - 250ms for dialogs and toasts.
 - **The one authored moment:** the button press into its shadow.
+- **Just for fun:** the pixel crew on Home hops, blinks and cheers (user request, 2026-12-27). It has a Pause button, and holds still under `prefers-reduced-motion` until the reader presses Play.
 
 ## Decisions Log
 

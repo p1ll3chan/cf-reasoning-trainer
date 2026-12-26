@@ -76,7 +76,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       </Button>
     </header>
 
-    {isMobileOpen && <button type="button" className="fixed inset-0 top-16 z-30 bg-foreground/30 md:hidden" aria-label="Close navigation" onClick={() => setIsMobileOpen(false)} />}
+    {isMobileOpen && <button type="button" className="fixed inset-0 top-16 z-30 bg-black/40 md:hidden" aria-label="Close navigation" onClick={() => setIsMobileOpen(false)} />}
     <aside id="primary-navigation" className={`fixed inset-y-0 top-16 left-0 z-40 flex w-72 flex-col border-r-[3px] border-foreground bg-card px-4 py-6 transition-[transform,width] md:sticky ${fold("md:w-[4.75rem] md:px-3")} md:top-0 md:h-screen md:translate-x-0 md:visible ${isMobileOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`} aria-label="Primary navigation">
       <div className={`${clubId ? "mb-3" : "mb-6"} hidden items-center gap-3 md:flex ${collapsed ? "justify-center" : "justify-start"}`}>
         <button type="button" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-controls="primary-navigation" title={collapsed ? "Expand sidebar" : "Collapse sidebar"}

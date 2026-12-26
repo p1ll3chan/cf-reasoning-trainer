@@ -28,7 +28,7 @@ type ContestDetail = { id: number; title: string; startsAt: string; durationMinu
 const base = (clubId: number) => `/api/clubs/${clubId}/world`;
 const errText = (e: unknown) => (e as Error | null)?.message ?? null;
 function Box({ title, icon, children, className = "", dark = false }: { title: string; icon?: React.ReactNode; children: React.ReactNode; className?: string; dark?: boolean }) {
-  return <section aria-label={title} className={`min-w-0 border-[3px] border-foreground shadow-hard ${dark ? "bg-foreground text-background" : "bg-card"} ${className}`}>
+  return <section aria-label={title} className={`min-w-0 border-[3px] border-foreground shadow-hard ${dark ? "ink-panel bg-foreground text-background" : "bg-card"} ${className}`}>
     <h2 className={`flex items-center gap-2 border-b-[3px] px-4 py-2 font-mono text-xs font-bold uppercase tracking-wide ${dark ? "border-background/30" : "border-foreground"}`}>{icon}{title}</h2>
     <div className="p-4">{children}</div></section>;
 }
@@ -83,7 +83,7 @@ export function ClubChat({ clubId }: { clubId: number }) {
 
 function BoardRow({ row: r, place }: { row: Board["rows"][number]; place: number }) {
   const rank = rankFor(r.score), badges = topBadges(r);
-  return <li className={`flex items-start gap-2 border-2 border-foreground p-2 ${r.me ? "bg-primary/30" : "bg-background"}`}>
+  return <li className={`flex items-start gap-2 border-2 border-foreground p-2 ${r.me ? "bg-primary/25" : "bg-background"}`}>
     <span className="w-6 shrink-0 pt-2 text-center font-display text-xl font-extrabold leading-none">{place === 1 ? <Crown className="mx-auto h-5 w-5" aria-label="First" /> : place}</span>
     <Shield league={rank?.league ?? LEAGUES[0]} division={rank?.division} locked={!rank} />
     <span className="min-w-0 flex-1 space-y-1"><span className="block truncate font-semibold leading-tight">{r.name}{r.me ? " (you)" : ""}</span>
@@ -241,7 +241,7 @@ function ContestView({ clubId, contestId }: { clubId: number; contestId: number 
           : d.standings.map((r, i) => <tr key={r.userId} className="border-b-2 border-foreground">
             <td className="p-2 font-bold">{i + 1}</td><td className="p-2"><span className="font-semibold" style={{ color: r.handle ? undefined : undefined }}>{r.name}</span>{r.handle && <span className="ml-1 font-mono text-[10px]">{r.handle}</span>}</td>
             <td className="p-2 text-center font-mono font-bold">{r.solved}</td><td className="p-2 text-center font-mono">{r.penalty}</td>
-            {r.cells.map(c => <td key={c.problemKey} className={`p-2 text-center font-mono text-xs ${c.solvedAtMinute !== null ? "bg-success" : c.wrongBefore ? "bg-[#FCA5A5]" : ""}`}>
+            {r.cells.map(c => <td key={c.problemKey} className={`p-2 text-center font-mono text-xs ${c.solvedAtMinute !== null ? "bg-success" : c.wrongBefore ? "on-color bg-[#FCA5A5]" : ""}`}>
               {c.solvedAtMinute !== null ? `+${c.wrongBefore || ""} ${c.solvedAtMinute}'` : c.wrongBefore ? `-${c.wrongBefore}` : ""}</td>)}</tr>)}</tbody>
       </table></div>}
       {refresh.isError && <p role="alert" className="text-sm text-destructive">{errText(refresh.error)}</p>}

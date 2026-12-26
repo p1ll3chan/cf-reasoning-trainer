@@ -30,7 +30,7 @@ int main() {
 
 function Pane({ title, icon, children, actions, className = "", bodyClassName = "" }: { title: string; icon?: ReactNode; children: ReactNode; actions?: ReactNode; className?: string; bodyClassName?: string }) {
   return <section aria-label={title} className={`flex min-w-0 flex-col border-[3px] border-foreground bg-card shadow-hard ${className}`}>
-    <header className="flex items-center gap-2 border-b-[3px] border-foreground bg-foreground px-3 py-2 text-background">
+    <header className="flex items-center gap-2 ink-panel border-b-[3px] border-foreground bg-foreground px-3 py-2 text-background">
       {icon}<h2 className="flex-1 font-mono text-xs font-bold uppercase tracking-wide">{title}</h2>{actions}</header>
     <div className={`min-h-0 flex-1 p-3 ${bodyClassName}`}>{children}</div>
   </section>;
@@ -103,7 +103,7 @@ function Notes({ problemKey, initial }: { problemKey: string; initial: string })
     {mode === "write"
       ? <textarea value={text} onChange={e => setText(e.target.value)} placeholder={NOTES_TEMPLATE} aria-label="Notes in Markdown"
           className="h-[26rem] w-full resize-none border-2 border-foreground bg-background p-2 font-mono text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-primary lg:h-[max(26rem,60vh)]" />
-      : <div className="prose prose-sm h-[26rem] max-w-none overflow-y-auto border-2 border-foreground bg-background p-3 lg:h-[max(26rem,60vh)] prose-code:bg-highlight prose-code:px-1 prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[#111111]"
+      : <div className="prose prose-sm dark:prose-invert dark:prose-code:text-[#111111] h-[26rem] max-w-none overflow-y-auto border-2 border-foreground bg-background p-3 lg:h-[max(26rem,60vh)] prose-code:bg-highlight prose-code:px-1 prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[#111111]"
           dangerouslySetInnerHTML={{ __html: html || "<p><em>Nothing written yet.</em></p>" }} />}
     {!text && mode === "write" && <button type="button" className="mt-2 text-xs text-primary" onClick={() => setText(NOTES_TEMPLATE)}>Start from a template</button>}
   </Pane>;
@@ -116,9 +116,9 @@ function RunPanel({ result, error, empty }: { result: RunResult | undefined; err
   if (result.status === "unavailable") return <p role="status" className="text-sm">The code runner isn't available on this server ({result.reason}). Your code is still saved.</p>;
   const ok = result.verdict === "accepted";
   return <div role="status" className="space-y-2">
-    <p className={`inline-block border-2 border-foreground px-2 py-0.5 font-mono text-sm font-bold ${ok ? "bg-success" : "bg-[#F87171]"}`}>
+    <p className={`inline-block border-2 border-foreground px-2 py-0.5 font-mono text-sm font-bold ${ok ? "bg-success" : "on-color bg-[#F87171]"}`}>
       {VERDICT_LABEL[result.verdict] ?? result.verdict} · {result.passed}/{result.total} samples</p>
-    <ul className="flex flex-wrap gap-1.5">{result.tests.map(t => <li key={t.index} className={`border-2 border-foreground px-1.5 font-mono text-[11px] ${t.verdict === "accepted" ? "bg-success" : "bg-[#FCA5A5]"}`}>
+    <ul className="flex flex-wrap gap-1.5">{result.tests.map(t => <li key={t.index} className={`border-2 border-foreground px-1.5 font-mono text-[11px] ${t.verdict === "accepted" ? "bg-success" : "on-color bg-[#FCA5A5]"}`}>
       #{t.index + 1} {VERDICT_LABEL[t.verdict] ?? t.verdict} · {t.wallMs} ms</li>)}</ul>
     {result.diagnostics && <pre className="max-h-40 overflow-auto border-2 border-foreground bg-[#111111] p-2 font-mono text-[11px] text-[#F4F4F0]">{result.diagnostics}</pre>}
     {ok && <p className="text-sm">Samples pass. Submit on Codeforces to get the real verdict; it shows up here after the next sync.</p>}
