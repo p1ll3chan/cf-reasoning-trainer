@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of a fresh Ubuntu 24.04 VPS for myicpcteam. Run as root; safe to re-run.
+# One-time setup of a fresh Ubuntu 24.04 VPS for mycpteam. Run as root; safe to re-run.
 #   ssh root@SERVER 'bash -s' < deploy/setup-server.sh
 # It installs Node 24, the sample-runner toolchain (g++, bubblewrap, prlimit) and Caddy, creates the
 # unprivileged "cpteam" user with a lingering systemd user session (the runner needs `systemd-run --user`),

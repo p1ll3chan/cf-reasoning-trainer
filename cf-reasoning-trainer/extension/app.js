@@ -1,4 +1,4 @@
-// Runs on myicpcteam pages. It marks the page so the workspace knows the extension is installed, and
+// Runs on mycpteam pages. It marks the page so the workspace knows the extension is installed, and
 // hands a captured statement to the page, which checks it is the open problem and uploads it itself.
 (() => {
   const VERSION = chrome.runtime.getManifest().version;

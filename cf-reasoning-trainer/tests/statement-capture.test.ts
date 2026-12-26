@@ -133,12 +133,12 @@ test("capture API: untrusted page checked, private to the capturer, never the sh
       assert.equal(status, 429);
     });
     await t.test("the helper download is signed-in only and names this site", async () => {
-      assert.equal((await fetch(`${api.base}/api/extension/myicpcteam-helper.zip`)).status, 401);
-      const zip = await fetch(`${api.base}/api/extension/myicpcteam-helper.zip`, { headers: { cookie: b.cookie } });
+      assert.equal((await fetch(`${api.base}/api/extension/mycpteam-helper.zip`)).status, 401);
+      const zip = await fetch(`${api.base}/api/extension/mycpteam-helper.zip`, { headers: { cookie: b.cookie } });
       assert.equal(zip.status, 200); assert.equal(zip.headers.get("content-type"), "application/zip");
       const bytes = Buffer.from(await zip.arrayBuffer());
       assert.equal(bytes.readUInt32LE(0), 0x04034b50);
-      for (const name of ["manifest.json", "background.js", "app.js", "codeforces.js", "extract.js", "README.md"]) assert.ok(bytes.includes(`myicpcteam-helper/${name}`), name);
+      for (const name of ["manifest.json", "background.js", "app.js", "codeforces.js", "extract.js", "README.md"]) assert.ok(bytes.includes(`mycpteam-helper/${name}`), name);
       assert.ok(bytes.includes(`"${new URL(db.config.APP_ORIGIN).origin}/*"`), "manifest and relay point at this site");
       assert.ok(!bytes.includes("13-201-24-74.sslip.io"), "no other deployment's address");
     });

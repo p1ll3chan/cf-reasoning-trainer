@@ -4,10 +4,10 @@ import { PageHeading } from "@/components/page-state";
 import { HELPER_ZIP } from "@/lib/statement-helper";
 
 const STEPS: Array<[string, string]> = [
-  ["Download and unzip", "Save the zip and unzip it. You get a folder called myicpcteam-helper."],
+  ["Download and unzip", "Save the zip and unzip it. You get a folder called mycpteam-helper."],
   ["Open extensions", "In Chrome, Edge or Brave, go to chrome://extensions (Edge: edge://extensions)."],
   ["Turn on Developer mode", "It's a switch in the top-right corner of that page."],
-  ["Load unpacked", "Click Load unpacked and choose the myicpcteam-helper folder. Then reload this site."],
+  ["Load unpacked", "Click Load unpacked and choose the mycpteam-helper folder. Then reload this site."],
 ];
 
 export default function StatementHelperPage() {

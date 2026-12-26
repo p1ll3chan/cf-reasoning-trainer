@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "rewrites": [{ "source": "/(.*)", "destination": "https://13-201-24-74.sslip.io/$1" }]
+}

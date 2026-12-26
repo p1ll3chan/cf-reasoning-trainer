@@ -22,9 +22,9 @@ export function statementsRouter(statements: StatementService, appOrigin: string
   const router = Router();
   // C8 (D67): the statement helper, packed once per process with this site's origin in its manifest.
   let helperZip: Promise<Buffer> | null = null;
-  router.get("/extension/myicpcteam-helper.zip", requireAuth, limiter(10, 30), asyncHandler(async (_req, res) => {
+  router.get("/extension/mycpteam-helper.zip", requireAuth, limiter(10, 30), asyncHandler(async (_req, res) => {
     helperZip ??= buildExtensionZip(appOrigin).catch(error => { helperZip = null; throw error; });
-    res.set({ "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="myicpcteam-helper.zip"', "Cache-Control": "private, no-cache" });
+    res.set({ "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="mycpteam-helper.zip"', "Cache-Control": "private, no-cache" });
     res.send(await helperZip);
   }));
   // Mounted at /api, so auth is per route: a router-wide guard would turn every unknown /api path into 401.

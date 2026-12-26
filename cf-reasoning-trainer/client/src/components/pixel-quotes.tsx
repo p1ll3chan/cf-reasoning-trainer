@@ -73,7 +73,7 @@ export function PixelQuotes() {
           <span className="pixel-caret ml-0.5 inline-block h-[1em] w-[0.55em] translate-y-[0.15em] bg-primary" aria-hidden="true" />
         </blockquote>
         <figcaption className="flex items-center gap-2 font-mono text-[11px] uppercase text-background/70">
-          <span>// myicpcteam</span>
+          <span>// mycpteam</span>
           <button type="button" onClick={() => setI(n => (n + 1) % POWER_QUOTES.length)} className="ml-auto border-2 border-background px-2 py-0.5 font-bold text-background hover:bg-background hover:text-foreground">Next quote</button>
         </figcaption>
       </figure>
