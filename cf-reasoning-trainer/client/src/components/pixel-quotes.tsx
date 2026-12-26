@@ -1,6 +1,7 @@
 // S3 dashboard banner: a small pixel-art crew (three coders hopping in turn beside a streak flame, under the stars) with a
 // power quote that types itself out and changes every few seconds. "Next quote" makes the whole crew cheer. Pure SVG + CSS.
-// Holds still for prefers-reduced-motion, unless the reader presses Play; that choice is kept in this browser.
+// Always plays by itself, even under prefers-reduced-motion (user decision, 2026-12-27). Pause stops it, and that choice
+// is kept in this browser.
 import { useEffect, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
@@ -43,28 +44,20 @@ function Coder({ k }: { k: number }) {
   </g>;
 }
 
-function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  useEffect(() => { const m = window.matchMedia?.("(prefers-reduced-motion: reduce)"); if (!m) return; const on = () => setReduced(m.matches); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, []);
-  return reduced;
-}
-
 const MOTION_KEY = "pixel-motion";
-function savedMotion(): boolean | null {
-  try { const v = window.localStorage.getItem(MOTION_KEY); return v === null ? null : v === "on"; } catch { return null; }
+function savedMotion(): boolean {
+  try { return window.localStorage.getItem(MOTION_KEY) !== "off"; } catch { return true; }
 }
 
 export function PixelQuotes() {
-  const reduced = useReducedMotion();
-  const [chosen, setChosen] = useState(savedMotion);
-  const playing = chosen ?? !reduced;
+  const [playing, setPlaying] = useState(savedMotion);
   const [i, setI] = useState(() => new Date().getDate() % POWER_QUOTES.length);
   const [typed, setTyped] = useState(playing ? 0 : POWER_QUOTES[i].length);
   const [cheering, setCheering] = useState(false);
   const quote = POWER_QUOTES[i];
   const next = () => setI(n => (n + 1) % POWER_QUOTES.length);
   const toggle = () => {
-    setChosen(!playing);
+    setPlaying(!playing);
     try { window.localStorage.setItem(MOTION_KEY, playing ? "off" : "on"); } catch { /* storage is blocked: lasts until the page closes */ }
   };
   useEffect(() => {
