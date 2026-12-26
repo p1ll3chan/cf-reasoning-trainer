@@ -48,6 +48,16 @@ The deploy runs these steps:
 
 **Only what is on `main` is deployed**, so merge first.
 
+## A Vercel address
+
+The public address can be a free `vercel.app` name that forwards to this server. Nothing else runs on Vercel.
+
+1. Import the repository in Vercel with **Root Directory** `vercel-link` and **Framework Preset** Other. `vercel-link/vercel.json` holds the server's address.
+2. Make a secret with `openssl rand -base64 48`. Set it as `PROXY_SECRET` in the Vercel project (Production) and redeploy.
+3. In `.env.production`, set the same `PROXY_SECRET`, and set `APP_ORIGIN` to the Vercel address. Deploy again.
+
+The server then accepts sign-ins only from the Vercel address, sends people who open its own address there, and applies limits to each visitor's own address. The secret is what stops others from faking that address. Everyone signs in again, and statement helper users download the helper again.
+
 ## Automatic deploys
 
 `.github/workflows/deploy.yml` deploys `main` whenever a change under `cf-reasoning-trainer/` lands there. It runs the type check and the tests first, and deploys only if they pass. You can also start it by hand from the repository's Actions tab ("Deploy", then "Run workflow").

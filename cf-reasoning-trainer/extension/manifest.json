@@ -12,10 +12,10 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://13-201-24-74.sslip.io/*", "http://127.0.0.1:5000/*"],
+      "matches": ["https://mycpteam.vercel.app/*", "http://127.0.0.1:5000/*"],
       "js": ["app.js"],
       "run_at": "document_start"
     }
   ],
-  "host_permissions": ["https://13-201-24-74.sslip.io/*", "http://127.0.0.1:5000/*"]
+  "host_permissions": ["https://mycpteam.vercel.app/*", "http://127.0.0.1:5000/*"]
 }

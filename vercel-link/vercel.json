@@ -3,5 +3,13 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "",
-  "rewrites": [{ "source": "/(.*)", "destination": "https://13-201-24-74.sslip.io/$1" }]
+  "routes": [
+    {
+      "src": "/(.*)",
+      "transforms": [
+        { "type": "request.headers", "op": "set", "target": { "key": "x-mycpteam-proxy" }, "args": "$PROXY_SECRET", "env": ["PROXY_SECRET"] }
+      ],
+      "dest": "https://13-201-24-74.sslip.io/$1"
+    }
+  ]
 }
