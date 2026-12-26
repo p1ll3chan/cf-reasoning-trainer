@@ -1,6 +1,7 @@
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { Browser, testApi, testDatabase } from "./helpers";
 import { runMigrations } from "../script/migrations";
 import { createDatabase } from "../server/db";
@@ -205,7 +206,10 @@ test("production cookies are Secure/HttpOnly/host-only; untrusted forwarded HTTP
     assert.match(response.cookies[0], /; HttpOnly/);
     assert.match(response.cookies[0], /; SameSite=Lax/);
     assert.equal(response.cookies[0].includes("Domain="), false);
-    assert.ok(response.headers.has("content-security-policy"));
+    const policy = response.headers.get("content-security-policy")!;
+    assert.match(policy, /font-src 'self' https:\/\/fonts\.gstatic\.com(;|$)/);
+    const css = readdirSync("dist/public/assets").filter(f => f.endsWith(".css")).map(f => readFileSync(`dist/public/assets/${f}`, "utf8")).join("");
+    assert.ok(css.includes("KaTeX_Size3") && !/url\(["']?data:(font|application\/(x-)?font)/.test(css), "that policy blocks fonts written into the CSS");
   } finally { await secure.close(); }
   const untrusted = await testApi({ ...secureConfig, TRUST_PROXY: "none" }, fixture.database);
   try {
