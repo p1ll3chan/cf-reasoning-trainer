@@ -38,6 +38,7 @@ import { createReasoningService } from "./reasoning/service";
 import { createCoverageService } from "./reasoning/coverage";
 import { createConfiguredReasoningModel } from "./reasoning/default-model";
 import type { ModelAdapter } from "./reasoning/model";
+import { frontProxy } from "./middlewares/front-proxy";
 
 export type LogEvent = { method: string; route: string; status: number; durationMs: number };
 export async function createApp(config: Config, database: { pool: Pool; db: Database }, log: (event: LogEvent) => void = event => console.log(JSON.stringify(event)), cfClient?: CodeforcesClient,
@@ -55,6 +56,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
     strictTransportSecurity: config.NODE_ENV === "production" ? undefined : false,
     crossOriginEmbedderPolicy: false,
   }));
+  app.use(frontProxy(config));
   app.get("/healthz", (_req, res) => { res.json({ status: "ok" }); });
   app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
   app.use("/api", (req, res, next) => {

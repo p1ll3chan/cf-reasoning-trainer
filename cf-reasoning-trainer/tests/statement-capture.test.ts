@@ -140,7 +140,7 @@ test("capture API: untrusted page checked, private to the capturer, never the sh
       assert.equal(bytes.readUInt32LE(0), 0x04034b50);
       for (const name of ["manifest.json", "background.js", "app.js", "codeforces.js", "extract.js", "README.md"]) assert.ok(bytes.includes(`mycpteam-helper/${name}`), name);
       assert.ok(bytes.includes(`"${new URL(db.config.APP_ORIGIN).origin}/*"`), "manifest and relay point at this site");
-      assert.ok(!bytes.includes("13-201-24-74.sslip.io"), "no other deployment's address");
+      assert.ok(!bytes.includes("mycpteam.vercel.app"), "no other deployment's address");
     });
     await t.test("captures are deleted with the user", async () => {
       await pool.query("delete from users where id=(select user_id from cf_statement_captures limit 1)");

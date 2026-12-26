@@ -9,6 +9,8 @@ const envSchema = z.object({
   DATABASE_ID: z.string().uuid(),
   SESSION_SECRET: z.string().min(43).max(256).refine(value => !/replace|example|placeholder|change.?me/i.test(value)),
   TRUST_PROXY: z.enum(["none", "loopback"]).default("none"),
+  // Shared with the Vercel project when it is the public address (server/middlewares/front-proxy.ts).
+  PROXY_SECRET: z.string().min(43).max(256).optional(),
   // C2 (R10): which recommender picks new daily problems. split assigns each user one by a stable hash.
   RECOMMENDER: z.enum(["rules", "skill", "split"]).default("rules"),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -60,6 +62,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (config.NODE_ENV === "production" && !["localhost", "127.0.0.1", "[::1]"].includes(database.hostname) && database.searchParams.get("sslmode") !== "verify-full") {
     throw new Error("Remote production PostgreSQL requires sslmode=verify-full");
   }
+  if (config.PROXY_SECRET && config.TRUST_PROXY !== "loopback") throw new Error("PROXY_SECRET requires TRUST_PROXY=loopback");
   if (config.AI_ENABLED === "true" && config.AI_DRY_RUN === "false" && config.AI_PROVIDER === "openai" && (
     !config.OPENAI_API_KEY || /replace|example|placeholder/i.test(config.OPENAI_API_KEY) ||
     !config.OPENAI_STANDARD_MODEL || !config.OPENAI_STRONG_MODEL || config.AI_SPEND_LIMIT_USD <= 0 ||
