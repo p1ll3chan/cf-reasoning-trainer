@@ -15,7 +15,7 @@ import { useTrainingOverview } from "@/lib/training";
 import { apiRequest } from "@/lib/queryClient";
 import { getJson, shortDate, type Assignment, type MyClub } from "@/lib/clubs";
 import type { Consistency, SheetSummary } from "@/lib/sheets";
-import { browserTimeZone, nextAction, rankOf, ratingSummary, useSkillProfile, type NextAction } from "@/lib/player";
+import { browserTimeZone, nextAction, rankOf, ratingSummary, topicNote, useSkillProfile, type NextAction } from "@/lib/player";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -179,13 +179,8 @@ function StudentDashboard() {
       <Block title="Focus on" failed={skill.isError} retry={() => void skill.refetch()}>
         {skill.isLoading ? <Skeleton className="h-24" /> : !weakest.length
           ? <p className="text-sm text-muted-foreground">Not enough evidence yet. Solve a few problems on different topics and your weakest ones show up here.</p>
-          : <ul className="space-y-3">{weakest.map(t => {
-              const ref = skill.data!.overall, width = Math.max(8, Math.min(100, 50 + (t.skill - ref) / 8));
-              return <li key={t.tag} className="space-y-1">
-                <div className="flex items-baseline justify-between gap-2"><span className="font-semibold">{t.tag}</span>
-                  <span className="font-mono text-xs">{t.skill}{t.evidence === "estimated" ? " · estimated" : ` · ${t.attempts} tries`}</span></div>
-                <div className="h-2.5 border-2 border-foreground bg-card"><div className="h-full bg-highlight" style={{ width: `${width}%` }} /></div>
-              </li>; })}
+          : <ul className="space-y-3">{weakest.map(t => <li key={t.tag} className="flex flex-wrap items-baseline justify-between gap-x-2 border-b-2 border-foreground pb-2">
+              <span className="font-semibold">{t.tag}</span><span className="font-mono text-xs">{topicNote(t)}</span></li>)}
             <li><Link href="/today" className="text-sm text-primary">Practise {weakest[0].tag}</Link></li></ul>}
       </Block>
 

@@ -28,7 +28,8 @@ test("U1: skill profile, contact form and consistency time zone", { timeout: 180
       assert.equal(skill.weakest[0].tag, "dp", "three failed dp attempts make dp the weakest");
       assert.equal(skill.weakest[0].evidence, "own");
       assert(skill.weakest.every((w: { tag: string }) => w.tag !== "implementation"), "broad tags are never a focus suggestion");
-      assert(skill.weakest[0].skill < skill.overall);
+      assert(skill.weakest[0].skill < skill.rating && skill.weakest[0].skill > skill.rating - 50, "topic levels stay near the rating");
+      assert.equal(skill.tags[0].tag, "dp"); assert.equal("overall" in skill, false, "the untrustworthy personal total isn't sent");
       const anon = new Browser(api.base, fixture.config.APP_ORIGIN);
       assert.equal((await anon.request("GET", "/api/training/skill")).status, 401);
     });

@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Block } from "@/components/home-sections";
 import { getJson, send, shortDate } from "@/lib/clubs";
 import { oddsText, periodText } from "@/lib/goal-odds";
-import { useSkillProfile } from "@/lib/player";
+import { topicNote, useSkillProfile } from "@/lib/player";
 import { tenths, trackStatus, type GoalTrack, type TrackStatus } from "@shared/progress";
 import { TRAINING_RATING_RANGE } from "@shared/ratings";
 
@@ -75,7 +75,7 @@ export function NextSteps({ userId, track }: { userId: number; track: GoalTrack 
     <Block title="Work on next" failed={skill.isError} retry={() => void skill.refetch()}>
       {skill.isLoading ? <Skeleton className="h-32" /> : !skill.data?.weakest.length ? <p className="text-sm text-muted-foreground">Solve a few problems on different topics and your weakest ones show up here.</p>
         : <ul className="divide-y-2 divide-foreground border-y-2 border-foreground">{skill.data.weakest.map(t => <li key={t.tag} className="flex items-center justify-between gap-3 py-2">
-            <div className="min-w-0"><p className="font-bold">{t.tag}</p><p className="font-mono text-xs text-muted-foreground">about {t.skill} · {t.evidence === "own" ? `${t.attempts} tries` : "estimated"}</p></div><PracticeSet tag={t.tag} skill={t.skill} /></li>)}</ul>}
+            <div className="min-w-0"><p className="font-bold">{t.tag}</p><p className="font-mono text-xs text-muted-foreground">{topicNote(t)}</p></div><PracticeSet tag={t.tag} skill={t.skill} /></li>)}</ul>}
     </Block>
   </div>;
 }

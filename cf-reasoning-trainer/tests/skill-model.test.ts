@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NEUTRAL_PRIORS, eloProbability, explain, fitStudent, newState, predict, ratingAt, skillFor, toAttempts, update, weakestTag,
+import { NEUTRAL_PRIORS, eloProbability, explain, fitStudent, newState, predict, ratingAt, skillFor, toAttempts, TOPIC_WEIGHT, topicLevel, update, weakestTag,
   type Priors, type SkillAttempt } from "../server/training/skill-model";
 
 const priors: Priors = { ...NEUTRAL_PRIORS, residualRate: 40, tagRate: 120, shrink: 5, tags: { dp: { "1200": -50 } } };
@@ -73,4 +73,12 @@ test("fitStudent replays in time order, and ratingAt anchors to the latest ratin
   assert.deepEqual(fitted, manual);
   const changes = [{ at: 100, rating: 900 }, { at: 300, rating: 1150 }];
   assert.deepEqual([ratingAt(changes, 50), ratingAt(changes, 100), ratingAt(changes, 299), ratingAt(changes, 400)], [800, 900, 900, 1150]);
+});
+
+test("topic levels follow the rating: the personal total is ignored and a topic moves them only a little", () => {
+  const state = newState(); state.residual = 700;
+  state.tags.set("math", { learned: 100, n: 5 }); state.tags.set("dp", { learned: -100, n: 5 });
+  assert.equal(topicLevel(state, priors, 1200, []), 1200);
+  assert.equal(topicLevel(state, priors, 1200, ["dp"]), 1200 - TOPIC_WEIGHT * 100);
+  assert(topicLevel(state, priors, 1200, ["dp"]) < topicLevel(state, priors, 1200, ["math"]), "the order of topics is kept");
 });
