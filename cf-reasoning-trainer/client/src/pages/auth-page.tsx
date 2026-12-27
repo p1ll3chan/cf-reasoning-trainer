@@ -222,6 +222,7 @@ function AuthForm({
           {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {mode === "login" ? "Sign In" : "Create Account"}
         </Button>
+        {!isRegister && <p className="text-center text-sm"><Link href="/forgot-password" className="inline-flex min-h-11 items-center font-semibold underline decoration-primary decoration-2 underline-offset-4">Forgot your username or password?</Link></p>}
       </form>
     </Form>
   );

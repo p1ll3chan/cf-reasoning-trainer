@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth, useIsFaculty } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import AuthPage from "@/pages/auth-page";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/password-reset";
 import Dashboard from "@/pages/dashboard";
 import TodaysTraining from "@/pages/todays-training";
 import ReasoningProfile from "@/pages/reasoning-profile";
@@ -59,6 +60,8 @@ export default function App() {
     <Switch>
       <Route path="/auth"><AuthPage kind="student" /></Route>
       <Route path="/faculty/auth"><AuthPage kind="faculty" /></Route>
+      <Route path="/forgot-password" component={ForgotPasswordPage} />
+      <Route path="/reset-password" component={ResetPasswordPage} />
       <Route path="/" component={LandingPage} />
       <Route path="/about" component={AboutPage} />
       <Route path="/contact" component={ContactPage} />

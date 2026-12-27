@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+/** An empty line such as SMTP_HOST= in the settings file means "not set". */
+const optionalText = <T extends z.ZodTypeAny>(schema: T) => z.preprocess(value => value === "" ? undefined : value, schema.optional());
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   HOST: z.string().min(1).default("127.0.0.1"),
@@ -11,6 +13,12 @@ const envSchema = z.object({
   TRUST_PROXY: z.enum(["none", "loopback"]).default("none"),
   // Shared with the Vercel project when it is the public address (server/middlewares/front-proxy.ts).
   PROXY_SECRET: z.string().min(43).max(256).optional(),
+  // Outgoing email (password reset links) over SMTP with TLS. Off when SMTP_HOST is empty. MAIL_FROM defaults to SMTP_USER.
+  SMTP_HOST: optionalText(z.string().max(253)),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_USER: optionalText(z.string().max(254)),
+  SMTP_PASSWORD: optionalText(z.string().max(256)),
+  MAIL_FROM: optionalText(z.string().email().max(254)),
   // C2 (R10): which recommender picks new daily problems. split assigns each user one by a stable hash.
   RECOMMENDER: z.enum(["rules", "skill", "split"]).default("rules"),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
@@ -63,6 +71,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error("Remote production PostgreSQL requires sslmode=verify-full");
   }
   if (config.PROXY_SECRET && config.TRUST_PROXY !== "loopback") throw new Error("PROXY_SECRET requires TRUST_PROXY=loopback");
+  if (config.SMTP_HOST && (!config.SMTP_USER || !config.SMTP_PASSWORD || !z.string().email().safeParse(config.MAIL_FROM ?? config.SMTP_USER).success)) {
+    throw new Error("SMTP_HOST requires SMTP_USER, SMTP_PASSWORD and a sender address (MAIL_FROM, or SMTP_USER when it is an address)");
+  }
   if (config.AI_ENABLED === "true" && config.AI_DRY_RUN === "false" && config.AI_PROVIDER === "openai" && (
     !config.OPENAI_API_KEY || /replace|example|placeholder/i.test(config.OPENAI_API_KEY) ||
     !config.OPENAI_STANDARD_MODEL || !config.OPENAI_STRONG_MODEL || config.AI_SPEND_LIMIT_USD <= 0 ||

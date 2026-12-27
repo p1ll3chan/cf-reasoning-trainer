@@ -89,7 +89,7 @@ export function ContactPage() {
   </PageShell>;
 }
 
-const UPDATED = "26 December 2026";
+const UPDATED = "27 December 2026";
 const TERMS_UPDATED = "20 December 2026";
 export function PrivacyPage() {
   return <PageShell title="Privacy" sub={`last updated ${UPDATED}`}>
@@ -97,7 +97,7 @@ export function PrivacyPage() {
       <p>This page explains what {BRAND.name} stores, why, and who can see it. It describes the app as it works today, during the beta.</p>
       <h2>What we store</h2>
       <ul>
-        <li><b>Your account:</b> username, display name, email address and a bcrypt hash of your password. We never store your password in plain text.</li>
+        <li><b>Your account:</b> username, display name, email address and a bcrypt hash of your password. We never store your password in plain text. If you forget it, we email a reset link to that address through our email provider.</li>
         <li><b>Public Codeforces data</b> for the handle you connect: your rating history and submissions, read from the public Codeforces API.</li>
         <li><b>What you create:</b> training goals, daily plans and timer records, journal notes, code and notes in the practice workspace, problem sheets and tick-offs, club memberships, assignments, comments, club calendar events and club library links.</li>
         <li><b>A handle you try on the front page</b> isn't saved. We look up its public rating, remember the answer in memory for 15 minutes, and then drop it.</li>

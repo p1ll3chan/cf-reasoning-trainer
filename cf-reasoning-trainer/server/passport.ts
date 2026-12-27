@@ -1,6 +1,6 @@
 import { Passport } from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import type { Pool } from "pg";
@@ -34,7 +34,7 @@ export function setupPassport(app: Express, pool: Pool, auth: AuthService, confi
     errorLog: () => console.error("Session storage unavailable"),
   });
   rememberSessions(store);
-  const accounts = ttlCache((id: number) => auth.findPublicUser(id), REMEMBER_MS);
+  const accounts = ttlCache((id: number) => auth.findAccount(id), REMEMBER_MS);
   const passport = new Passport();
   app.set("trust proxy", config.TRUST_PROXY === "loopback" ? "loopback" : false);
   app.use("/api", session({
@@ -57,8 +57,13 @@ export function setupPassport(app: Express, pool: Pool, auth: AuthService, confi
     try { done(null, await auth.authenticate(username, password)); } catch (error) { done(error); }
   }));
   passport.serializeUser((user, done) => done(null, user.id));
-  passport.deserializeUser(async (id: number, done) => {
-    try { done(null, await accounts.get(id) ?? false); } catch (error) { done(error); }
+  passport.deserializeUser(async (req: Request, id: number, done: (error: unknown, user?: PublicUser | false) => void) => {
+    try {
+      const account = await accounts.get(id);
+      // A password reset signs every device out: sessions that began before it no longer count.
+      const stale = account?.passwordChangedAt && (req.session.authenticatedAt ?? 0) <= account.passwordChangedAt.getTime();
+      done(null, account && !stale ? account.user : false);
+    } catch (error) { done(error); }
   });
-  return { passport, store };
+  return { passport, store, forgetAccount: (id: number) => accounts.drop(id) };
 }
