@@ -1,9 +1,9 @@
 // /api/sheets (C3). Bodies are validated here; visibility and club roles are checked in the service.
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
+import { perAccount } from "../middlewares/limits";
 import type { createSheetService } from "./service";
 import { createSheetInput, renameSheetInput, shareSheetInput } from "../../shared/sheets";
 import { timeZone } from "../../shared/training";
@@ -21,8 +21,7 @@ export function sheetsRouter(sheets: ReturnType<typeof createSheetService>) {
   const router = Router();
   router.use(requireAuth);
   // Uploads and share changes are rare; cap them per process like club creation (OV14).
-  const writeLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false,
-    message: { message: "Too many sheet changes. Try again in an hour." } });
+  const writeLimiter = perAccount(60, 60, "Too many sheet changes. Try again in an hour.");
 
   router.get("/", asyncHandler(async (req, res) => { res.json(await sheets.list(req.user!.id)); }));
   router.get("/consistency", asyncHandler(async (req, res) => {

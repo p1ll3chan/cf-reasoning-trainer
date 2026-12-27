@@ -159,23 +159,24 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     return rows;
   }
 
-  /** The caller's own practice days and stats; never served on a club route (D41). */
-  async function consistency(userId: number, fallbackTimeZone?: string) {
-    const { rows: [goal] } = await pool.query<{ tz: string }>("select time_zone as tz from training_goals where user_id=$1", [userId]);
-    const timeZone = goal?.tz ?? fallbackTimeZone ?? "UTC";
-    const at = now();
-    const { rows: [{ today }] } = await pool.query<{ today: string }>("select to_char(($1::timestamptz at time zone $2)::date,'YYYY-MM-DD') as today", [at, timeZone]);
+  /** Practice days and stats for several people in one query. A day is a day in each person's own time zone. */
+  async function consistencyOf(userIds: number[], fallbackTimeZone?: string) {
     // First-accepted = the earliest OK on each problem in the whole history, so re-solves never count (OV8).
-    const { rows } = await pool.query<PracticeDay>(`with first_ok as (select min(sub.created_at) as at_ from user_cf_submissions sub
-        join user_cf_profiles p on p.id=sub.profile_id and p.user_id=$1 and p.active
-        where sub.verdict='OK' and sub.problem_key is not null group by sub.problem_key),
-      solved as (select (at_ at time zone $2)::date as d, count(*)::int as n from first_ok group by 1),
-      ticks as (select (checked_at at time zone $2)::date as d, count(*)::int as n from sheet_item_checks where user_id=$1 group by 1)
-      select to_char(coalesce(s.d,t.d),'YYYY-MM-DD') as day, coalesce(s.n,0) as solved, coalesce(t.n,0) as ticks
-      from solved s full join ticks t on s.d=t.d where coalesce(s.d,t.d) between $3::date - 200 and $3::date`, [userId, timeZone, today]);
-    const { rows: [profile] } = await pool.query("select last_synced_at as \"lastSyncedAt\" from user_cf_profiles where user_id=$1 and active", [userId]);
-    return { timeZone, timeZoneFromGoal: !!goal, today, lastSyncedAt: profile?.lastSyncedAt ?? null, ...consistencyStats(rows, today) };
+    const { rows } = await pool.query<{ userId: number; timeZone: string; timeZoneFromGoal: boolean; lastSyncedAt: Date | null; today: string; days: PracticeDay[] }>(
+      `with who as (select w.*,($3::timestamptz at time zone w.tz)::date as today from (select u.id,coalesce(g.time_zone,$2) as tz,g.user_id is not null as from_goal,p.id as profile_id,p.last_synced_at
+          from unnest($1::int[]) u(id) left join training_goals g on g.user_id=u.id left join user_cf_profiles p on p.user_id=u.id and p.active) w),
+        first_ok as (select who.id,who.tz,min(sub.created_at) as at_ from who join user_cf_submissions sub on sub.profile_id=who.profile_id
+          where sub.verdict='OK' and sub.problem_key is not null group by who.id,who.tz,sub.problem_key),
+        events as (select id,(at_ at time zone tz)::date as d,1 as solved,0 as ticks from first_ok
+          union all select who.id,(c.checked_at at time zone who.tz)::date,0,1 from who join sheet_item_checks c on c.user_id=who.id),
+        days as (select id,d,sum(solved)::int as solved,sum(ticks)::int as ticks from events group by id,d)
+      select who.id as "userId",who.tz as "timeZone",who.from_goal as "timeZoneFromGoal",who.last_synced_at as "lastSyncedAt",to_char(who.today,'YYYY-MM-DD') as today,
+        coalesce((select json_agg(json_build_object('day',to_char(d.d,'YYYY-MM-DD'),'solved',d.solved,'ticks',d.ticks)) from days d where d.id=who.id and d.d between who.today-200 and who.today),'[]'::json) as days
+      from who`, [userIds, fallbackTimeZone ?? "UTC", now()]);
+    return new Map(rows.map(({ userId, days, ...r }) => [userId, { ...r, ...consistencyStats(days, r.today) }] as const));
   }
+  /** The caller's own practice days and stats; never served on a club route (D41). */
+  async function consistency(userId: number, fallbackTimeZone?: string) { return (await consistencyOf([userId], fallbackTimeZone)).get(userId)!; }
 
   /** Sheets completed in the last `days`, newest first. The finish is the day the last item was first solved or ticked. */
   async function finished(userId: number, days: number) {
@@ -188,5 +189,5 @@ export function createSheetService(pool: Pool, now: () => Date = () => new Date(
     return rows;
   }
 
-  return { list, finished, create, detail, setCheck, rename, setStyle, remove, share, clubSheets, clubProgress, consistency };
+  return { list, finished, create, detail, setCheck, rename, setStyle, remove, share, clubSheets, clubProgress, consistency, consistencyOf };
 }

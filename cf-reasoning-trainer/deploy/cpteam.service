@@ -9,9 +9,11 @@ Type=simple
 WorkingDirectory=%h/app/cf-reasoning-trainer
 Environment=DOTENV_CONFIG_PATH=%h/app/cf-reasoning-trainer/.env.production
 ExecStart=/usr/bin/node script/start.mjs
-Restart=on-failure
+Restart=always
 RestartSec=5
 NoNewPrivileges=true
+# Many students at once means many open connections; the default of 1024 is low.
+LimitNOFILE=16384
 
 [Install]
 WantedBy=default.target

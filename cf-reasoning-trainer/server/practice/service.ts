@@ -2,6 +2,7 @@
 // Code runs only through the sandboxed runner (server/reasoning/runner.ts, D47); no paid AI call anywhere (D45).
 import type { Pool } from "pg";
 import { HttpError } from "../http";
+import { boundedQueue } from "../middlewares/limits";
 import { judge, runnerAvailable, type JudgeResult } from "../reasoning/runner";
 import { DEFAULT_APPEARANCE, type Appearance } from "../../shared/practice";
 import { TRAINING_RATING_RANGE } from "../../shared/ratings";
@@ -12,6 +13,8 @@ import { targetState } from "../training/target-model";
 export function createPracticeService(pool: Pool, options: { judge?: typeof judge; runnerAvailable?: () => Promise<boolean>; rangeShownBelow?: number } = {}) {
   const rangeShownBelow = options.rangeShownBelow ?? RANGE_SHOWN_BELOW;
   const runJudge = options.judge ?? judge;
+  // Run limits are per student, so this bounds the machine: a compile may use over 1 GB, and the server is small.
+  const runQueue = boundedQueue(2, 30, "Many people are running code right now. Try again in a moment.");
   const runnerReady = options.runnerAvailable ?? (() => runnerAvailable());
 
   async function problem(problemKey: string) {
@@ -44,7 +47,7 @@ export function createPracticeService(pool: Pool, options: { judge?: typeof judg
     await problem(problemKey);
     await save(userId, problemKey, { source: input.source, samples: input.samples });
     // Samples are checked by the same sandbox as official tests; limits follow typical Codeforces ones.
-    return runJudge({ language: "cpp17", source: input.source, tests: input.samples, timeLimitMs: 2000, memoryLimitMb: 256 });
+    return runQueue(() => runJudge({ language: "cpp17", source: input.source, tests: input.samples, timeLimitMs: 2000, memoryLimitMb: 256 }));
   }
 
   /** U4: the caller's real history as chart series. */

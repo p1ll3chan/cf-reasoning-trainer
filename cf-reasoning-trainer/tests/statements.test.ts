@@ -118,8 +118,8 @@ test("statement API: states, permanent cache, contest-level warming, image proxy
     "https://espresso.codeforces.com/hop.png": { status: 302, headers: { location: "https://evil.test/x.png" } },
     "https://espresso.codeforces.com/page.png": { status: 200, body: "<svg onload=alert(1)>", headers: { "content-type": "image/svg+xml" } },
   });
-  const logs: Array<Record<string, unknown>> = [];
-  const api = await testApi(db.config, db.database, undefined, { gate, fetchImpl: net.fetchImpl, sleep: async () => {}, log: e => { logs.push(e); } });
+  const logs: Array<Record<string, unknown>> = []; let later = 0;
+  const api = await testApi(db.config, db.database, undefined, { gate, fetchImpl: net.fetchImpl, sleep: async () => {}, log: e => { logs.push(e); }, now: () => Date.now() + later });
   const b = new Browser(api.base, db.config.APP_ORIGIN);
   try {
     assert.equal((await b.request("GET", "/api/problems/2160/A")).status, 401, "signed-in users only");
@@ -154,16 +154,19 @@ test("statement API: states, permanent cache, contest-level warming, image proxy
       assert.equal((await b.request("GET", "/api/problems/3/Z")).status, 404);
       assert.equal(net.calls.length, before, "negative cache");
     });
-    await t.test("a Cloudflare challenge is BLOCKED with metadata to fall back on, retried 3 times, logged, never cached", async () => {
+    await t.test("a Cloudflare challenge is BLOCKED with metadata to fall back on, logged, and not asked again for 15 minutes", async () => {
       const before = net.calls.length;
       const r = await b.request("GET", "/api/problems/7/A");
       assert.deepEqual([r.status, r.data.code], [503, "BLOCKED"]);
       assert.equal(r.data.meta.sourceUrl, "https://codeforces.com/problemset/problem/7/A");
       assert.doesNotMatch(JSON.stringify(r.data), /Just a moment/, "no upstream HTML in the response");
-      assert.equal(net.calls.length - before, 3);
+      assert.equal(net.calls.length - before, 1, "a refusal is not retried");
       assert.ok(logs.some(l => l.event === "cf_statement_blocked" && l.cfRay === "test-ray" && l.cfMitigated === "challenge"));
-      assert.equal((await b.request("GET", "/api/problems/7/A")).data.code, "BLOCKED", "blocks are not negative-cached");
-      assert.equal(net.calls.length - before, 6);
+      assert.equal((await b.request("GET", "/api/problems/10/A")).data.code, "BLOCKED", "other problems answer at once too");
+      assert.equal((await b.request("GET", "/api/problems/2160/A")).status, 200, "saved statements still open");
+      assert.equal(net.calls.length - before, 1);
+      later = 16 * 60_000; await b.request("GET", "/api/problems/7/A");
+      assert.equal(net.calls.length - before, 2, "tried again later"); later *= 2;
     });
     await t.test("a page without statements is PARSE_FAILED; a timeout is UPSTREAM_TIMEOUT", async () => {
       const parseFail = await b.request("GET", "/api/problems/8/A");

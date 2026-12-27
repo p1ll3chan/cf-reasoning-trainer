@@ -1,9 +1,9 @@
 // /api/practice (U2 workspace, U4 analytics, U7 settings) and /api/clubs/:clubId/world (U5).
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
+import { perAccount as limiter } from "../middlewares/limits";
 import type { PracticeService } from "./service";
 import type { ClubWorld } from "../clubs/world";
 import type { Presence } from "../clubs/presence";
@@ -16,13 +16,11 @@ function input<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
   if (!parsed.success) throw new HttpError(400, parsed.error.issues[0]?.message ?? "Invalid request data");
   return parsed.data;
 }
-const limiter = (windowMinutes: number, limit: number, message: string) => rateLimit({ windowMs: windowMinutes * 60_000, limit,
-  standardHeaders: "draft-8", legacyHeaders: false, message: { message } });
 
 export function practiceRouter(practice: PracticeService) {
   const router = Router();
   router.use(requireAuth);
-  // Each run compiles in the sandbox; a few a minute is plenty for a person and bounds the machine.
+  // Each run compiles in the sandbox; a few a minute is plenty for a person. The service bounds the machine.
   const runLimiter = limiter(10, 40, "Too many runs. Wait a few minutes and try again.");
   const key = (raw: unknown) => input(problemKey, raw);
 

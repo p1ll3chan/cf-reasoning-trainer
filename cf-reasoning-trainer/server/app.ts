@@ -23,6 +23,7 @@ import { createAuthService } from "./services/auth.service";
 import { createNotesService } from "./services/notes.service";
 import { setupPassport } from "./passport";
 import { mutationProtection } from "./middlewares/security";
+import { addressCeiling, apiLimiter, boundedQueue } from "./middlewares/limits";
 import { createRoutes } from "./routes";
 import { asyncHandler, errorHandler, HttpError } from "./http";
 import { createCodeforcesClient, postgresRequestGate, type CodeforcesClient } from "./codeforces/client";
@@ -72,10 +73,12 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
     if (!image) throw new HttpError(404, "Picture not available");
     res.set({ "Content-Type": image.contentType, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" }).send(image.body);
   }));
-  // Limit anonymous session creation as well as general API use.
-  app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-8", legacyHeaders: false,
-    message: { message: "Too many requests" },
-  }));
+  // Students behind one college address are limited one by one, which needs the session. The address ceiling comes first
+  // to bound session lookups, and bodies are parsed only for requests within both limits.
+  app.use("/api", addressCeiling());
+  const auth = await createAuthService(database.db);
+  const { passport, store } = setupPassport(app, database.pool, auth, config);
+  app.use("/api", apiLimiter());
   // Sheet uploads carry up to 500 rows of JSON, so only that route gets a larger body limit (C3 OV1).
   // Once a body is parsed, the general 16 KB parser below skips it.
   const sheetBody = express.json({ limit: SHEET_BODY_LIMIT, strict: true });
@@ -87,12 +90,15 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   const captureBody = express.json({ limit: "600kb", strict: true });
   app.use("/api/problems", (req, res, next) => req.method === "POST" && /^\/\d+\/[A-Z][0-9]?\/capture$/.test(req.path) ? captureBody(req, res, next) : next());
   app.use("/api", express.json({ limit: "16kb", strict: true }));
-  const auth = await createAuthService(database.db);
-  const { passport, store } = setupPassport(app, database.pool, auth, config);
   const client = cfClient ?? createCodeforcesClient({ gate: postgresRequestGate(database.pool) });
   const catalog = createCatalogService(database.db, database.pool, client);
   const clubService = createClubService(database.pool, catalog.fetchLatest), sheetService = createSheetService(database.pool);
-  const profileService = createProfileService(database.db, database.pool, client);
+  // A sync keeps a database connection while it waits for Codeforces (about one call every 2 s for the whole site), so
+  // a class pressing refresh together must not take the whole pool of 10.
+  const profiles = createProfileService(database.db, database.pool, client);
+  const syncQueue = boundedQueue(3, 12, "Codeforces is busy with other students. Try again in a minute.");
+  const profileService = { ...profiles, sync: (userId: number, handle: string) => syncQueue(() => profiles.sync(userId, handle)) };
+  const checkQueue = boundedQueue(3, 45, "Many people are checking results right now. Try again in a minute."); // one call each, every 2 s
   const contestFeed = createContestFeed(database.pool, { codeforces: client, fetchImpl: feedFetch });
   const presence = createPresence(database.pool);
   app.use("/api", (req, _res, next) => { if (req.user) { if (req.path === "/logout") presence.leave(req.user.id); else presence.touch(req.user.id); } next(); });
@@ -100,10 +106,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
     catalog, profileService,
     createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
     createCoverageService(database.pool), clubService, sheetService, createContactService(database.pool), createPracticeService(database.pool),
-    createClubWorld(database.pool, { consistency: userId => sheetService.consistency(userId), fetchLatestProblems: catalog.fetchLatest, syncUser: async userId => {
-      const { rows: [p] } = await database.pool.query<{ handle: string }>("select handle from user_cf_profiles where user_id=$1 and active", [userId]);
-      if (p) await profileService.sync(userId, p.handle);
-    } }),
+    createClubWorld(database.pool, { consistency: ids => sheetService.consistencyOf(ids), fetchLatestProblems: catalog.fetchLatest, syncUser: userId => checkQueue(() => profiles.refreshRecent(userId)) }),
     createStatementService(database.pool, { gate: postgresRequestGate(database.pool), ...statementOptions }), createCoachService(database.pool),
     createResourceService(database.pool, { enabled: config.AI_COACH_ENABLED === "true",
       chat: aiChat ?? (config.OPENROUTER_API_KEY ? createOpenRouterChat(config.OPENROUTER_API_KEY) : null),

@@ -1,5 +1,20 @@
 # Phase Status
 
+## Launch readiness: speed, limits and a full check (2026-12-27)
+
+Status: **built and tested; not committed or deployed.** No migration. Builds on the per-account limits below.
+
+- **Cause:** production PostgreSQL is in Singapore and the server is in Mumbai, 62 ms per query. Pages made many queries one after another.
+- **Caches** (`server/cache.ts`, in this process's memory): sessions and accounts 60 s (sign-out drops them at once), the latest 100 chat messages per club 60 s (dropped on post), leaderboard figures 20 s. Membership is always read fresh. Pool 10 to 30 connections.
+- **Fewer calls:** streaks for a whole board use one query. Chat fetches only new messages and slows down when quiet. A blitz or contest check makes one Codeforces call.
+- **Statements:** after Codeforces blocks this server, it is not asked again for 15 minutes. The helper is offered at once instead of after about 7 s.
+- **Limits:** 600 requests a minute per account, 300 sign-ins and 200 registrations per address in 15 minutes.
+- **Page files:** hashed assets cache for a year, images for a day.
+- **Server files:** 2 GB swap in `deploy/setup-server.sh` (needs a run on the live server), `Restart=always` and a higher open-file limit in `deploy/cpteam.service`.
+- **Load** (`script/load-students.ts 200 2 62`, 200 students opening the club page within 5 s): before, 615 of 1200 requests failed and p95 was 32.5 s; after, 0 failed and p95 was 0.7 s.
+- **Browser check** (throwaway database, offline Codeforces stand-in, real sandbox and helper extension): 28 of 28 flows pass for mentor, club lead and student, including 106 page views at 1280 and 375 px.
+- **Still one process:** limits, presence and caches live in memory, so a load balancer needs a shared store first.
+
 ## C3: Problem sheets from Excel (2026-12-19)
 
 Status: **built and tested; not committed.** Decisions D36–D43 and the eng review are in [docs/CLUB_PLATFORM_PLAN.md](docs/CLUB_PLATFORM_PLAN.md).
@@ -555,3 +570,18 @@ Not committed. Migration `0019_c7_account_types_leads` adds `users.account_type`
   - **Links only:** CP Digest, the two Codeforces lists and CodeChef publish no feed, so they appear as cards. AlgoMaster and ByteByteGo were added as extras.
   - **Migration 0023** also adds `blog_sources`, `blog_posts` and `blog_images`.
   - **Not included:** editing the list in the app, new-post notifications, and filtering out off-topic posts.
+- **Limits for a shared college address (2026-12-25, built and tested, not committed or deployed):** the `/api` limit counted every student behind one address together, so about 25 open club homes would have used it up. All limiters except the contact form's, blog pictures' and the already per-account ones now live in `server/middlewares/limits.ts`. No migration and no new dependency.
+  - **General:** 300 requests a minute per account when signed in, and still 300 per address for anonymous traffic (forged cookies included). A ceiling of 10,000 a minute per address runs before the session is read. An abusive account can therefore cause more session lookups than before, up to that ceiling.
+  - **Sign-in:** 20 failed tries per address in 15 minutes, as before, but successful ones no longer count; at most 300 tries in total. A try counts while it runs, so more than 20 at the same instant are refused. Registration has its own 20 per address in 15 minutes.
+  - **Now per account:** joining or creating a club, sheet changes, chat posts, sample runs, focus sets and result checks. Statements, coach requests, AI ranking and handle sync already were. The contact form (5 an hour) and blog pictures stay per address.
+  - **Bounds that the per-address limits used to give:** at most 2 sample runs at once (30 waiting) and 3 Codeforces syncs at once (12 waiting), then "try again". A sync holds a database connection while it waits for Codeforces, and the pool has 10.
+  - **Chat polling** already paused in hidden tabs (React Query's default); `tests/chat-polling.test.ts` keeps it that way.
+  - **Measured locally** with `npx tsx script/load-students.ts <students> 1 2` (throwaway database, app on one core, 2 ms added to the database, busy development machine; not the real server). No request was refused by a limit.
+
+    | Students, club home open | Polling | p50 / p95 / p99 | App CPU | All opening it within 5 s |
+    |---|---|---|---|---|
+    | 60 | 12 requests/s | 20 / 28 / 81 ms | 5% of a core | p50 1.1 s, p95 3.0 s, no errors |
+    | 200 | 40 requests/s | 21 / 5001 / 5189 ms, 114 errors | 11% of a core | p50 10.8 s, p95 27.8 s, 215 of 1,200 failed (500) |
+    | 200, leaderboard not requested | 40 requests/s | 20 / 24 / 29 ms | 13% of a core | p50 24 ms, p95 85 ms, no errors |
+  - **Fixed on 2026-12-27 (see the top entry): the leaderboard.** `practiceStats` runs four queries per listed member for every viewer, which fills the pool of 10 when a large club opens its home together and makes other requests time out. The errors in the second row come from that.
+  - **Changed on 2026-12-27 to 200 per address: first-day sign-ups.** Registration then allowed 20 accounts per address in 15 minutes, so a class of 60 registering together needs about 45 minutes. Opening the site and signing in takes about three anonymous requests, so about 100 students a minute can sign in from one address.

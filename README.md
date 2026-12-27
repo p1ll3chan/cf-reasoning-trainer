@@ -7,7 +7,7 @@
   <img alt="Node 24" src="https://img.shields.io/badge/node-24.x-4ADE80.svg?labelColor=111111">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-EC4899.svg?labelColor=111111">
   <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-FBBF24.svg?labelColor=111111">
-  <img alt="340 tests" src="https://img.shields.io/badge/tests-340%20passing-4ADE80.svg?labelColor=111111">
+  <img alt="361 tests" src="https://img.shields.io/badge/tests-361%20passing-4ADE80.svg?labelColor=111111">
 </p>
 
 <p align="center"><b><a href="https://mycpteam.vercel.app">Open mycpteam.vercel.app</a></b> · free during the beta</p>
@@ -144,7 +144,7 @@ A club lead is a student the mentors choose. Leads see who is practising, never 
 
 - **Many clubs, kept apart.** Each club has its own members, sheets, calendar, chat and leaderboard. A club holds up to 200 members, a faculty account can own 5 clubs, and a student can join several.
 - **Access rules in one place.** The server checks a person's role on every club request.
-- **Tested releases.** A push to `main` deploys only after the type check and all 340 tests pass.
+- **Tested releases.** A push to `main` deploys only after the type check and all 361 tests pass.
 - **Safe to run student code.** Samples run in a sandbox with no network, and memory, time and process limits.
 - **Protected by default.** Sign-in, sync, uploads and coach requests are rate limited, and production uses HTTPS and a strict content security policy.
 - **Modest footprint.** Production is one small server and a managed PostgreSQL database. It has not been load tested for many large clubs yet, so test before a big rollout.
@@ -176,7 +176,7 @@ To deploy to a server, see [`deploy/README.md`](cf-reasoning-trainer/deploy/READ
 
 ```bash
 npm run check          # TypeScript, strict
-npm test               # 340 tests against real, disposable PostgreSQL databases
+npm test               # 361 tests against real, disposable PostgreSQL databases
 npm run verify:files   # no secrets, credentials or copied artifacts in the source
 ```
 

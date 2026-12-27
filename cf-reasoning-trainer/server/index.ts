@@ -16,8 +16,12 @@ export async function startServer() {
     let closeVite: (() => Promise<void>) | undefined;
     if (process.env.NODE_ENV === "production") {
       const publicDir = path.resolve(import.meta.dirname, "public");
-      app.use(express.static(publicDir, { index: false }));
-      app.get("*", (_req, res) => res.sendFile(path.join(publicDir, "index.html")));
+      // Built files have a hash in their name, so browsers and Vercel's edge can keep them; screenshots change now and then.
+      app.use("/assets", express.static(path.join(publicDir, "assets"), { index: false, immutable: true, maxAge: "365d",
+        setHeaders: res => { res.set("CDN-Cache-Control", "public, s-maxage=31536000"); } }), (_req, res) => { res.sendStatus(404); });
+      app.use(express.static(publicDir, { index: false, setHeaders: (res, file) => {
+        if (/\.(webp|png|jpg|svg|ico|woff2?)$/.test(file)) res.set({ "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, s-maxage=86400" }); } }));
+      app.get("*", (_req, res) => res.sendFile(path.join(publicDir, "index.html"), { headers: { "Cache-Control": "no-cache" } }));
     } else {
       const { setupVite } = await import("./vite");
       closeVite = await setupVite(server, app);

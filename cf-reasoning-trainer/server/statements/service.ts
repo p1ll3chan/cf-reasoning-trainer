@@ -35,6 +35,9 @@ const HEADERS = {
   Referer: "https://codeforces.com/",
 };
 const NOT_FOUND_TTL_MS = 10 * 60_000;
+/** Codeforces blocks this server for hours at a time. After one block nobody waits for another try until this has passed,
+ *  and the shared Codeforces turns stay free for syncs. */
+const BLOCKED_TTL_MS = 15 * 60_000;
 
 type Fetched = { kind: "ok"; body: string } | { kind: Exclude<StatementCode, "OK" | "PARSE_FAILED"> };
 type Options = { gate: RequestGate; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; random?: () => number; now?: () => number;
@@ -42,7 +45,8 @@ type Options = { gate: RequestGate; fetchImpl?: typeof fetch; sleep?: (ms: numbe
 
 export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), random = Math.random, now = Date.now,
   log = event => console.warn(JSON.stringify(event)) }: Options) {
-  const notFound = new Map<string, number>(); // brief negative cache; never for blocks or network errors
+  const notFound = new Map<string, number>(); // brief negative cache; never for network errors
+  let blockedUntil = 0;
   const inflight = new Map<string, Promise<unknown>>();
   const once = <T>(key: string, work: () => Promise<T>): Promise<T> => {
     const running = inflight.get(key); if (running) return running as Promise<T>;
@@ -59,7 +63,9 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
     let last: Fetched = { kind: "UPSTREAM_ERROR" };
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt) await sleep(1000 * 2 ** attempt + Math.floor(random() * 500));
+      if (blockedUntil > now()) return { kind: "BLOCKED" };
       await gate.acquire();
+      if (blockedUntil > now()) return { kind: "BLOCKED" };
       let response: Response;
       try { response = await fetchImpl(url, { headers: HEADERS, redirect: "manual", signal: AbortSignal.timeout(10_000) }); }
       catch (error) {
@@ -73,7 +79,8 @@ export function createStatementService(pool: Pool, { gate, fetchImpl = fetch, sl
       const body = await response.text();
       if (isChallengePage(response.status, response.headers, body)) {
         log({ event: "cf_statement_blocked", url, attempt, status: response.status, cfRay: response.headers.get("cf-ray"), cfMitigated: response.headers.get("cf-mitigated") });
-        last = { kind: "BLOCKED" }; continue;
+        blockedUntil = now() + BLOCKED_TTL_MS;
+        return { kind: "BLOCKED" }; // asking again would only be refused again
       }
       if (response.status === 429 || response.status >= 500) { log({ event: "cf_statement_fetch", url, attempt, status: response.status }); last = { kind: "UPSTREAM_ERROR" }; continue; }
       if (!response.ok) { log({ event: "cf_statement_fetch", url, attempt, status: response.status }); return { kind: "UPSTREAM_ERROR" }; }
