@@ -6,6 +6,7 @@ import SiteLayout, { usePageTitle } from "@/components/site-layout";
 import { Flame } from "lucide-react";
 import { Shield } from "@/components/league";
 import { TrackAnswer } from "@/components/progress-track";
+import { ProductTour } from "@/components/product-tour";
 import { TryHandle } from "@/components/try-handle";
 import { useAuth } from "@/hooks/use-auth";
 import { BRAND } from "@shared/brand";
@@ -71,6 +72,34 @@ const CLUB_TOOLS = [
   ["Ask the coach", "Students send questions; coaches get them in a weekly digest."],
   ["Chat and blogs", "Talk as a club, and read new algorithm posts from well-known blogs."],
 ] as const;
+const ROLES = [
+  { name: "Student", tone: "bg-role-student", line: "Practise with a plan, not a problem list.", points: [
+    ["Plan and workspace", "Daily problems, code, samples and notes in one place."],
+    ["Profile and progress", "Weak topics, target odds and a private streak."],
+    ["Sheets and focus sets", "Ready-made, uploaded or built from your topics."],
+    ["Club life", "Assignments, contests, blitz races, leagues and chat."],
+    ["Ask the coach", "Send a question from any problem."]] },
+  { name: "Club lead", tone: "bg-primary", line: "A student the mentors trust to run the day.", points: [
+    ["Weekly activity", "Who practised, how many they solved and what they finished."],
+    ["Announcements", "Post news that every member sees."],
+    ["Calendar", "Add sessions and events."],
+    ["Library", "Share notes, slides and videos."],
+    ["Still a student", "Keeps their own plan, profile and league."]] },
+  { name: "Mentor", tone: "bg-role-mentor", line: "Know who needs you before the contest does.", points: [
+    ["Clubs today", "Who practised, who went quiet and who asked for help."],
+    ["Student profiles", "Rating history, topics, submissions and sheet progress."],
+    ["Assignments and sheets", "Set work with due dates and share lists with a club."],
+    ["Contests and requests", "Build club rounds and answer questions in the app."],
+    ["Study picks", "Books and practice sets matched to a student's weak topics."]] },
+] as const;
+const DEPENDABLE = [
+  ["Every club kept apart", `Its own members, sheets, calendar, chat and leaderboard. Up to ${CLUB_LIMITS.members} members a club, and ${CLUB_LIMITS.ownedClubs} clubs for each faculty account.`],
+  ["Access checked every time", "The server checks a person's role on each club request. When a student leaves, mentors stop seeing their data."],
+  ["Tested before release", "Automated tests must pass before a new version goes live."],
+  ["Safe code runs", "Sample runs happen in a sandbox with no network and strict limits."],
+  ["No setup for your IT team", "It runs in the browser. Students add a public handle, never a Codeforces password."],
+  ["Privacy built in", "Targets, notes, daily plans and personal sheets are never shown to the club."],
+] as const;
 const SETUP = [
   ["Create the club", "A faculty account takes a minute. Name the club and you have its space."],
   ["Share one code", "Post the invite code in your group chat. Mentors get a code of their own."],
@@ -97,7 +126,7 @@ export default function LandingPage() {
         <div className="space-y-6">
           <p className="sticker-settle inline-block -rotate-[1.5deg] bg-primary px-3 py-1 font-display text-sm font-extrabold uppercase text-foreground shadow-[4px_4px_0_hsl(var(--background))]">{BRAND.name}</p>
           <h1 id="hero-title" className="text-[2.5rem] leading-[1.02] sm:text-6xl lg:text-[4.25rem]">Run your school's competitive programming club</h1>
-          <p className="max-w-xl text-lg opacity-90">Daily Codeforces practice for each member, leagues that reward showing up, and one place for contests, sheets and mentoring.</p>
+          <p className="max-w-xl text-lg opacity-90">A personal Codeforces plan for every student, tools for club leads and mentors, and one place for contests, sheets and progress.</p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">{primary}
             {!user && <Link href="/auth?mode=register&next=%2Fclubs" className="inline-flex min-h-12 items-center font-bold underline decoration-primary decoration-2 underline-offset-4">Join with an invite code</Link>}</div>
           <p className="font-mono text-sm opacity-70">// free during the beta · no card · your Codeforces password is never asked</p>
@@ -117,6 +146,14 @@ export default function LandingPage() {
           <li key={title} className="flex gap-4"><span className="font-mono text-3xl font-bold text-primary [-webkit-text-stroke:1px_hsl(var(--foreground))]">{i + 1}</span>
             <div><h3 className="text-xl">{title}</h3><p className="mt-1 text-muted-foreground">{body}</p></div></li>)}
       </ol>
+    </section>
+
+    <section aria-labelledby="tour-title" className="border-t-[3px] border-foreground bg-card">
+      <div className="mx-auto max-w-[1100px] px-4 py-16">
+        <h2 id="tour-title" className="text-3xl sm:text-4xl">Everything built around you</h2>
+        <p className="mt-3 max-w-2xl text-lg">Your own history decides what you see: your data, your plan, your topics and your goal.</p>
+        <ProductTour />
+      </div>
     </section>
 
     <section aria-labelledby="look-title" className="border-t-[3px] border-foreground">
@@ -144,25 +181,21 @@ export default function LandingPage() {
     </section>
 
     <section aria-labelledby="who-title" className="border-y-[3px] border-foreground bg-card">
-      <div className="mx-auto grid max-w-[1100px] gap-10 px-4 py-16 md:grid-cols-2">
-        <h2 id="who-title" className="sr-only">Who it's for</h2>
-        <div className="space-y-4"><p className="inline-block border-2 border-foreground bg-role-student px-2 py-0.5 font-mono text-xs font-bold uppercase">For students</p>
-          <ul className="space-y-3 text-lg">
-            <li><b>A daily plan at your level.</b> Problems matched to your rating, your target and your free time.</li>
-            <li><b>One Home for the day.</b> Today's problems, the next contests to register for, and the ones you still have to finish.</li>
-            <li><b>Weak topics, with a fix.</b> See your weakest topics and get ten problems on any of them: easier, stretch or hard.</li>
-          </ul></div>
-        <div className="space-y-4"><p className="inline-block border-2 border-foreground bg-role-mentor px-2 py-0.5 font-mono text-xs font-bold uppercase">For mentors and club owners</p>
-          <ul className="space-y-3 text-lg">
-            <li><b>Invite with one code.</b> Students join your club, and you can make trusted ones club leads.</li>
-            <li><b>Know how today went.</b> Who practised, what they solved and what is overdue, on one page.</li>
-            <li><b>See who needs help.</b> Each student's rating, recent work and sheet progress, only while they're in your club.</li>
-          </ul></div>
+      <div className="mx-auto max-w-[1100px] px-4 py-16">
+        <h2 id="who-title" className="text-3xl sm:text-4xl">Made for each role</h2>
+        <p className="mt-3 max-w-2xl text-lg">Students, club leads and mentors each get their own tools, and see only what their role needs.</p>
+        <div className="mt-8 grid gap-10 md:grid-cols-3 md:gap-8">{ROLES.map(r => <div key={r.name} className="space-y-4">
+          <h3 className={`inline-block border-2 border-foreground px-2 py-0.5 font-mono text-sm font-bold uppercase text-[#111111] ${r.tone}`}>{r.name}</h3>
+          <p className="text-lg font-semibold">{r.line}</p>
+          <ul className="border-t-2 border-foreground">{r.points.map(([title, body]) => <li key={title} className="border-b-2 border-foreground py-3"><b>{title}.</b> {body}</li>)}</ul></div>)}</div>
+        <figure className="mt-12 space-y-3 pr-2"><img src="/shots/tour-lead.webp" width={1400} height={781} loading="lazy" decoding="async" className="h-auto w-full border-[3px] border-foreground shadow-hard-lg"
+          alt="A club lead's club page: a button to post an announcement, and club activity showing 5 of 5 members practised this week, 41 problems solved, and each member's practice days." />
+          <figcaption className="font-mono text-xs text-muted-foreground">What a club lead sees: who's practising, without ratings, handles or submissions. Made-up club.</figcaption></figure>
       </div>
     </section>
 
     <section aria-labelledby="tools-title" className="mx-auto max-w-[1100px] px-4 py-16">
-      <h2 id="tools-title" className="text-3xl sm:text-4xl">Everything the club shares</h2>
+      <h2 id="tools-title" className="text-3xl sm:text-4xl">Everything in the club</h2>
       <dl className="mt-8 grid border-t-2 border-foreground md:grid-cols-2 md:gap-x-10">{CLUB_TOOLS.map(([name, text]) =>
         <div key={name} className="grid gap-1 border-b-2 border-foreground py-4 sm:grid-cols-[11.5rem_1fr]"><dt className="font-display text-lg font-extrabold uppercase leading-tight">{name}</dt><dd>{text}</dd></div>)}</dl>
     </section>
@@ -171,7 +204,16 @@ export default function LandingPage() {
       <div className="mx-auto max-w-[1100px] px-4 py-16">
         <h2 id="setup-title" className="text-3xl sm:text-4xl">Any club can start today</h2>
         <ol className="mt-8 grid gap-6 md:grid-cols-3">{SETUP.map(([title, body], i) => <li key={title} className="border-t-[3px] border-[#111111] pt-3"><span className="font-mono text-sm font-bold">Step {i + 1}</span><h3 className="text-xl">{title}</h3><p className="mt-1">{body}</p></li>)}</ol>
-        <p className="mt-8 max-w-2xl text-lg"><b>Room for more than one club.</b> Each club is separate, with up to {CLUB_LIMITS.members} members. Students can belong to several, such as a college club and a training camp.</p>
+        <p className="mt-8 max-w-2xl text-lg"><b>Grow when you need to.</b> Start with one club and add more for new batches, departments or training camps. Students can belong to several.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="solid-title" className="border-b-[3px] border-foreground bg-card">
+      <div className="mx-auto max-w-[1100px] px-4 py-16">
+        <h2 id="solid-title" className="text-3xl sm:text-4xl">Ready for one club or many</h2>
+        <p className="mt-3 max-w-2xl text-lg">Live today, with a separate space for every club.</p>
+        <dl className="mt-8 grid border-t-2 border-foreground md:grid-cols-2 md:gap-x-10">{DEPENDABLE.map(([name, text]) =>
+          <div key={name} className="space-y-1 border-b-2 border-foreground py-4"><dt className="font-display text-lg font-extrabold uppercase leading-tight">{name}</dt><dd>{text}</dd></div>)}</dl>
       </div>
     </section>
 
