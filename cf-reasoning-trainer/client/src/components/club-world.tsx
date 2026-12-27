@@ -56,14 +56,24 @@ export function OnlineNow({ clubId }: { clubId: number }) {
   </section>;
 }
 
+/** A lively chat is checked every 5 seconds; a quiet one less often. */
+export function chatPollMs(messages: Array<{ createdAt: string }> | undefined, now = Date.now()) {
+  const last = messages?.at(-1), quiet = last ? now - new Date(last.createdAt).getTime() : Infinity;
+  return quiet < 3 * 60_000 ? 5000 : quiet < 30 * 60_000 ? 15_000 : 30_000;
+}
 export function ClubChat({ clubId }: { clubId: number }) {
   const client = useQueryClient();
   const key = [`${base(clubId)}/messages`];
-  const messages = useQuery({ queryKey: key, refetchInterval: 5000, queryFn: ({ signal }) => getJson<Message[]>(`${base(clubId)}/messages`, signal) });
+  const messages = useQuery<Message[]>({ queryKey: key, refetchInterval: q => chatPollMs(q.state.data), queryFn: async ({ signal }) => {
+    // Only what's new is fetched. The last few are asked for again, since two messages sent at once can land out of order.
+    const have = client.getQueryData<Message[]>(key) ?? [], after = have.at(-6)?.id ?? 0;
+    const fresh = await getJson<Message[]>(`${base(clubId)}/messages?after=${after}`, signal);
+    return [...have.filter(m => m.id <= after), ...fresh].slice(-100);
+  } });
   const [body, setBody] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const post = useMutation({ mutationFn: () => send("POST", `${base(clubId)}/messages`, { body }), onSuccess: async () => { setBody(""); await client.invalidateQueries({ queryKey: key }); } });
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [messages.data?.length]);
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [messages.data?.at(-1)?.id]);
   return <Box title="Club chat" icon={<MessageSquare className="h-4 w-4" aria-hidden="true" />} className="flex flex-col">
     <ol ref={list} className="h-80 space-y-2 overflow-y-auto pr-1" aria-live="polite" aria-label="Messages">
       {messages.isLoading && <li><Skeleton className="h-12" /></li>}
@@ -105,10 +115,10 @@ export function Leaderboard({ clubId }: { clubId: number }) {
     {board.isLoading ? <Skeleton className="h-48" /> : board.isError ? <p role="alert">{errText(board.error)}</p> : b && <div className="space-y-3">
       <div><p className="text-xs text-muted-foreground">Ranked by active days, streak and topic spread over the last 30 days, never by rating.</p><LeagueRules /></div>
       {/* Faculty watch the board; one who joined earlier can still leave it. */}
-      {(!faculty || b.me.on) && <label className="flex items-center justify-between gap-3 border-2 border-foreground bg-background p-2 text-sm">
+      {(!faculty || b.me.on) && <div className="flex items-center justify-between gap-3 border-2 border-foreground bg-background p-2 text-sm">
         <span>{b.me.on ? "You're on the board and can be challenged to Blitz." : "Join to show your league, badges and streak here and take Blitz challenges."}</span>
         <Button size="sm" variant={b.me.on ? "outline" : "default"} disabled={toggle.isPending} onClick={() => toggle.mutate(!b.me.on)}>{b.me.on ? "Leave board" : "Join board"}</Button>
-      </label>}
+      </div>}
       {b.rows.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has joined yet.{faculty ? " Students choose to join." : " Be the first."}</p>
         : <ol className="space-y-2">{b.rows.map((r, i) => <BoardRow key={r.userId} row={r} place={i + 1} />)}</ol>}
       {b.hidden > 0 && <p className="font-mono text-[11px] text-muted-foreground">{b.hidden} member{b.hidden === 1 ? "" : "s"} not on the board.</p>}
@@ -120,7 +130,7 @@ export function BlitzTab({ clubId, userId }: { clubId: number; userId: number })
   const client = useQueryClient();
   const now = useNow();
   const key = [`${base(clubId)}/blitz`];
-  const matches = useQuery({ queryKey: key, refetchInterval: 10000, queryFn: ({ signal }) => getJson<Match[]>(`${base(clubId)}/blitz`, signal) });
+  const matches = useQuery<Match[]>({ queryKey: key, refetchInterval: q => q.state.data?.some(m => m.status === "pending" || m.status === "active") ? 10_000 : 30_000, queryFn: ({ signal }) => getJson<Match[]>(`${base(clubId)}/blitz`, signal) });
   const players = useQuery({ queryKey: [`${base(clubId)}/players`], queryFn: ({ signal }) => getJson<Player[]>(`${base(clubId)}/players`, signal) });
   const around = new Set(useOnline(clubId).data?.online.map(p => p.userId));
   const opponents = [...players.data ?? []].sort((a, b) => Number(around.has(b.userId)) - Number(around.has(a.userId)));
@@ -212,11 +222,15 @@ export function ContestsTab({ clubId }: { clubId: number }) {
   </div>;
 }
 
+/** Problems are revealed at the start, so a waiting page asks again right then instead of up to 30 seconds later. */
+export function contestPollMs(d: { started: boolean; startsAt: string } | undefined, now = Date.now()) {
+  return d && !d.started ? Math.min(30_000, Math.max(1000, Date.parse(d.startsAt) - now + 300)) : 30_000;
+}
 function ContestView({ clubId, contestId }: { clubId: number; contestId: number }) {
   const faculty = useIsFaculty();
   const client = useQueryClient();
   const key = [`${base(clubId)}/contests/${contestId}`];
-  const detail = useQuery({ queryKey: key, refetchInterval: 30000, queryFn: ({ signal }) => getJson<ContestDetail>(`${base(clubId)}/contests/${contestId}`, signal) });
+  const detail = useQuery<ContestDetail>({ queryKey: key, refetchInterval: q => contestPollMs(q.state.data), queryFn: ({ signal }) => getJson<ContestDetail>(`${base(clubId)}/contests/${contestId}`, signal) });
   const refresh = useMutation({ mutationFn: () => send<ContestDetail>("POST", `${base(clubId)}/contests/${contestId}/refresh`), onSuccess: d => client.setQueryData(key, d) });
   const now = useNow();
   const d = detail.data;

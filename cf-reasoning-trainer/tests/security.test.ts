@@ -187,10 +187,10 @@ test("database failures produce sanitized errors and metadata-only logs without 
   } finally { await fixture.database.pool.query("alter table notes_temporarily_unavailable rename to training_notes"); }
 });
 
-test("authentication rate limit bounds login and registration attempts", async () => {
+test("authentication rate limit bounds login attempts", async () => {
   await browser.prepare();
   for (let i = 0; i < 20; i++) assert.equal((await browser.request("POST", "/api/login", {})).status, 400);
-  const limited = await browser.request("POST", "/api/register", {});
+  const limited = await browser.request("POST", "/api/login", {});
   assert.equal(limited.status, 429);
   assert.ok(limited.headers.has("retry-after"));
 });

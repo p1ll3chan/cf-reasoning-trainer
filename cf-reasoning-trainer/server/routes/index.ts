@@ -7,6 +7,7 @@ import type { Passport } from "passport";
 import { authController } from "../controllers/auth.controller";
 import { notesController } from "../controllers/notes.controller";
 import { requireAuth } from "../middlewares/security";
+import { registerLimiter, signInLimiters } from "../middlewares/limits";
 import type { AuthService } from "../services/auth.service";
 import type { NotesService } from "../services/notes.service";
 import type { Config } from "../config";
@@ -50,11 +51,6 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   const router = Router();
   const authCtrl = authController(auth, passport, config);
   const notesCtrl = notesController(notes);
-  // One shared limiter bounds both password verification and registration hashing.
-  // Single-process deployment only; a shared store is required before horizontal scaling.
-  const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false,
-    message: { message: "Too many authentication attempts; try again later" },
-  });
   // Public contact form (U1 D54): a few messages per hour per address is plenty for people and costly for bots.
   const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false,
     message: { message: "Too many messages from here. Try again in an hour." } });
@@ -72,8 +68,8 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
     res.json(await tryout.read(parsed.data.handle));
   }));
   router.get("/csrf", authCtrl.csrf);
-  router.post("/register", authLimiter, authCtrl.register);
-  router.post("/login", authLimiter, authCtrl.login);
+  router.post("/register", registerLimiter(), authCtrl.register);
+  router.post("/login", ...signInLimiters(), authCtrl.login);
   router.post("/logout", requireAuth, authCtrl.logout);
   router.get("/user", requireAuth, authCtrl.me);
   router.get("/notes", requireAuth, notesCtrl.list);

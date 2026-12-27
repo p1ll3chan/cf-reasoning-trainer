@@ -1,10 +1,10 @@
 // /api/clubs (C1). Every club-scoped route resolves the caller's membership through
 // access.ts first; existing owner-only routes are untouched (D12).
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { asyncHandler, HttpError } from "../http";
 import { requireAuth } from "../middlewares/security";
+import { perAccount } from "../middlewares/limits";
 import type { createClubService } from "../clubs/service";
 import type { ClubCalendarService } from "../clubs/calendar";
 import type { ClubLibraryService } from "../clubs/library";
@@ -26,11 +26,10 @@ function input<T extends z.ZodTypeAny>(schema: T, value: unknown): z.output<T> {
 export function clubsRouter(clubs: ReturnType<typeof createClubService>, calendar: ClubCalendarService, library: ClubLibraryService, announcements: ClubAnnouncementsService) {
   const router = Router();
   router.use(requireAuth);
-  // Single-process limits, like the auth limiter (server/routes/index.ts): joins (D13) and club creation (D19).
-  const joinLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false,
-    message: { message: "Too many tries. Wait 15 minutes and try again." } });
-  const createLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false,
-    message: { message: "Too many clubs created. Try again in an hour." } });
+  // Per account: a class joins its club together from one address (D13), and club creation (D19). Codes are 12 random
+  // characters, so guessing stays hopeless.
+  const joinLimiter = perAccount(15, 20, "Too many tries. Wait 15 minutes and try again.");
+  const createLimiter = perAccount(60, 10, "Too many clubs created. Try again in an hour.");
   const member = (req: { params: Record<string, string>; user?: { id: number } }, action?: Parameters<typeof clubs.requireMembership>[2]) =>
     clubs.requireMembership(id.parse(req.params.clubId), req.user!.id, action);
 

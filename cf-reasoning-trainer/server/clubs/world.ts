@@ -4,6 +4,7 @@
 import type { Pool } from "pg";
 import { missingProblemMessage, type FetchLatestProblems } from "../codeforces/catalog";
 import { HttpError } from "../http";
+import { ttlCache } from "../cache";
 import type { Membership } from "./access";
 import { allows } from "./access";
 import { standings } from "../../shared/practice";
@@ -17,25 +18,32 @@ export function createClubWorld(pool: Pool, deps: { consistency: Consistency; sy
   const now = deps.now ?? (() => new Date());
 
   // ---- chat --------------------------------------------------------------------------
-  async function messages(m: Membership, afterId = 0) {
+  // Every open chat asks for messages again and again, so a club's latest 100 are kept in memory until someone posts.
+  const latest = ttlCache(async (clubId: number) => {
     const { rows } = await pool.query(`select * from (select msg.id,msg.body,msg.created_at as "createdAt",msg.user_id as "userId",coalesce(u.name,'Former member') as name,
-        cm.role, msg.user_id=$2 as mine from club_messages msg left join users u on u.id=msg.user_id
+        cm.role from club_messages msg left join users u on u.id=msg.user_id
         left join club_memberships cm on cm.club_id=msg.club_id and cm.user_id=msg.user_id
-        where msg.club_id=$1 and msg.id>$3 order by msg.id desc limit 100) t order by id`, [m.clubId, m.userId, afterId]);
-    return rows;
+        where msg.club_id=$1 order by msg.id desc limit 100) t order by id`, [clubId]);
+    return rows as Array<{ id: number; body: string; createdAt: Date; userId: number | null; name: string; role: string | null }>;
+  }, 60_000, 1000);
+  async function messages(m: Membership, afterId = 0) {
+    return (await latest.get(m.clubId)).filter(row => Number(row.id) > afterId).map(row => ({ ...row, mine: row.userId === m.userId }));
   }
   async function post(m: Membership, body: string) {
     const { rows: [row] } = await pool.query("insert into club_messages(club_id,user_id,body) values($1,$2,$3) returning id", [m.clubId, m.userId, body]);
+    latest.drop(m.clubId);
     return row;
   }
 
   // ---- leaderboard (opt-in, consistency not rating) -------------------------------------
+  // The counts change only after a sync, and a class opens the club page together, so they are shared for a few seconds.
+  const boardStats = ttlCache((ids: string) => practiceStats(pool, deps.consistency, JSON.parse(ids)), 20_000, 200);
   async function leaderboard(m: Membership) {
     const { rows: members } = await pool.query<{ userId: number; name: string; role: string; on: boolean; handle: string | null }>(
       `select cm.user_id as "userId",u.name,cm.role,cm.on_leaderboard as on,p.handle from club_memberships cm join users u on u.id=cm.user_id
        left join user_cf_profiles p on p.user_id=cm.user_id and p.active where cm.club_id=$1`, [m.clubId]);
     const shown = members.filter(x => x.on);
-    const stats = await practiceStats(pool, deps.consistency, shown.map(x => x.userId));
+    const stats = await boardStats.get(JSON.stringify(shown.map(x => x.userId).sort((a, b) => a - b)));
     const rows = shown.map(x => { const s = stats.get(x.userId)!;
       return { userId: x.userId, name: x.name, handle: x.handle, role: x.role, me: x.userId === m.userId, ...s, score: statsScore(s) }; });
     rows.sort((a, b) => b.score - a.score || b.streak - a.streak || a.name.localeCompare(b.name));

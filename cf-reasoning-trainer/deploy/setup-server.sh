@@ -49,6 +49,14 @@ PROFILE
   apparmor_parser -r /etc/apparmor.d/bwrap
 fi
 
+# 2 GB of swap: compiling a sample run can take over 1 GB, and without swap Linux would kill a process instead,
+# possibly the site. It is used only under pressure.
+if ! swapon --show --noheadings | grep -q .; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo 'vm.swappiness=10' > /etc/sysctl.d/60-cpteam.conf && sysctl -q -p /etc/sysctl.d/60-cpteam.conf
+fi
+
 # App user with a lingering systemd user manager.
 id -u $APP_USER >/dev/null 2>&1 || useradd --create-home --shell /bin/bash $APP_USER
 loginctl enable-linger $APP_USER

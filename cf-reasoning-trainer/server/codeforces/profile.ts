@@ -94,6 +94,15 @@ export function createProfileService(db: Database, pool: Pool, client: Codeforce
       lock.release();
     }
   }
+  /** Race and contest checks need only the newest submissions: one Codeforces call instead of three, so a whole class can
+   *  check together. Ratings, older history and the "last synced" time are left to the full sync. */
+  async function refreshRecent(userId: number) {
+    const profile = await active(userId);
+    if (!profile) return;
+    if (!profile.historyComplete) { await sync(userId, profile.handle); return; }
+    const page = await client.submissions(profile.handle, 1, 100);
+    if (page.length) await persistSubmissions(profile.id, page);
+  }
   async function persistSubmissions(profileId: number, page: CfSubmission[]) {
     const now = new Date();
     const problems = new Map<string, typeof cfProblems.$inferInsert>();
@@ -128,5 +137,5 @@ export function createProfileService(db: Database, pool: Pool, client: Codeforce
       }
     });
   }
-  return { active, snapshot, submissionsPage, sync };
+  return { active, snapshot, submissionsPage, sync, refreshRecent };
 }

@@ -5,7 +5,7 @@ import { practiceStats } from "../practice/practice-stats";
 import type { createSheetService } from "../sheets/service";
 import { HOME_LIMITS, pickContests, type ClubNews, type HomeContest, type HomeFeed, type HomeWeek, type HomeWin, type UnfinishedProblem } from "../../shared/home";
 
-export function createHomeService(pool: Pool, feed: ContestFeed, sheets: Pick<ReturnType<typeof createSheetService>, "finished" | "consistency">) {
+export function createHomeService(pool: Pool, feed: ContestFeed, sheets: Pick<ReturnType<typeof createSheetService>, "finished" | "consistencyOf">) {
   async function contests(userId: number) {
     // Never waits for the contest sites: saved contests are shown and the page asks again while a site is still loading.
     void feed.refresh().catch(() => undefined);
@@ -76,7 +76,7 @@ export function createHomeService(pool: Pool, feed: ContestFeed, sheets: Pick<Re
 
   async function read(userId: number, timeZone?: string): Promise<HomeFeed> {
     const [next, open, [week, previousWeek], clubNews, recentWins, stats] = await Promise.all([contests(userId), unfinished(userId), weeks(userId, timeZone), news(userId), wins(userId),
-      practiceStats(pool, id => sheets.consistency(id), [userId])]);
+      practiceStats(pool, sheets.consistencyOf, [userId])]);
     const { activeDays30, streak, tags30 } = stats.get(userId)!;
     return { ...next, practice: { activeDays30, streak, tags30 }, unfinished: open, week, previousWeek, news: clubNews, wins: recentWins };
   }
