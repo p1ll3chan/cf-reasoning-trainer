@@ -20,6 +20,9 @@ import type { Database } from "./db";
 import type { Config } from "./config";
 import { assertDatabaseIdentity } from "./db/identity";
 import { createAuthService } from "./services/auth.service";
+import { createPasswordResetService } from "./services/password-reset.service";
+import { configuredMailer, type Mailer } from "./mail";
+import { BRAND } from "../shared/brand";
 import { createNotesService } from "./services/notes.service";
 import { setupPassport } from "./passport";
 import { mutationProtection } from "./middlewares/security";
@@ -43,7 +46,7 @@ import { frontProxy } from "./middlewares/front-proxy";
 
 export type LogEvent = { method: string; route: string; status: number; durationMs: number };
 export async function createApp(config: Config, database: { pool: Pool; db: Database }, log: (event: LogEvent) => void = event => console.log(JSON.stringify(event)), cfClient?: CodeforcesClient,
-  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>, aiChat?: OpenRouterChat, feedFetch?: typeof fetch) {
+  reasoningModel?: ModelAdapter, statementOptions?: Partial<Parameters<typeof createStatementService>[1]>, aiChat?: OpenRouterChat, feedFetch?: typeof fetch, mailer: Mailer | null = configuredMailer(config, BRAND.name)) {
   await assertDatabaseIdentity(database.pool, config.DATABASE_ID);
   const app = express();
   app.disable("x-powered-by");
@@ -77,7 +80,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   // to bound session lookups, and bodies are parsed only for requests within both limits.
   app.use("/api", addressCeiling());
   const auth = await createAuthService(database.db);
-  const { passport, store } = setupPassport(app, database.pool, auth, config);
+  const { passport, store, forgetAccount } = setupPassport(app, database.pool, auth, config);
   app.use("/api", apiLimiter());
   // Sheet uploads carry up to 500 rows of JSON, so only that route gets a larger body limit (C3 OV1).
   // Once a body is parsed, the general 16 KB parser below skips it.
@@ -102,7 +105,7 @@ export async function createApp(config: Config, database: { pool: Pool; db: Data
   const contestFeed = createContestFeed(database.pool, { codeforces: client, fetchImpl: feedFetch });
   const presence = createPresence(database.pool);
   app.use("/api", (req, _res, next) => { if (req.user) { if (req.path === "/logout") presence.leave(req.user.id); else presence.touch(req.user.id); } next(); });
-  app.use("/api", mutationProtection(config), createRoutes(auth, createNotesService(database.db), passport, config,
+  app.use("/api", mutationProtection(config), createRoutes(auth, createPasswordResetService(database.pool, { origin: config.APP_ORIGIN, mailer, onChanged: forgetAccount }), createNotesService(database.db), passport, config,
     catalog, profileService,
     createTrainingService(database.db, database.pool, undefined, { recommender: config.RECOMMENDER, priors: config.RECOMMENDER === "rules" ? null : loadSkillPriors() }), createReasoningService(database.db, database.pool, config, reasoningModel ?? createConfiguredReasoningModel(config)),
     createCoverageService(database.pool), clubService, sheetService, createContactService(database.pool), createPracticeService(database.pool),

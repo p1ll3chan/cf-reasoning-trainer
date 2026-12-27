@@ -58,6 +58,23 @@ The public address can be a free `vercel.app` name that forwards to this server.
 
 The server then accepts sign-ins only from the Vercel address, sends people who open its own address there, and applies limits to each visitor's own address. The secret is what stops others from faking that address. Everyone signs in again, and statement helper users download the helper again.
 
+## Password reset emails
+
+Reset links go out over SMTP with TLS (port 465). Without these settings the forgot-password page asks people to use the contact page instead.
+
+1. **Get a mailbox to send from.** Without your own domain, make a Gmail account for the site, turn on 2-Step Verification, and create an [app password](https://myaccount.google.com/apppasswords). With a domain, use any email provider's SMTP details.
+2. **Add the settings to `.env.production`:**
+
+   ```
+   SMTP_HOST=smtp.gmail.com
+   SMTP_USER=the-site-mailbox@gmail.com
+   SMTP_PASSWORD=the app password, without spaces
+   ```
+
+   Set `MAIL_FROM` too if the sender differs from `SMTP_USER`.
+3. **Run `deploy/deploy.sh root@SERVER` once by hand**, because automatic deploys never carry settings.
+4. **Test it** with your own account from the forgot-password page. If nothing arrives, look for `mail_failed` in the logs.
+
 ## Automatic deploys
 
 `.github/workflows/deploy.yml` deploys `main` whenever a change under `cf-reasoning-trainer/` lands there. It runs the type check and the tests first, and deploys only if they pass. You can also start it by hand from the repository's Actions tab ("Deploy", then "Run workflow").

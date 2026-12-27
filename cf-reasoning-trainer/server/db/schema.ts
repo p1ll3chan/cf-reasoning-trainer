@@ -20,8 +20,18 @@ export const users = pgTable("users", {
   // C7 (D59): chosen at sign-up on the student or faculty pages and fixed afterwards. Faculty accounts create
   // clubs and mentor; student accounts practise. Self-declared, so it never grants access by itself.
   accountType: varchar("account_type", { length: 16 }).default("student").notNull(),
+  /** Set by a password reset; sessions that began earlier are refused. */
+  passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [check("users_account_type", sql`${table.accountType} in ('student','faculty')`)]);
+/** Password reset links: only a SHA-256 of each secret. Rows are kept for a day to count how many were sent. */
+export const passwordResets = pgTable("password_resets", {
+  id: serial("id").primaryKey(), userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, table => [index("password_resets_user_idx").on(table.userId)]);
 export const sessions = pgTable("sessions", {
   sid: varchar("sid").primaryKey(), sess: json("sess").notNull(),
   expire: timestamp("expire", { precision: 6, withTimezone: true }).notNull(),

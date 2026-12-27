@@ -44,9 +44,9 @@ const offline = async (): Promise<never> => { throw new CodeforcesError("unavail
 export async function testApi(config: Config, database: ReturnType<typeof createDatabase>,
   cfClient: CodeforcesClient = { problemset: offline, contests: offline, user: offline, ratings: offline, submissions: offline },
   statementOptions?: Parameters<typeof createApp>[5], aiChat?: Parameters<typeof createApp>[6],
-  contestFetch: typeof fetch = async () => { throw new Error("offline in tests"); }) {
+  contestFetch: typeof fetch = async () => { throw new Error("offline in tests"); }, mailer: Parameters<typeof createApp>[8] = null) {
   const logs: LogEvent[] = [];
-  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions, aiChat, contestFetch);
+  const { app, close } = await createApp(config, database, event => logs.push(event), cfClient, undefined, statementOptions, aiChat, contestFetch, mailer);
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

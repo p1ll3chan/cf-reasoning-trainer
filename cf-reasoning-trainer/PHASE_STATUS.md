@@ -1,8 +1,19 @@
 # Phase Status
 
+## Password reset by email (2026-12-27)
+
+Status: **built and tested; not committed or deployed.** Needs migration 0027 (the deploy applies it) and mail settings in `.env.production` (`deploy/README.md`).
+
+- **Flow:** `/forgot-password` emails the username and a link; `/reset-password` sets the new password. The answer is the same whether or not the address has an account.
+- **Links:** single use, 30 minutes, stored only as a SHA-256. The secret is after `#`, so it never reaches server or proxy logs.
+- **After a reset:** the account's other links stop working and every session that began earlier is refused (`users.password_changed_at`). The owner gets a "password was changed" email.
+- **Limits:** 30 requests per address in 15 minutes, 5 emails per account and 300 for the site per day.
+- **Mail:** `server/mail.ts` speaks SMTP over TLS itself, so there is no new package. It sends plain text only.
+- **Open:** addresses aren't confirmed at sign-up, so someone who mistyped theirs can't reset, and whoever owns the mistyped address could.
+
 ## Launch readiness: speed, limits and a full check (2026-12-27)
 
-Status: **built and tested; not committed or deployed.** No migration. Builds on the per-account limits below.
+Status: **live since 2026-12-27 (PR #35).** No migration. Builds on the per-account limits below.
 
 - **Cause:** production PostgreSQL is in Singapore and the server is in Mumbai, 62 ms per query. Pages made many queries one after another.
 - **Caches** (`server/cache.ts`, in this process's memory): sessions and accounts 60 s (sign-out drops them at once), the latest 100 chat messages per club 60 s (dropped on post), leaderboard figures 20 s. Membership is always read fresh. Pool 10 to 30 connections.

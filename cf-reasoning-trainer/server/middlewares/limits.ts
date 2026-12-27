@@ -32,6 +32,9 @@ export const signInLimiters = () => [
  *  classes signing up together on launch day from one college address. */
 export const registerLimiter = () => limiter(15, 200, AUTH_MESSAGE, address);
 
+/** Password reset emails and new passwords, for one address in 15 minutes. The service also caps each account and the site. */
+export const resetLimiter = () => limiter(15, 30, "Too many password resets from here; try again later", address);
+
 /** Runs at most `active` jobs at once and queues up to `waiting` more; the rest are refused straight away. */
 export function boundedQueue(active: number, waiting: number, message: string) {
   let running = 0;

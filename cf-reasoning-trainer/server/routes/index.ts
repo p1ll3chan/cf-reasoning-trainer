@@ -7,8 +7,9 @@ import type { Passport } from "passport";
 import { authController } from "../controllers/auth.controller";
 import { notesController } from "../controllers/notes.controller";
 import { requireAuth } from "../middlewares/security";
-import { registerLimiter, signInLimiters } from "../middlewares/limits";
+import { registerLimiter, resetLimiter, signInLimiters } from "../middlewares/limits";
 import type { AuthService } from "../services/auth.service";
+import type { PasswordResetService } from "../services/password-reset.service";
 import type { NotesService } from "../services/notes.service";
 import type { Config } from "../config";
 import { codeforcesRouter } from "../controllers/codeforces.controller";
@@ -43,13 +44,13 @@ import { clubResourcesRouter } from "../resources/controller";
 import type { ResourceService } from "../resources/service";
 import type { StatementService } from "../statements/service";
 
-export function createRoutes(auth: AuthService, notes: NotesService, passport: InstanceType<typeof Passport>, config: Config,
+export function createRoutes(auth: AuthService, resets: PasswordResetService, notes: NotesService, passport: InstanceType<typeof Passport>, config: Config,
   catalog: ReturnType<typeof createCatalogService>, profiles: ReturnType<typeof createProfileService>, training: ReturnType<typeof createTrainingService>,
   reasoning: ReturnType<typeof createReasoningService>, coverage: ReturnType<typeof createCoverageService>,
   clubs: ReturnType<typeof createClubService>, sheets: ReturnType<typeof createSheetService>, contact: ReturnType<typeof createContactService>,
   practice: PracticeService, world: ClubWorld, statements: StatementService, coach: CoachService, resources: ResourceService, calendar: ClubCalendarService, library: ClubLibraryService, announcements: ClubAnnouncementsService, blogs: BlogService, home: HomeService, presence: Presence, tryout: TryoutService) {
   const router = Router();
-  const authCtrl = authController(auth, passport, config);
+  const authCtrl = authController(auth, resets, passport, config);
   const notesCtrl = notesController(notes);
   // Public contact form (U1 D54): a few messages per hour per address is plenty for people and costly for bots.
   const contactLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false,
@@ -70,6 +71,8 @@ export function createRoutes(auth: AuthService, notes: NotesService, passport: I
   router.get("/csrf", authCtrl.csrf);
   router.post("/register", registerLimiter(), authCtrl.register);
   router.post("/login", ...signInLimiters(), authCtrl.login);
+  router.post("/password/forgot", resetLimiter(), authCtrl.forgotPassword);
+  router.post("/password/reset", resetLimiter(), authCtrl.resetPassword);
   router.post("/logout", requireAuth, authCtrl.logout);
   router.get("/user", requireAuth, authCtrl.me);
   router.get("/notes", requireAuth, notesCtrl.list);

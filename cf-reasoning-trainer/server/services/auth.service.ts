@@ -24,14 +24,16 @@ export async function createAuthService(db: Database) {
       }
     },
     async authenticate(username: string, password: string): Promise<PublicUser | false> {
-      const [user] = await db.select().from(users).where(eq(users.username, username));
+      const [user] = await db.select().from(users).where(eq(users.username, username)).for("share"); // waits for a password reset in progress
       const valid = await bcrypt.compare(password, user?.passwordHash ?? dummyHash);
       if (!user || !valid) return false;
       return { id: user.id, username: user.username, name: user.name, accountType: user.accountType as PublicUser["accountType"] };
     },
-    async findPublicUser(id: number): Promise<PublicUser | undefined> {
-      const [user] = await db.select(publicUserColumns).from(users).where(eq(users.id, id));
-      return user as PublicUser | undefined;
+    async findAccount(id: number): Promise<{ user: PublicUser; passwordChangedAt: Date | null } | undefined> {
+      const [row] = await db.select({ ...publicUserColumns, passwordChangedAt: users.passwordChangedAt }).from(users).where(eq(users.id, id));
+      if (!row) return undefined;
+      const { passwordChangedAt, ...user } = row;
+      return { user: user as PublicUser, passwordChangedAt };
     },
   };
 }
