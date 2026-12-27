@@ -12,7 +12,11 @@
 
 <p align="center"><b><a href="https://mycpteam.vercel.app">Open mycpteam.vercel.app</a></b> · free during the beta</p>
 
-**mycpteam** is the practice space for school and college competitive programming clubs. Each member gets a daily Codeforces plan sized to their rating and weak topics. Mentors get one screen that shows who practised today and who needs a hand. The whole club gets sheets, contests and a reason to show up tomorrow.
+**mycpteam** is the practice space for school and college competitive programming clubs. Each student gets a personal training space built from their own Codeforces history. Club leads and mentors get tools made for their role. The whole club gets sheets, contests and a reason to show up tomorrow.
+
+| Personal | For the club | Dependable |
+|---|---|---|
+| Daily plan, Reasoning Profile, target odds, focus topics, sheets and streaks | Announcements, calendar, contests, blitz races, leagues, chat and library | Separate clubs, access checked by role, tests before every release |
 
 > *"The right way of consistency is together."*
 
@@ -36,6 +40,26 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 
 <p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-student.jpg" alt="Student home: a welcome with rating 1184, a 1300 target and a 31-day streak, a club announcement, the pixel crew with a quote, today's two problems and the upcoming contests." width="880"></p>
 
+**Your data.** Further down Home: rating trend, focus topics, streak, league and badges, unfinished contest problems, the last 7 days and this month's wins.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-you.jpg" alt="Personal cards on Home: rating 1184 with its trend, focus topics, a 31-day streak, the Crown II league with badges, problems to finish, the last 7 days and wins this month." width="880"></p>
+
+**Reasoning Profile.** How a student's submissions end, what they solve at each difficulty, and their topics ranked weakest first.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-profile.jpg" alt="Reasoning Profile: 59 problems solved, 78% of submissions accepted, solved problems by difficulty, and topics to work on." width="880"></p>
+
+**Rating goal and weekly plan.** A target rating and date, minutes per day, training days, intensity and focus. The daily plan follows these settings.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-goal.jpg" alt="Rating goal and weekly plan settings: target 1300, a date, 90 minutes per day, odds of about 3 in 10, training days, intensity, focus and difficulty progression." width="880"></p>
+
+**Progress.** Effort so far, ten problems on any weak topic, and a rating chart with the target and a likely range.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-progress.jpg" alt="Progress page: planned days practised, get 10 problems on a weak topic, and a rating chart with the target line and a likely 90-day range." width="880"></p>
+
+**Sheets.** Ready-made or uploaded problem lists, each with its own look and progress.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-sheets.jpg" alt="Sheets gallery with five famous sheets in different colours, one of them 64 of 414 problems done." width="880"></p>
+
 **Dark mode.** Light, dark or the same as the device, with a choice of accent colours and backgrounds. The choice follows the account.
 
 <p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-dark.jpg" alt="The same student home in dark mode." width="880"></p>
@@ -43,6 +67,10 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 **Mentor home.** The club today, in one panel. Each student's row shows what they did today, their last 7 days, rating trend, assignments and when they were last active.
 
 <p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-mentor.jpg" alt="Mentor home: 4 of 5 students practised today, 8 problems solved, 1 student idle for 3 days or more, 2 requests waiting, the students who need a look, and a table of each student's activity, rating and assignments." width="880"></p>
+
+**Club lead view.** Who practised this week and how much, plus the button to post announcements. It has no ratings, handles or submissions.
+
+<p align="center"><img src="cf-reasoning-trainer/docs/assets/screen-lead.jpg" alt="Club lead view: a new announcement button, and club activity for the week with each member's practice days, problems solved, sheet ticks and finished assignments." width="880"></p>
 
 **Club page.** Announcements, who's online, chat and the leaderboard, with the club's calendar, contests, sheets and library in the sidebar.
 
@@ -63,31 +91,63 @@ Most CP clubs run on a group chat and a spreadsheet. Practice happens alone, men
 **Before signing up**
 - **Try it with your handle:** enter a Codeforces handle on the front page and see how often similar users reached the next targets. Nothing is saved.
 
-**For students**
-- **Today's plan:** daily problems chosen from your rating, target and weak topics, sized to the minutes you have.
-- **Workspace:** each problem's statement and samples, an editor, a sandboxed sample runner and notes.
-- **Am I on track?** See how often Codeforces users with a similar rating reached your target in the same time, up to six months ahead, and whether your own odds are improving. Under 1900, you also see a likely rating range for the next 90 days.
-- **Weak topics, with a fix:** get ten problems on any weak topic: easier, stretch or hard.
-- **Problem sheets:** famous lists such as Striver A2Z, Striver SDE, AtCoder Typical 90 and AOJ PCK, or your own from Excel or CSV.
-- **Progress:** rating history, a private 26-week practice heatmap and a journal.
-- **Leagues and badges:** Bronze to Champion, earned by practising often and trying new topics, never by rating.
-- **Blogs:** the newest posts from competitive programming and algorithm blogs.
-- **Your look:** light or dark mode, accent colour and background.
+### Personal training
 
-**For the whole club**
-- **Announcements** at the top of the club page, with a notice in the app for every member.
-- **Calendar:** club sessions next to upcoming Codeforces, AtCoder, CodeChef and LeetCode contests.
-- **Contests, races and chat:** club rounds with standings, 1v1 blitz races and a club chat.
-- **Leaderboard and online status,** both only for members who turn them on.
-- **Library:** links to notes, slides and videos, sorted by topic. Mentors and club leads add them.
+| Feature | What it does |
+|---|---|
+| **Your data on Home** | Rating trend, focus topics, streak, league and badges, unfinished contest problems, the last 7 days, wins this month and the next contests |
+| **Problem selection and planning** | Picks each day's problems from your rating, target, weak topics and free minutes: growth, speed and weak-topic work. You can adjust today's minutes |
+| **Workspace** | Statement and samples, C++ editor, sandboxed sample runner, notes, and a timer that separates thinking from coding |
+| **Reasoning Profile** | How your submissions end, problems solved by difficulty, your stretch zone, topics ranked weakest first and solve rate per topic |
+| **Progress** | How often similar players reached your target in the same time (up to six months), whether your odds are improving, a likely 90-day rating range (under 1900), effort against plan, ten problems on any weak topic, rating history and a private journal |
+| **Rating goal and weekly plan** | Target rating (800-3500) and date, minutes per day, training days, intensity, focus and difficulty progression |
+| **Focus topics** | Up to eight topics your daily plans prefer, and sets of 30, 50, 60 or 100 unsolved problems in a rating range you choose |
+| **Sheets** | Eight ready-made lists (Striver A2Z and SDE, NeetCode 150, Blind 75, AtCoder Boot camp and Typical 90, and two AOJ PCK lists), or your own from Excel or CSV, up to 500 problems. Codeforces problems tick themselves off after a sync |
+| **Streak tracker** | Current streak, practice days, problems per week and a private 26-week heatmap |
+| **Leagues and badges** | Bronze to Champion, earned by practising often and trying new topics, never by rating |
+| **Blogs** | New posts from competitive programming and algorithm blogs, with links to the originals |
+| **Appearance** | Light, dark or same as device, six accent colours and six backgrounds, plus a look for each sheet |
 
-**For mentors (faculty accounts)**
-- **Mentor home:** the club today, with "needs a look" flags.
-- **Student profiles:** rating, topic strengths over the last 180 days, recent submissions, assignments and club-sheet progress.
-- **Assignments** with due dates and comment threads, and **sheets shared** with one or more clubs.
-- **Coach requests:** students send questions, and mentors get a Monday digest and reply in the app.
-- **Resource picks:** books, courses and practice sets matched to a student's weak topics and level, with optional AI ranking that sees only anonymous numbers and has a spending cap.
-- **Invite codes and club leads:** separate student and mentor codes, and a "club lead" role for a student who helps run the club. Leads see the club's weekly activity, never ratings, handles or submissions.
+### Everything in the club
+
+| Feature | What it does |
+|---|---|
+| **Announcements** | News at the top of the club page, with a notice in the app for every member |
+| **Calendar** | Club sessions next to Codeforces, AtCoder, CodeChef and LeetCode contests |
+| **Contests** | Club rounds built from Codeforces problems, with standings |
+| **Blitz** | Two members race on a random problem neither has tried |
+| **Assignments** | Problems with due dates and a comment thread for each |
+| **Shared sheets** | One problem list shared with one or more clubs, with progress for mentors |
+| **Leaderboard and online status** | Ranked by consistency. Both show only members who turn them on |
+| **Chat** | One conversation for the whole club |
+| **Library** | Links to notes, slides and videos, sorted by topic |
+| **Ask the coach** | Students send questions, and mentors reply in the app and get a Monday digest |
+
+### Made for each role
+
+| | Student | Club lead | Mentor (faculty) |
+|---|:---:|:---:|:---:|
+| Personal plan, profile, progress and goal | ✓ | ✓ | |
+| Contests, chat, library and leaderboard | ✓ | ✓ | ✓ |
+| Join blitz races and the leaderboard | ✓ | ✓ | |
+| Weekly club activity | | ✓ | ✓ |
+| Post announcements, edit the calendar and library | | ✓ | ✓ |
+| Clubs-today overview with "needs a look" flags | | | ✓ |
+| Student profiles: rating, topics, submissions, club sheets | | | ✓ |
+| Assignments, club contests and coach requests | | | ✓ |
+| Resource picks for a student's weak topics | | | ✓ |
+| Choosing club leads (invite codes: club owner) | | | ✓ |
+
+A club lead is a student the mentors choose. Leads see who is practising, never ratings, handles or submissions. Resource picks can use optional AI ranking, which sees only anonymous numbers and has a spending cap.
+
+## Built to grow
+
+- **Many clubs, kept apart.** Each club has its own members, sheets, calendar, chat and leaderboard. A club holds up to 200 members, a faculty account can own 5 clubs, and a student can join several.
+- **Access rules in one place.** The server checks a person's role on every club request.
+- **Tested releases.** A push to `main` deploys only after the type check and all 340 tests pass.
+- **Safe to run student code.** Samples run in a sandbox with no network, and memory, time and process limits.
+- **Protected by default.** Sign-in, sync, uploads and coach requests are rate limited, and production uses HTTPS and a strict content security policy.
+- **Modest footprint.** Production is one small server and a managed PostgreSQL database. It has not been load tested for many large clubs yet, so test before a big rollout.
 
 **Privacy by design.** Students can see what is shared with their mentors. Mentors see Codeforces data, club assignments and progress on club sheets, and only while the student is in the club. Personal sheets, targets, journal notes, daily plans and statements brought in by the helper stay private. A streak is shown to the club only if the member joins the leaderboard.
 
@@ -175,6 +235,7 @@ my-code-sheet/       the original practice-sheet app this project grew from (rea
 - [x] Leagues, a fuller student Home, blogs and target odds
 - [x] Public address at [mycpteam.vercel.app](https://mycpteam.vercel.app)
 - [x] Dark mode
+- [ ] Load test for large clubs on one shared network
 - [ ] Own domain
 
 The plan and its decisions are in [CLUB_PLATFORM_PLAN.md](cf-reasoning-trainer/docs/CLUB_PLATFORM_PLAN.md). The status of each phase is in [PHASE_STATUS.md](cf-reasoning-trainer/PHASE_STATUS.md).
